@@ -415,7 +415,7 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v2" defer></script>
-<script src="./uki-retiro-rapido.js?v=20261128-retiro-v1"></script>
+<script src="./uki-retiro-rapido.js?v=20261128-retiro-v2"></script>
 </head>
 <body>
 
@@ -2554,7 +2554,7 @@ async function ukiCargarCatalogoManual(force){
   if(!items.length)throw Error('No hay productos disponibles en la carta.');
   ukiCatalogoManual.items=items;ukiCatalogoManual.ingredientes=ingredientes;ukiCatalogoManual.proboIngredientes=!!document.getElementById('ukiRetiroRapidoRoot');ukiCatalogoManual.cargado=Date.now();ukiCatalogoManual.seleccion=-1;
  }catch(e){if(ukiCatalogoManual.suc===suc){ukiCatalogoManual.error=String(e?.message||e);ukiCatalogoManual.items=[];ukiCatalogoManual.cargado=0;}}
- finally{if(ukiCatalogoManual.suc===suc){ukiCatalogoManual.ocupado=false;ukiDibujarCatalogoManual();ukiDibujarNotaRetiro();}}
+ finally{if(ukiCatalogoManual.suc===suc){ukiCatalogoManual.ocupado=false;ukiDibujarCatalogoManual();ukiDibujarNotaRetiro();ukiDibujarExtrasRetiro();}}
 }
 function ukiDibujarCatalogoManual(){
  const root=document.getElementById('ukiCatalogoManualRoot');if(!root||ukiCatalogoManual.suc!==S.suc)return;
@@ -2625,7 +2625,9 @@ function ukiRetiroAgregar(items){
  if(!ukiRetiroModo())return;
  const prev=D.items.filter(x=>x.nombre);
  if(prev.length+items.length>50){ukiRetiroError('Máximo 50 líneas por pedido.');return false;}
- D.items=prev.concat(items);ukiRetiroInvalidaPago();render();return true;
+ D.items=prev.concat(items);ukiRetiroInvalidaPago();render();
+ requestAnimationFrame(()=>$('rrPedidoResumen')?.scrollIntoView({behavior:'smooth',block:'start'}));
+ return true;
 }
 function ukiRetiroFija(k){
  const p=UkiRetiroRapido.fija[k], j=Number($('rrFija'+k)?.value??-1);
@@ -2653,39 +2655,89 @@ function ukiDibujarNotaRetiro(){
  if(!ukiRetiroModo()||!D.rrConsultar)return;
  const root=$('ukiRetiroResultados');if(!root)return;
  root.hidden=false;
- if(ukiCatalogoManual.error){root.textContent='No se confirmó la carta. Vuelve a tocar Buscar o usa Agregar con precio confirmado.';return;}
+ if(ukiCatalogoManual.error){root.textContent='No se confirmó la carta. Vuelve a tocar Revisar nota o usa Agregar otro producto.';return;}
  if(!ukiCatalogoManual.cargado||ukiCatalogoManual.ocupado)return;
  const rows=UkiRetiroRapido.parse(D.rrNota,ukiCatalogoManual.items);
  const romo=S.suc==='Romo’s Sushi La Serena',ctx=ukiCatalogoManual.ingredientes;
  root.innerHTML=rows.map((r,i)=>{
   const sku=D.rrOpcion?.[i]||(r.options.length===1?r.options[0].sku:'');
-  const p=r.options.find(x=>x.sku===sku),q=p?UkiRetiroRapido.quote(p,r.det,romo,ctx):null;
-  if(!r.options.length)return '<div class="mini-help"><b>'+esc(r.q)+'</b><p>Sin coincidencia en esta carta. Usa Agregar con precio confirmado para incorporarlo.</p></div>';
-  return '<div class="mini-help"><b>'+esc(r.q)+'</b><label for="rrSel'+i+'">Producto de la sucursal</label><select id="rrSel'+i+'" onchange="(D.rrOpcion??={})['+i+']=this.value;if(D.rrImporte)delete D.rrImporte['+i+'];ukiDibujarNotaRetiro()"><option value="">Elige la opción exacta</option>'+r.options.map(x=>'<option value="'+esc(x.sku)+'" '+(x.sku===sku?'selected':'')+'>'+esc(x.nombre)+' · '+fmt(x.precio)+(x.pagos.length?' · '+esc(x.pagos.join(' / ')):'')+'</option>').join('')+'</select>'+
+  const p=r.options.find(x=>x.sku===sku),q=p?UkiRetiroRapido.quoteRow(p,r,romo,ctx):null;
+  if(!r.options.length)return '<div class="mini-help"><b>'+esc(r.q)+'</b><p class="muted">No está en la carta. Puedes agregarlo con el precio acordado.</p><label for="rrImporte'+i+'">Precio unitario ($)</label><input id="rrImporte'+i+'" type="number" min="1" max="1000000" inputmode="numeric" value="'+esc(D.rrImporte?.[i]??'')+'" oninput="(D.rrImporte??={})['+i+']=this.value"></div>';
+  return '<div class="mini-help"><b>'+esc(r.q)+'</b>'+ (r.rollLines.length?'<div style="white-space:pre-line;margin-top:6px">'+esc(UkiRetiroRapido.detalleRolls(r))+'</div>':'')+'<label for="rrSel'+i+'">Producto de la sucursal</label><select id="rrSel'+i+'" onchange="(D.rrOpcion??={})['+i+']=this.value;if(D.rrImporte)delete D.rrImporte['+i+'];ukiDibujarNotaRetiro()"><option value="">Elige la opción exacta</option>'+r.options.map(x=>'<option value="'+esc(x.sku)+'" '+(x.sku===sku?'selected':'')+'>'+esc(x.nombre)+' · '+fmt(x.precio)+(x.pagos.length?' · '+esc(x.pagos.join(' / ')):'')+'</option>').join('')+'</select>'+
    (q?(q.info.info.length?'<p class="muted">Incluye '+esc(q.info.info.join(' · '))+'.</p>':'')+
    (q.ask?'<p>'+esc(q.ask)+'</p>':'')+'<label for="rrImporte'+i+'">Precio unitario ($)</label><input id="rrImporte'+i+'" type="number" min="1" max="1000000" step="1" inputmode="numeric" value="'+esc(D.rrImporte?.[i]??q.total??'')+'" oninput="(D.rrImporte??={})['+i+']=this.value" placeholder="Confirma el valor acordado">':'<p class="muted">Elige cuál pidió el cliente.</p>')+'</div>';
- }).join('')+(rows.length?'<button type="button" class="sm ok" onclick="ukiRetiroAplicarNota()">Agregar líneas de la nota</button>':'');
+ }).join('')+(rows.length?'<button type="button" class="sm ok" onclick="ukiRetiroAplicarNota()">Agregar al pedido</button>':'');
 }
 function ukiRetiroAplicarNota(){
  if(!ukiRetiroModo()||!D.rrNota?.trim()||ukiCatalogoManual.suc!==S.suc||!ukiCatalogoManual.cargado||ukiCatalogoManual.ocupado||Date.now()-ukiCatalogoManual.cargado>=120000)
   return ukiRetiroError('Busca nuevamente en la carta antes de agregar.');
  const rows=UkiRetiroRapido.parse(D.rrNota,ukiCatalogoManual.items);
  const lines=D.rrNota.split(/\n+/).filter(x=>x.trim());
- if(!rows.length||lines.length!==rows.length)return ukiRetiroError('Revisa la nota. Admite hasta 30 líneas por vez.');
+ if(!rows.length||lines.length>30)return ukiRetiroError('Revisa la nota. Admite hasta 30 líneas por vez.');
  const items=[];
  for(let i=0;i<rows.length;i++){
-  const r=rows[i],p=r.options.find(p=>p.sku===$('rrSel'+i)?.value);
+  const r=rows[i],p=r.options.find(p=>p.sku===$('rrSel'+i)?.value),det=UkiRetiroRapido.detalleRolls(r);
   const precio=Number($('rrImporte'+i)?.value);
-  if(!p||r.det.length>750||!Number.isInteger(precio)||precio<1||precio>1000000||r.cant<1||r.cant>100)return ukiRetiroError('Selecciona cada producto y confirma los importes sin valor. Corrige o retira de la nota las líneas no reconocidas.');
+  if((!p&&r.options.length)||det.length>750||!Number.isInteger(precio)||precio<1||precio>1000000||r.cant<1||r.cant>100){
+   ukiRetiroError('Revisa «'+r.q+'»: elige el producto o completa su precio.');
+   $('rrImporte'+i)?.focus();return;
+  }
+  if(!p){
+   if(r.q.length>180)return ukiRetiroError('Acorta el nombre del producto antes de agregar.');
+   items.push({nombre:r.q,cant:r.cant,precio,det});continue;
+  }
+  if(UkiRetiroRapido.quoteRow(p,r,S.suc==='Romo’s Sushi La Serena',ukiCatalogoManual.ingredientes).invalid)return ukiRetiroError('Corrige la cantidad de rolls de «'+r.q+'».');
   const pagos=p.pagos.filter(x=>['efectivo','transferencia'].includes(x));
   if(p.pagos.length&&!pagos.length)return ukiRetiroError(p.nombre+' no está disponible con efectivo ni transferencia. Elige la promoción correcta.');
   const b=UkiRetiroRapido.benefits(p,S.suc==='Romo’s Sushi La Serena');
-  const incluidos=[b.kor?b.kor+' korokes':'',b.sauces?b.sauces+' salsas':''].filter(Boolean);
-  items.push({nombre:p.nombre,cant:r.cant,precio,det:[r.det,incluidos.length?'Incluye '+incluidos.join(' y '):''].filter(Boolean).join(' · '),skuCarta:p.sku,piezasUnidad:p.piezas||undefined,rollsUnidad:p.rolls||undefined,pagosRetiro:pagos});
+  const incluidos=[b.kor?b.kor+(b.kor===1?' koroke':' korokes'):'',b.sauces?b.sauces+(b.sauces===1?' salsa':' salsas'):''].filter(Boolean);
+  items.push({nombre:p.nombre,cant:r.cant,precio,det:[det,incluidos.length?'Incluye '+incluidos.join(' y '):''].filter(Boolean).join(r.rollLines.length?'\n':' · '),salsasUnidad:b.sauces,skuCarta:p.sku,piezasUnidad:p.piezas||undefined,rollsUnidad:p.rolls||undefined,pagosRetiro:pagos});
  }
  if(D.items.filter(x=>x.nombre).length+items.length>50)return ukiRetiroError('Máximo 50 líneas por pedido.');
  D.rrNota='';D.rrConsultar=false;D.rrOpcion={};D.rrImporte={};
  ukiRetiroAgregar(items);
+}
+function ukiDibujarExtrasRetiro(){
+ if(!ukiRetiroModo())return;
+ const field=$('rrExtrasProducto');if(!field)return;
+ const items=ukiCatalogoManual.suc===S.suc?ukiCatalogoManual.items.filter(p=>['extra','topping'].includes(p.kind)||/korokes?/i.test(p.nombre)&&p.kind==='dish'):[];
+ field.innerHTML='<option value="">'+(items.length?'Elige salsa o extra':ukiCatalogoManual.ocupado?'Cargando…':'Sin extras disponibles en la carta')+'</option>'+items.map(p=>'<option value="'+esc(p.sku)+'">'+esc(p.nombre)+' · '+fmt(p.precio)+'</option>').join('');
+ if(items.some(x=>x.sku===D.rrExtraSku))field.value=D.rrExtraSku;
+}
+function ukiRetiroAgregarExtra(){
+ if(!ukiRetiroModo())return;
+ const sku=$('rrExtrasProducto')?.value,n=Number($('rrExtrasCantidad')?.value);
+ if(ukiCatalogoManual.suc!==S.suc||!ukiCatalogoManual.cargado||Date.now()-ukiCatalogoManual.cargado>=120000){
+  void ukiCargarCatalogoManual(true);return ukiRetiroError('Actualizando precios. Vuelve a tocar Agregar en un momento.');
+ }
+ const p=ukiCatalogoManual.items.find(p=>p.sku===sku&&(['extra','topping'].includes(p.kind)||/korokes?/i.test(p.nombre)&&p.kind==='dish'));
+ if(!p||!Number.isInteger(n)||n<1||n>100)return ukiRetiroError('Elige un extra y su cantidad.');
+ const pagos=p.pagos.filter(x=>['efectivo','transferencia'].includes(x));
+ if(p.pagos.length&&!pagos.length)return ukiRetiroError('Este extra no admite efectivo ni transferencia.');
+ D.rrExtraSku='';
+ ukiRetiroAgregar([{nombre:p.nombre,cant:n,precio:p.precio,det:'',skuCarta:p.sku,pagosRetiro:pagos}]);
+}
+function ukiRetiroCupoSalsas(){
+ return D.items.reduce((n,p)=>n+(Number.isInteger(p.salsasUnidad)&&p.salsasUnidad>0&&p.salsasUnidad<=100?p.salsasUnidad*p.cant:0),0);
+}
+function ukiRetiroSeleccionSalsas(){
+ return Object.entries(D.rrSalsas||{}).filter(([,q])=>q!=='').map(([nombre,q])=>({nombre,cantidad:Number(q)}));
+}
+function ukiRetiroSalsasUI(){
+ const cupo=ukiRetiroCupoSalsas();
+ const romo=S.suc==='Romo’s Sushi La Serena';
+ const sabores=UkiRetiroRapido.nombreSalsas(romo,ukiCatalogoManual.suc===S.suc?ukiCatalogoManual.ingredientes:null);
+ if(!cupo&&!ukiRetiroSeleccionSalsas().some(s=>s.cantidad))return '';
+ return '<div class="mini-help"><b>Salsas incluidas · '+cupo+' disponibles sin recargo</b><p class="muted">Indica cuántas de cada sabor para que salgan en cocina.</p>'+[...new Set([...sabores,...Object.keys(D.rrSalsas||{})])].map(n=>'<label>'+esc(n)+'<input type="number" min="0" max="'+cupo+'" step="1" inputmode="numeric" data-sabor="'+esc(n)+'" value="'+esc(D.rrSalsas?.[n]??'')+'" oninput="(D.rrSalsas??={})[this.dataset.sabor]=this.value;ukiRetiroContarSalsas()"></label>').join('')+'<p id="rrSalsasAviso" role="status"></p></div>';
+}
+function ukiRetiroContarSalsas(){
+ const el=$('rrSalsasAviso');if(!el)return;
+ const n=ukiRetiroSeleccionSalsas().reduce((sum,x)=>sum+x.cantidad,0),cupo=ukiRetiroCupoSalsas();
+ el.textContent=n>cupo?'Elegiste más salsas de las incluidas. Agrega las que faltan como extras.':n+' de '+cupo+' elegidas.';
+}
+function ukiRetiroSalsasComanda(p){
+ const rows=Array.isArray(p.salsasIncluidasRetiro)?p.salsasIncluidasRetiro.filter(x=>Number.isSafeInteger(x?.cantidad)&&x.cantidad>0&&typeof x.nombre==='string'):[];
+ return rows.length?'Salsas incluidas: '+rows.map(x=>x.cantidad+' × '+x.nombre).join(' · '):'';
 }
 function ukiRetiroAgregarManual(){
  if(!ukiRetiroModo())return;
@@ -2726,18 +2778,23 @@ function ukiTiempoNuevo(el){
 }
 function ukiRetiroRapidoUI(total){
  const r=UkiRetiroRapido;
- setTimeout(()=>{void ukiCargarCatalogoManual(false);ukiDibujarNotaRetiro();},0);
+ setTimeout(()=>{void ukiCargarCatalogoManual(false);ukiDibujarNotaRetiro();ukiDibujarExtrasRetiro();},0);
  return `<section class="card" id="ukiRetiroRapidoRoot" style="border-top:3px solid var(--accent)">
  <h2>Retiro rápido</h2><p class="muted">Anota el pedido como en el papel. Confirma el total y guárdalo en Pedidos.</p>
  <label for="rrNombre">Nombre del cliente</label><input id="rrNombre" maxlength="80" autocomplete="off" value="${esc(D.cliente)}" placeholder="Ej. Camila Rojas" oninput="D.cliente=this.value">
- <label for="rrNota">Nota rápida</label><textarea id="rrNota" maxlength="2500" rows="3" placeholder="60 piezas promo, 1 roll con carne, 1 sin queso&#10;108 piezas del mes" oninput="ukiRetiroNotaEntrada(this.value)">${esc(D.rrNota||'')}</textarea>
- <div class="chips"><button type="button" class="sm" onclick="ukiRetiroNota()">Buscar en la carta</button></div>
+ <label for="rrNota">Nota rápida</label><textarea id="rrNota" maxlength="2500" rows="3" placeholder="24 piezas promo&#10;Pollo palta panco&#10;Carne palta panco" oninput="ukiRetiroNotaEntrada(this.value)">${esc(D.rrNota||'')}</textarea>
+ <div class="chips"><button type="button" class="sm" onclick="ukiRetiroNota()">Revisar nota</button></div>
  <div id="ukiRetiroResultados" aria-live="polite" hidden></div>
- <details><summary><b>Promos fijas de retiro</b></summary><p class="muted">Sin límite de horario · Efectivo o transferencia.</p>
+ <details><summary><b>Promos fijas de retiro</b></summary><p class="muted">Sin límite de horario · Efectivo o transferencia. Las 24 piezas de $6.000 son solo de pollo o kanicama. Si llevan carne, elige la opción de la carta.</p>
  ${r.fija.map((p,i)=>`<div class="mini-help"><label for="rrFija${i}"><b>${esc(p.nombre)} · ${fmt(p.precio)}</b></label><select id="rrFija${i}">${p.opciones.length>1?'<option value="-1">Elige una variante</option>':''}${p.opciones.map((x,j)=>`<option value="${j}">${esc(x)}</option>`).join('')}</select><button type="button" class="sm" onclick="ukiRetiroFija(${i})">Agregar</button></div>`).join('')}</details>
- <details><summary><b>Agregar con precio confirmado</b></summary><label for="rrManualNombre">Producto</label><input id="rrManualNombre" maxlength="180"><label for="rrManualCantidad">Cantidad</label><input id="rrManualCantidad" type="number" min="1" max="100" value="1"><label for="rrManualPrecio">Precio unitario ($)</label><input id="rrManualPrecio" type="number" min="1" max="1000000" inputmode="numeric"><label for="rrManualDetalle">Indicaciones para cocina</label><input id="rrManualDetalle" maxlength="750" placeholder="Ej. Un roll sin queso"><button class="sm" type="button" onclick="ukiRetiroAgregarManual()">Agregar producto</button></details>
- <h3 style="margin-top:16px">Pedido</h3>
- ${D.items.map((p,i)=>p.nombre?`<div class="mini-help"><b>${esc(p.nombre)} · ${fmt(p.cant*p.precio)}</b> <button class="sm" type="button" onclick="ukiRetiroQuitar(${i})" aria-label="Quitar ${esc(p.nombre)}">Quitar</button><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Cantidad<input type="number" min="1" max="100" inputmode="numeric" value="${p.cant}" onchange="ukiRetiroEditarLinea(${i},'cant',this.value)"></label><label>Precio unitario ($)<input type="number" min="1" max="1000000" inputmode="numeric" value="${p.precio}" onchange="ukiRetiroEditarLinea(${i},'precio',this.value)"></label></div><label>Indicaciones para cocina<input maxlength="750" value="${esc(p.det||'')}" oninput="ukiRetiroEditarLinea(${i},'det',this.value)"></label></div>`:'').join('')||'<p class="muted">Todavía no hay productos.</p>'}
+ <details><summary><b>+ Agregar otro producto</b></summary><p class="muted">Si está en la carta, también puedes escribir su nombre en la nota. Si no, agrégalo aquí con el precio acordado.</p><label for="rrManualNombre">Producto</label><input id="rrManualNombre" maxlength="180"><label for="rrManualCantidad">Cantidad</label><input id="rrManualCantidad" type="number" min="1" max="100" value="1"><label for="rrManualPrecio">Precio unitario ($)</label><input id="rrManualPrecio" type="number" min="1" max="1000000" inputmode="numeric"><label for="rrManualDetalle">Indicaciones para cocina</label><input id="rrManualDetalle" maxlength="750" placeholder="Ej. Un roll sin queso"><button class="sm" type="button" onclick="ukiRetiroAgregarManual()">Agregar producto</button></details>
+ <h3 id="rrPedidoResumen" style="margin-top:16px;scroll-margin-top:150px">Pedido</h3>
+ ${D.items.map((p,i)=>p.nombre?`<div class="mini-help"><b>${esc(p.nombre)} · ${fmt(p.cant*p.precio)}</b> <button class="sm" type="button" onclick="ukiRetiroQuitar(${i})" aria-label="Quitar ${esc(p.nombre)}">Quitar</button><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Cantidad<input type="number" min="1" max="100" inputmode="numeric" value="${p.cant}" onchange="ukiRetiroEditarLinea(${i},'cant',this.value)"></label><label>Precio unitario ($)<input type="number" min="1" max="1000000" inputmode="numeric" value="${p.precio}" onchange="ukiRetiroEditarLinea(${i},'precio',this.value)"></label></div><label>Indicaciones para cocina<textarea maxlength="750" rows="${p.det?.includes('\n')?3:2}" placeholder="Salsas al gusto o instrucciones del roll" oninput="ukiRetiroEditarLinea(${i},'det',this.value)">${esc(p.det||'')}</textarea></label></div>`:'').join('')||'<p class="muted">Todavía no hay productos.</p>'}
+ ${ukiRetiroSalsasUI()}
+ <section class="mini-help"><b>+ Salsas adicionales y extras</b>
+ <label for="rrExtrasProducto">Salsa o extra de la carta</label><select id="rrExtrasProducto" onchange="D.rrExtraSku=this.value"><option value="">Consultando carta…</option></select>
+ <label for="rrExtrasCantidad">Cantidad de extras</label><input id="rrExtrasCantidad" type="number" min="1" max="100" step="1" inputmode="numeric" value="1">
+ <button class="sm" type="button" onclick="ukiRetiroAgregarExtra()">Agregar extra al pedido</button></section>
  <div class="row final"><b>Total de este pedido</b><strong>${fmt(total)}</strong></div>
  ${total>0?`<details><summary>Ajustar total de este pedido</summary><p class="muted">Reparte la diferencia en los precios del pedido. La carta conserva sus precios.</p><label for="rrAjuste">Nuevo total ($)</label><input id="rrAjuste" type="number" min="1" inputmode="numeric" value="${total}"><button type="button" class="sm" onclick="ukiRetiroAjustarTotal()">Aplicar total</button></details>`:''}
  <div id="ukiRetiroRapidoError" role="status" style="margin-top:6px;color:#a63c16"></div>
@@ -2757,6 +2814,8 @@ function ukiRetiroValidarAntesGuardar(){
  else if(D.rrNota?.trim())error='Agrega las líneas de la nota al pedido o bórralas de la nota si ya las agregaste a mano.';
  else if(!D.items.some(x=>x.nombre))error='Agrega al menos un producto.';
  else if(D.items.some(x=>x.pagosRetiro?.length&&!x.pagosRetiro.includes(UkiRetiroRapido.norm(D.medio))))error='El medio de pago no coincide con las condiciones de uno de los productos.';
+ const sauces=ukiRetiroSeleccionSalsas(),max=ukiRetiroCupoSalsas();
+ if(!error&&(sauces.some(x=>!Number.isSafeInteger(x.cantidad)||x.cantidad<0)||sauces.reduce((n,x)=>n+x.cantidad,0)>max))error='Revisa las cantidades de las salsas incluidas. Las adicionales se agregan como extras.';
  const el=$('rrTiempo');
  if(!error&&el){
   const raw=el.value==='otro'?$('rrTiempoExtra').value:el.value,n=UkiRetiroRapido.minutes(raw);
@@ -3597,7 +3656,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -11193,7 +11252,7 @@ async function ukiRomoGuardarPedidoPendienteQA(){
   const pedido={
    id:clone.nextId,numeroTurno:numero,turnoClave:clave,
    suc:s,fechaISO:D.fecha||ahora(),registradoEn:Date.now(),
-   ...(D.retiroRapido?{retiroRapido:true,cocinaMinutos:D.cocinaMinutos??null}:{}),
+   ...(D.retiroRapido?{retiroRapido:true,cocinaMinutos:D.cocinaMinutos??null,salsasIncluidasRetiro:ukiRetiroSeleccionSalsas().filter(x=>x.cantidad>0)}:{}),
    cliente:String(D.cliente).trim(),telefono:String(D.telefono||'').trim(),
    codigoCliente:ukiCodigoWhatsApp(D.telefono)||"",
    codigoCarta:String(D.codigoCarta||"").trim(),
