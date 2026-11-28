@@ -16,6 +16,7 @@ const monthly={
  'romo-72-clasicas':[0,5],'romo-24-junaeb':[0,1]
 };
 const pos=(v,max=1000000)=>Number.isSafeInteger(v)&&v>=1&&v<=max;
+const retiro24={sku:'retiro:24',kind:'classic',nombre:'24 piezas · Retiro local',precio:6000,piezas:24,rolls:2,pagos:['efectivo','transferencia'],fijo:true};
 function candidates(q,catalog){
  const s=norm(q);
  const pieces=s.match(/^(?:promo(?:cion)?\s+(?:del mes\s+)?)?(\d{2,3})\s*(?:piezas?|pcs?)(?:\s+(.*))?$/);
@@ -26,8 +27,12 @@ function candidates(q,catalog){
    (premium?p.kind==='premium':regular?p.kind==='classic':mes?p.kind==='monthly':true)&&
    (!/\bedenred\b/.test(tail)||p.pagos.includes('edenred'))&&(!/\bjunaeb\b/.test(tail)||p.pagos.includes('junaeb')));
   const kor=tail.match(/(\d+)\s+korokes?/);
+  if(Number(pieces[1])===24&&!regular&&!premium&&!mes)return [retiro24,...match];
   return kor?match.filter(p=>benefits(p,false).kor===Number(kor[1])):match;
  }
+ const localPizza=s.match(/^pizza (?:de )?(vegetariana|napolitana)(?: de retiro| retiro local| promo)?$/);
+ if(localPizza)return [{sku:'retiro:pizza-'+localPizza[1],kind:'pizza',nombre:'Pizza '+localPizza[1]+' · Retiro local',precio:6500,pagos:['efectivo','transferencia'],fijo:true}];
+ if(/^gohan clasico(?: de retiro| retiro local| promo)?$/.test(s))return [{sku:'retiro:gohan',kind:'dish',nombre:fija[2].nombre,precio:6000,pagos:['efectivo','transferencia'],fijo:true,detalle:fija[2].opciones[0]}];
  const isPizza=s.startsWith('pizza ');
  const key=s.replace(/^pizza /,'');
  const exact=catalog.filter(p=>norm(p.nombre)===s||(isPizza&&p.kind==='pizza'&&norm(p.nombre).replace(/^pizza /,'')===key));
@@ -58,6 +63,8 @@ function armado(raw){
 function parse(note,catalog){
  const all=String(note||'').split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,30).map(raw=>{
   const [head,...rest]=raw.split(/[,;]+/);
+  const fixed=norm(head).match(/^(24 piezas)(?: de sushi| promo|(?: de)? retiro(?: local)?)?(?: (?:de )?(pollo|kanicama|carne))?$/);
+  if(fixed)return {raw,q:fixed[1],det:rest.map(x=>x.trim()).filter(Boolean).join(', '),cant:1,options:candidates(fixed[1],catalog),rollLines:[],proteina:fixed[2]||''};
   const qty=head.match(/^(\d{1,2})\s*[x×]\s*(.+)$/i)||head.match(/^(\d{1,2})\s+(?=(?:pizza|gohan|handroll)\b)(.+)$/i);
   let q=(qty?qty[2]:head).trim(),det=rest.map(s=>s.trim()).filter(Boolean).join(', ');
   const onSame=q.match(/^((?:promo(?:ción)?\s+)?\d{2,3}\s+piezas?(?:\s+(?:promo(?: del mes)?|cl[aá]sicas?|premium))?)\s+(?=(?:\d+|un[oa]?|dos|tres)\s+(?:roll|con|extra|sin)\b)(.+)$/i);
@@ -75,6 +82,9 @@ function parse(note,catalog){
   const prev=out.at(-1);
   const a=prev?.options.some(p=>p.rolls&&['classic','premium','monthly'].includes(p.kind))?armado(r.raw):null;
   if(a){prev.rollLines.push({raw:r.raw,...a});continue;}
+  if(prev?.options.some(p=>p.rolls)&&/^extra(?: de)? (?:carne|cerdo|camar[oó]n|salm[oó]n|queso)$/i.test(r.raw)){
+   prev.det=[prev.det,'1 '+r.raw].filter(Boolean).join(', ');continue;
+  }
   out.push(r);
  }
  return out;
@@ -94,7 +104,7 @@ function benefits(p,romo){
   out.kor=Number(config.korokes??standard?.[0]??title.match(/(\d+)\s+korokes?/)?.[1]??0);
   out.sauces=Number(config.sauceCount??standard?.[1]??title.match(/(\d+)\s+salsas?/)?.[1]??0);
  }else if(p.rolls>0&&['premium','classic'].includes(p.kind)){
-  out.kor=!romo&&p.kind==='classic'&&p.piezas===24?2:0;
+  out.kor=!p.fijo&&!romo&&p.kind==='classic'&&p.piezas===24?2:0;
   out.sauces=p.kind==='premium'?p.rolls:Math.max(1,p.rolls-1);
  }
  if(out.kor)out.info.push(out.kor+' koroke(s)');
@@ -119,7 +129,7 @@ function ingredient(k,category,name,romo,ctx,isExtra){
  return {value:value??null,custom:false};
 }
 function detalleRolls(row){
- return [...row.rollLines.map((a,i)=>(a.n===1?'Roll '+(1+row.rollLines.slice(0,i).reduce((n,x)=>n+x.n,0)):a.n+' rolls')+' · '+a.raw),row.det].filter(Boolean).join('\n');
+ return [row.proteina&&!row.rollLines.length?'Proteína: '+row.proteina:'',...row.rollLines.map((a,i)=>(a.n===1?'Roll '+(1+row.rollLines.slice(0,i).reduce((n,x)=>n+x.n,0)):a.n+' rolls')+' · '+a.raw),row.det].filter(Boolean).join('\n');
 }
 function nombreSalsas(romo,ctx){
  const m=new Map([['soya','Soya'],['teriyaki','Teriyaki']]);
@@ -130,7 +140,8 @@ function nombreSalsas(romo,ctx){
  return [...m.values()];
 }
 function quoteRow(p,row,romo,ctx){
- if(!row.rollLines.length)return quote(p,row.det,romo,ctx);
+ if(!row.rollLines.length&&!row.proteina)return quote(p,row.det,romo,ctx);
+ if(!row.rollLines.length)return quote(p,[p.rolls+' con '+row.proteina,row.det].filter(Boolean).join(', '),romo,ctx);
  const info=benefits(p,romo);
  if(row.rollLines.reduce((n,a)=>n+a.n,0)>p.rolls)return {total:null,info,invalid:true,ask:'Hay más rolls que los que trae esta promo. Corrige las cantidades.'};
  let clave=[];
@@ -155,6 +166,7 @@ function quote(p,det,romo=false,ctx=null){
  if(p.kind==='monthly'&&(p.custom||!monthly[p.sku?.split(':')[1]]))
   return {total:null,info,ask:'Esta promo tiene condiciones propias. Confirma su armado y su precio.'};
  let sum=base, countBase=0, countWrap=0, countExtra=0;
+ const cargos=new Map();
  const limits=quota(p,romo), freeWrapBase=['queso','palta','queso panko','queso mani'];
  const ask=(s)=>({total:null,info,ask:s});
  for(const raw of String(det).split(/[,;]+/).filter(x=>x.trim())){
@@ -170,13 +182,13 @@ function quote(p,det,romo=false,ctx=null){
    return ask('¿El queso es una envoltura o un agregado aparte? Escribe «1 envoltura queso» o confirma el precio del agregado.');
   if(!n||!pos(n,p.rolls))return ask('Indica cuántos rolls llevan «'+name+'» o confirma el precio acordado.');
   if(e&&p.kind==='premium')return ask('En premium la proteína base está incluida. Si es una segunda proteína, confirma el precio.');
-  if(e&&!romo&&p.kind==='classic')return ask('Distingue la proteína base de una segunda proteína en el mismo roll y confirma su precio.');
+  if(e&&!romo&&p.kind==='classic'&&!p.fijo)return ask('Distingue la proteína base de una segunda proteína en el mismo roll y confirma su precio.');
   if(w){countWrap+=n;if(countWrap>p.rolls)return ask('Hay más envolturas que rolls. Revisa la cantidad.');}
   else if(e){countExtra+=n;if(countExtra>p.rolls)return ask('Hay más proteínas adicionales que rolls. Revisa la cantidad.');}
   else{countBase+=n;if(countBase>p.rolls)return ask('Hay más proteínas anotadas que rolls. Revisa la cantidad.');}
-  const ing=ingredient(p.kind,w?'envoltura':'proteina',name,romo,ctx,!!e);
+  const ing=p.fijo&&name==='carne'&&!w?{value:1000,custom:true}:ingredient(p.kind,w?'envoltura':'proteina',name,romo,ctx,!!e);
   if(!Number.isSafeInteger(ing.value)||ing.value<0)return ask('«'+name+'» no tiene un precio confirmado en esta configuración. Revísalo antes de agregar.');
-  if(romo&&e&&p.kind==='classic'&&ing.value>0&&n>(limits.extra[name]||0))
+  if(romo&&e&&p.kind==='classic'&&!p.fijo&&ing.value>0&&n>(limits.extra[name]||0))
    return ask('Parte de «'+name+'» queda fuera del beneficio. Confirma la proteína base de esos rolls o el precio acordado.');
   if(romo&&e&&p.kind==='classic'&&name==='cerdo'&&n>(limits.extra.cerdo||0))
    return ask('El cerdo adicional fuera del beneficio requiere confirmar precio.');
@@ -187,10 +199,30 @@ function quote(p,det,romo=false,ctx=null){
    if(freeW)limits.wrap--;
    if(freeP)limits.proteins--;
    if(freeE)limits.extra[name]--;
-   if(!freeW&&!freeP&&!freeE)sum+=ing.value;
+   if(!freeW&&!freeP&&!freeE&&ing.value){
+    sum+=ing.value;
+    const label=name[0].toUpperCase()+name.slice(1);
+    cargos.set(label,(cargos.get(label)||0)+ing.value);
+   }
   }
  }
- return {total:sum,info};
+ return {total:sum,info,cargos:[...cargos]};
+}
+function salsasNota(raw,sabores,catalog){
+ const extra=catalog.filter(p=>p.kind==='extra'), known=new Map(sabores.map(s=>[norm(s),s]));
+ for(const p of extra){
+  const nombre=p.nombre.replace(/\s+adicional(?:es)?$/i,'').replace(/^salsa(?: de)? /i,'');
+  if(!known.has(norm(nombre)))known.set(norm(nombre),nombre);
+ }
+ let t=norm(raw).replace(/^[-•]\s*/,'');
+ const explicita=/\b(?:extras?|adicional(?:es)?)\b/.test(t);
+ t=t.replace(/\b(?:extras?|adicional(?:es)?|salsas?)\b/g,' ').replace(/\s+/g,' ').trim().replace(/^de /,'');
+ const m=t.match(/^(?:(\d{1,2}|un|una|dos|tres)\s*(?:x|×)?\s+)?(.+?)(?:\s*[x×]\s*(\d{1,2}))?$/);
+ if(!m||!known.has(m[2]))return null;
+ const name=known.get(m[2]),cantidad=Number(m[1]||m[3]||1)||num[m[1]];
+ if(!pos(cantidad,50))return null;
+ const product=extra.find(p=>norm(p.nombre).replace(/\s+adicional(?:es)?$/,'').replace(/^salsa(?: de)? /,'')===m[2]);
+ return {name,cantidad,extra:explicita||!sabores.includes(name),product};
 }
 function minutes(value){
  if(value===''||value==null)return null;
@@ -237,5 +269,5 @@ function adjust(items,target){
  }
  return result.length<=50?result:null;
 }
-root.UkiRetiroRapido=Object.freeze({norm,fija,parse,candidates,benefits,quote,quoteRow,detalleRolls,nombreSalsas,minutes,eta,adjust});
+root.UkiRetiroRapido=Object.freeze({norm,fija,parse,candidates,benefits,quote,quoteRow,detalleRolls,nombreSalsas,salsasNota,minutes,eta,adjust});
 })(globalThis);
