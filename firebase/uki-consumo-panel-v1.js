@@ -42,8 +42,8 @@ function labelItem(i){
 }
 function newForm(root){
  const node=card('ukiSinCobroEntrada','Productos sin cobro');
- const toggler=button('Registrar productos sin cobro',()=>{section.hidden=!section.hidden;toggler.setAttribute('aria-expanded',String(!section.hidden));});
- toggler.setAttribute('aria-expanded','false');node.append(toggler);
+ const toggler=button(root.id==='ukiNuevoSinCobro'?'Productos sin cobro':'Registrar productos sin cobro',()=>{section.hidden=!section.hidden;toggler.setAttribute('aria-expanded',String(!section.hidden));});
+ toggler.setAttribute('aria-expanded','false');toggler.setAttribute('aria-label','Registrar productos sin cobro');node.append(toggler);
  const section=el('div');section.hidden=true;node.append(section);
  section.append(el('p','Usa este registro para lo que ya se preparó sin cobrar los productos. No crea una venta, no requiere timbre y no cambia el stock contado.'));
  const form=el('form');section.append(form);
