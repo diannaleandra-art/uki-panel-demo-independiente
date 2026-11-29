@@ -129,7 +129,8 @@ test('El controlador usa estado confirmado y no arrastra una caja de render',()=
   html.indexOf('const ROMO_MEDIOS_SALIDAS_QA='));
  assert.match(segment,/sesion\.coincideEstadoOperativo\(visible\)!==true/);
  assert.match(segment,/sesion\.estadoOperativoConfirmado\(\)/);
- assert.match(segment,/const anterior=accion==='cancelar'\?/);
+ assert.match(segment,/esCancelacion=accion==='cancelar'\|\|esDuplicado/);
+ assert.match(segment,/const anterior=esCancelacion\|\|esAclaracion\?sesion\.estadoOperativoConfirmado\(\):visible/);
  assert.ok(segment.indexOf('sesion.estadoOperativoConfirmado()')<
   segment.indexOf('prepararConciliacionCancelacionRomoQA('));
 });

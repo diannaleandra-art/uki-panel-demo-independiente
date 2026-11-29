@@ -26,12 +26,12 @@ function pedidoTurno(estado,id){
   !/^PRUEBA\b/i.test(trim(p.cliente))&&!/^QA-ROMO-/i.test(trim(p.codigoCarta)),'Este pedido no admite corrección de pago.');
  return p;
 }
-function validarSinCasosEspeciales(estado,p){
+function validarSinCasosEspeciales(estado,p,{transferenciaDuplicada=false}={}){
  need(!p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
   !(Array.isArray(p.qrSolicitudes)&&p.qrSolicitudes.length),'Los pagos de otro local o de mesa QR se concilian por separado.');
  need(n(p.propina)===0&&!estado.propinas.some(x=>Number(x.pedidoId)===Number(p.id)),
   'El pedido tiene propina registrada. Revisa primero su conciliación en Caja.');
- need(!p.transferenciaManualQA,'La transferencia verificada requiere revisar el registro bancario.');
+ need(transferenciaDuplicada||!p.transferenciaManualQA,'La transferencia verificada requiere revisar el registro bancario.');
 }
 function sumaCuenta(p){
  const sub=n(p.subtotal),env=p.modalidad==='Delivery'?n(p.envio):0;
@@ -39,19 +39,19 @@ function sumaCuenta(p){
   'El importe original no cuadra. Revisa el pedido antes de corregir.');
  return {sub,env,total:sub+env};
 }
-function recibidos(p,sub,env){
+function recibidos(p,sub,env,medios=MEDIOS){
  const pagos={};
  for(const [importe,filas,base] of [[sub,p.pagosProductos,p.medio],[env,p.pagosEnvio,p.medioEnvio]]){
   need(filas===undefined||filas===null||Array.isArray(filas),'Revisa el registro de pagos del pedido.');
   if(!importe){need(!filas?.length,'El pago registrado no coincide con el pedido.');continue;}
   const lineas=filas?.length?filas:[{medio:base,monto:importe}];
-  need(lineas.length<=6&&lineas.every(x=>MEDIOS.has(x?.medio)&&valido(n(x.monto))&&n(x.monto)>0),
+  need(lineas.length<=6&&lineas.every(x=>medios.has(x?.medio)&&valido(n(x.monto))&&n(x.monto)>0),
    'Transferencias y pagos de aplicaciones se concilian por separado.');
   need(lineas.reduce((a,x)=>a+n(x.monto),0)===importe,'El importe por medio no coincide con el pago anterior.');
   for(const x of lineas)pagos[x.medio]=(pagos[x.medio]||0)+n(x.monto);
  }
  // Si era mixto, conservar como medio previsto el principal, no una línea de dinero recibido.
- need(MEDIOS.has(p.medio)&&(!env||MEDIOS.has(p.medioEnvio)),
+ need(medios.has(p.medio)&&(!env||medios.has(p.medioEnvio)),
   'Transferencias y pagos de aplicaciones se concilian por separado.');
  return pagos;
 }
@@ -63,32 +63,35 @@ function validarAuditoria(p){
  need((p.historialCambios===undefined||Array.isArray(p.historialCambios))&&
   (p.correccionesTurno===undefined||Array.isArray(p.correccionesTurno)),'No se puede conservar el historial del pedido.');
 }
+function timbreParaRevertir(estado,pedidoId,sub){
+ const perfiles=Object.values(estado.clientes||{}).flatMap(c=>
+  (Array.isArray(c?.movimientos)?c.movimientos:[]).filter(m=>m.tipo==='venta'&&Number(m.pedidoId)===pedidoId)
+   .map(m=>({c,m})));
+ need(perfiles.length<=1,'Hay más de un timbre de compra para este pedido. Revisa la tarjeta de cliente.');
+
+ if(perfiles.length){
+  const {c,m}=perfiles[0];
+  need(Number.isSafeInteger(n(c.pedidos))&&n(c.pedidos)>=1&&Number.isSafeInteger(n(c.gastado))&&n(c.gastado)>=sub,
+   'La tarjeta del cliente necesita conciliación antes de quitar el pago.');
+  return {registro:copy(m),revertir(){
+   c.movimientos=c.movimientos.filter(f=>f!==m);
+   c.pedidos=n(c.pedidos)-1;c.gastado=n(c.gastado)-sub;
+  }};
+ }
+ return {registro:null,revertir(){}};
+}
 export function prepararQuitarPagadoRomoQA(estado,{pedidoId,responsable,registradoEn}={}){
  const p=pedidoTurno(estado,pedidoId),autor=trim(responsable),en=fecha(registradoEn);
  need(autor.length>=2&&autor.length<=80,'Escribe quién realiza la modificación.');
  need(p.pagado===true&&!p.ajusteCobroPendiente,'El pedido ya no figura pagado o tiene una diferencia pendiente.');
  validarSinCasosEspeciales(estado,p);validarAuditoria(p);
  const {sub,env,total}=sumaCuenta(p),recibido=recibidos(p,sub,env);
- const perfiles=Object.values(estado.clientes||{}).flatMap(c=>
-  (Array.isArray(c?.movimientos)?c.movimientos:[]).filter(m=>m.tipo==='venta'&&Number(m.pedidoId)===pedidoId)
-   .map(m=>({c,m})));
- need(perfiles.length<=1,'Hay más de un timbre de compra para este pedido. Revisa la tarjeta de cliente.');
- let timbre=null;
- if(perfiles.length){
-  const {c,m}=perfiles[0];
-  need(Number.isSafeInteger(n(c.pedidos))&&n(c.pedidos)>=1&&Number.isSafeInteger(n(c.gastado))&&n(c.gastado)>=sub,
-   'La tarjeta del cliente necesita conciliación antes de quitar el pago.');
-  timbre=copy(m);
- }
+ const timbre=timbreParaRevertir(estado,pedidoId,sub);
  const anterior=copy({pagado:p.pagado,estado:p.estado,recibido,
   cobroConfirmadoEn:p.cobroConfirmadoEn,cobroConfirmadoPor:p.cobroConfirmadoPor,
   pagoConfirmadoEn:p.pagoConfirmadoEn,pagoConfirmadoPor:p.pagoConfirmadoPor,
-  entregadoEn:p.entregadoEn,entregadoPor:p.entregadoPor,timbreCompra:timbre});
- if(perfiles.length){
-  const {c,m}=perfiles[0];
-  c.movimientos=c.movimientos.filter(f=>f!==m);
-  c.pedidos=n(c.pedidos)-1;c.gastado=n(c.gastado)-sub;
- }
+  entregadoEn:p.entregadoEn,entregadoPor:p.entregadoPor,timbreCompra:timbre.registro});
+ timbre.revertir();
  p.pagado=false;p.estado='Pendiente';p.pagosProductos=[];p.pagosEnvio=[];
  delete p.cobroConfirmadoEn;delete p.cobroConfirmadoPor;
  delete p.pagoConfirmadoEn;delete p.pagoConfirmadoPor;
@@ -98,6 +101,43 @@ export function prepararQuitarPagadoRomoQA(estado,{pedidoId,responsable,registra
   motivo:'Se quitó Pagado y quedó por aclarar qué ocurrió con el dinero. No se registró una devolución.',
   anterior,nuevo:{pagado:false,estado:p.estado},saldoPendiente:total});
  return Object.freeze({pedidoId,saldo:total});
+}
+const SOLO_TRANSFERENCIA=new Set(['Transferencia']);
+function transferenciaDuplicada(estado,id){
+ const p=pedidoTurno(estado,id),prueba=p.transferenciaManualQA;
+ need(p.pagado===true&&!p.ajusteCobroPendiente,'El pedido no tiene un pago registrado para cancelar.');
+ validarSinCasosEspeciales(estado,p,{transferenciaDuplicada:true});validarAuditoria(p);
+ const {sub,env,total}=sumaCuenta(p),f=prueba?.firma;
+ const solicitud=String(p.cartaSolicitudRemotaId||p.seguimientoSolicitudId||'');
+ const registrado=recibidos(p,sub,env,SOLO_TRANSFERENCIA);
+ need(f?.suc===SUC&&f.pedidoId===id&&f.total===total&&f.monto===total&&
+  f.cliente===trim(p.cliente)&&f.telefono===trim(p.telefono)&&
+  String(f.solicitudId||'')===solicitud&&trim(prueba.por)&&Number.isFinite(Date.parse(prueba.en))&&
+  registrado.Transferencia===total,
+  'Solo se admite una transferencia verificada que cubra este pedido completo.');
+ return {p,prueba,registrado,sub,total};
+}
+export function permiteCancelarTransferenciaDuplicadaRomoQA(estado,id){
+ try{transferenciaDuplicada(estado,id);return true;}catch{return false;}
+}
+export function prepararAnulacionTransferenciaDuplicadaRomoQA(estado,{pedidoId,confirmoSinSegundoAbono}){
+ need(confirmoSinSegundoAbono===true,'Confirma que no hubo un segundo abono.');
+ const {p,prueba,registrado,sub,total}=transferenciaDuplicada(estado,pedidoId);
+ const timbre=timbreParaRevertir(estado,pedidoId,sub);
+ const evidencia=copy({
+  accion:'duplicado_sin_segundo_abono',importe:total,pagoRegistrado:registrado,
+  verificacionAnterior:prueba,timbreCompra:timbre.registro,
+  cobroConfirmadoEn:p.cobroConfirmadoEn,cobroConfirmadoPor:p.cobroConfirmadoPor,
+  pagoConfirmadoEn:p.pagoConfirmadoEn,pagoConfirmadoPor:p.pagoConfirmadoPor
+ });
+ // Solo la copia que va a Cancelado. Mantener el medio original y la referencia
+ // a carta, pero anular las líneas de cobro erróneas y archivar la verificación.
+ timbre.revertir();
+ p.pagado=false;p.pagosProductos=[];p.pagosEnvio=[];
+ delete p.transferenciaManualQA;
+ delete p.cobroConfirmadoEn;delete p.cobroConfirmadoPor;
+ delete p.pagoConfirmadoEn;delete p.pagoConfirmadoPor;
+ return evidencia;
 }
 export function revisarAclaracionPagoRomoQA(p){
  const q=p?.ajusteCobroPendiente;

@@ -1,9 +1,9 @@
 /**
- * Romo La Serena: cancelar SOLO pedidos sin pago ni cierre, con motivo obligatorio.
+ * Romo La Serena: cancelar pedidos sin cobro y corregir el duplicado de transferencia sin abono.
  * Prohibido inferir devoluciones de dinero cuando no existió cobro.
  * Usa copia, AES-GCM y CAS en Neon, sin tocar Uki ni balances.
  */
-import {aclararPagoDesmarcadoRomoQA,revisarAclaracionPagoRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
+import {aclararPagoDesmarcadoRomoQA,revisarAclaracionPagoRomoQA,prepararAnulacionTransferenciaDuplicadaRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
 export const ROMO_CANCELACION_HABILITADA_QA=false;
 const SUC='Romo’s Sushi La Serena';
 const fail=m=>{throw Error(m)};
@@ -16,7 +16,7 @@ export class RomoCancelacionConfirmadaReleerQA extends Error{
   this.code='ROMO_CANCELACION_CONFIRMADA_RECARGAR';}
 }
 export function prepararCancelacionRomoQA(estado,{
- pedidoId,responsable,motivo,categoria='',registradoEn,decisionCobro,confirmaCobro=false
+ pedidoId,responsable,motivo,categoria='',registradoEn,decisionCobro,confirmaCobro=false,confirmoSinSegundoAbono=false
 }={}){
  if(estado?.suc!==SUC||!Array.isArray(estado.pedidos)||
     !Array.isArray(estado.cierres)||!Array.isArray(estado.propinas))
@@ -32,13 +32,14 @@ export function prepararCancelacionRomoQA(estado,{
  const pedido=estado.pedidos.find(p=>p?.id===id&&p.suc===SUC);
  if(!pedido||!['Pendiente','Entregado'].includes(pedido.estado)||pedido.esPremio)
   fail('Solo se puede cancelar un pedido en curso de Romo');
+ const duplicado=confirmoSinSegundoAbono===true;
  const porAclarar=revisarAclaracionPagoRomoQA(pedido);
  // Si hubo cualquier cobro, necesita el flujo de reembolso y conciliación.
- if(pedido.pagado===true||(pedido.ajusteCobroPendiente&&!porAclarar)||Number(pedido.propina)||pedido.productosPagadosOtroLocal||
+ if(!duplicado&&(pedido.pagado===true||(pedido.ajusteCobroPendiente&&!porAclarar)||Number(pedido.propina)||pedido.productosPagadosOtroLocal||
     pedido.envioPagadoOtroLocal||
     (Array.isArray(pedido.pagosProductos)&&pedido.pagosProductos.length>0)||
     (Array.isArray(pedido.pagosEnvio)&&pedido.pagosEnvio.length>0)||
-    estado.propinas.some(p=>Number(p?.pedidoId)===id))
+    estado.propinas.some(p=>Number(p?.pedidoId)===id)))
   fail('Pedido con pagos: requiere conciliación antes de cancelar');
  if(estado.cierres.some(c=>c?.suc===SUC&&c.turnoClave===pedido.turnoClave))
   fail('El pedido pertenece a un turno ya cerrado');
@@ -46,7 +47,9 @@ export function prepararCancelacionRomoQA(estado,{
   fail('Historial del pedido inválido');
  const momento=new Date(registradoEn).toISOString(),anterior=pedido.estado;
  if(!porAclarar&&(decisionCobro||confirmaCobro))fail('Este pedido no tiene un cobro anterior por aclarar');
- const aclaracion=porAclarar?aclararPagoDesmarcadoRomoQA(estado,{pedidoId:id,responsable:actor,
+ if(duplicado&&(quien!=='local'||decisionCobro||confirmaCobro))
+  fail('El duplicado sin abono solo se registra como cancelación del local.');
+ const aclaracion=duplicado?prepararAnulacionTransferenciaDuplicadaRomoQA(estado,{pedidoId:id,confirmoSinSegundoAbono}):porAclarar?aclararPagoDesmarcadoRomoQA(estado,{pedidoId:id,responsable:actor,
   registradoEn,decision:decisionCobro,confirmado:confirmaCobro,paraCancelar:true}):null;
  pedido.estado='Cancelado';
  pedido.canceladoEn=momento;pedido.canceladoPor=actor;

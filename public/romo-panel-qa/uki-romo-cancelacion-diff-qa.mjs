@@ -30,7 +30,7 @@ export function comprobarSoloCancelacionRomoQA(anterior,candidato,datos={}){
  if(JSON.stringify(esperado)!==JSON.stringify(propuesto))
   throw Error('La operación modifica otros datos de Romo. No se guardó nada.');
  return Object.freeze({
-  ok:true,pedidoId:cambio.pedidoId,operacion:'cancelar_sin_cobro',
+  ok:true,pedidoId:cambio.pedidoId,operacion:datos.confirmoSinSegundoAbono===true?'cancelar_duplicado_sin_segundo_abono':'cancelar_sin_cobro',
   afectaCaja:false,requiereRevisionNeon:true
  });
 }

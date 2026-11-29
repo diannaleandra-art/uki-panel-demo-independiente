@@ -7450,12 +7450,12 @@ function ukiRomoCobroDesmarcadoPendienteQA(p){
  return p?.pagado===false&&q?.tipo==='pago_desmarcado'&&q.estado==='pendiente'&&
   Number.isSafeInteger(q.saldo)&&q.saldo>0;
 }
-function ukiRomoCancelacionBloqueoQA(p){
+function ukiRomoCancelacionBloqueoQA(p,duplicado=false){
  const dia=fechaOperativaActual(),caja=S.cajasDiarias?.[S.suc+'|'+dia];
  if(ukiCierreConfirmadoPedido(p)||caja?.turnoAbierto!==true||!p.turnoClave||p.turnoClave!==caja.turnoId)
   return 'Pedido de un turno cerrado o anterior. No se cancela desde la caja abierta.';
  if(p.pagado)
-  return 'Figura pagado. Si hay que corregirlo, usa «Quitar pagado» y guarda el cambio antes de cancelar. Este botón no devuelve dinero.';
+  return duplicado?'':'Figura pagado. Si hay que corregirlo, usa «Quitar pagado» y guarda el cambio antes de cancelar. Este botón no devuelve dinero.';
  if((p.ajusteCobroPendiente&&!ukiRomoCobroDesmarcadoPendienteQA(p))||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||
     p.pagosProductos?.length||p.pagosEnvio?.length||Number(p.propina)||
     (S.propinas||[]).some(x=>Number(x.pedidoId)===Number(p.id)))
@@ -7466,14 +7466,25 @@ function ukiRomoCancelacionBloqueoQA(p){
 }
 function ukiRomoCancelarPedidoHTMLQA(p){
  if(!p||p.estado==='Cancelado'||p.esPremio)return '';
- const id=Number(p.id),bloqueo=ukiRomoCancelacionBloqueoQA(p);
+ const id=Number(p.id);
+ const permiteDuplicado=window.ukiRomoPermiteCancelarDuplicadoQA?.(S,id)===true;
+ const bloqueo=ukiRomoCancelacionBloqueoQA(p,permiteDuplicado),duplicado=permiteDuplicado&&!bloqueo;
  const puedeGuardar=window.ukiRomoGuardadoHabilitadoQA?.()===true;
  const aclarar=ukiRomoCobroDesmarcadoPendienteQA(p);
  const responsable=ukiTimbreResponsableActual();
  const identificado=responsable!=='Sin turno identificado'&&responsable.trim().length>=2;
  return '<details class="inner-details uki-cancelar-pedido" style="padding:12px;margin-top:12px;border:1px solid #e7c8b3;border-radius:12px">'+
   '<summary style="cursor:pointer;color:#9b3328;font-weight:750">❌ Cancelar pedido</summary>'+
-  (bloqueo?'<p class="muted" style="margin-top:10px">'+esc(bloqueo)+'</p>':
+  (duplicado?'<div style="margin-top:12px"><p class="muted">Si solo llegó el abono del otro pedido, cancela este duplicado. No se devolverá dinero.</p>'+
+   (identificado?'<p class="muted">Responsable: '+esc(responsable)+'</p>':
+    '<label for="respCancelacion'+id+'">Responsable del registro</label>'+
+    '<input id="respCancelacion'+id+'" maxlength="80" autocomplete="off" placeholder="Nombre del responsable">')+
+   '<p id="ukiErrorCancelar'+id+'" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p>'+
+   '<button class="sm" type="button" style="color:#9b3328;border-color:#dcb4a5" '+
+   (puedeGuardar?'':'disabled title="Guardado de Romo desactivado" ')+
+   'onclick="ukiRomoCambiarEstadoQA('+id+',\'cancelar_duplicado\')">'+
+   (puedeGuardar?'Cancelar duplicado sin segundo abono':'Solo consulta · cancelación bloqueada')+'</button></div>':
+   bloqueo?'<p class="muted" style="margin-top:10px">'+esc(bloqueo)+'</p>':
    '<div style="margin-top:12px"><label for="motivoCancelacion'+id+'">¿Quién canceló? · Obligatorio</label>'+
    '<select id="motivoCancelacion'+id+'"><option value="">Selecciona una opción</option>'+
    '<option value="cliente">Lo canceló el cliente</option><option value="local">Lo canceló el local</option></select>'+
@@ -8534,14 +8545,17 @@ async function ukiRomoCambiarEstadoQA(id,accion){
  if(!sesion?.disponible?.()||sesion.estado().conflicto){
   aviso('Romo necesita conexión cifrada vigente. Reabre y revisa Neon.');return;
  }
- const esAclaracion=accion==='aclarar_pago',esCancelacion=accion==='cancelar';
+ const esDuplicado=accion==='cancelar_duplicado';
+ const esAclaracion=accion==='aclarar_pago',esCancelacion=accion==='cancelar'||esDuplicado;
  let responsable='',motivo='',categoria='',decisionCobro='';
  const comprobacionManual={...p};
  if(esAclaracion||esCancelacion){
-  const bloqueo=ukiRomoCancelacionBloqueoQA(p);
+  const bloqueo=ukiRomoCancelacionBloqueoQA(p,esDuplicado);
+  if(esDuplicado&&window.ukiRomoPermiteCancelarDuplicadoQA?.(S,pedidoId)!==true)
+   return ukiErrorCancelarPedido(pedidoId,'Este pedido no admite cancelación como duplicado sin abono.');
   if(bloqueo)return ukiErrorCancelarPedido(pedidoId,bloqueo);
-  categoria=String(document.getElementById('motivoCancelacion'+pedidoId)?.value||'');
-  motivo=String(document.getElementById('detalleCancelacion'+pedidoId)?.value||'').trim();
+  categoria=esDuplicado?'local':String(document.getElementById('motivoCancelacion'+pedidoId)?.value||'');
+  motivo=esDuplicado?'Pedido duplicado sin segundo abono':String(document.getElementById('detalleCancelacion'+pedidoId)?.value||'').trim();
   const responsableTurno=ukiTimbreResponsableActual();
   responsable=String(responsableTurno==='Sin turno identificado'?
    document.getElementById('respCancelacion'+pedidoId)?.value||'':responsableTurno).trim().slice(0,80);
@@ -8581,7 +8595,11 @@ async function ukiRomoCambiarEstadoQA(id,accion){
  }else return;
  const aclaracion=decisionCobro==='no_recibido'?'Confirmas que nunca se recibió el dinero. ':
   decisionCobro==='devuelto'?'Confirmas que la devolución ya se hizo. ':'';
- const mensaje=esCancelacion?
+ const mensaje=esDuplicado?
+  '¿Cancelar el pedido #'+pedidoId+' como duplicado? '+
+  (p.estado==='Entregado'?'Antes figuraba entregado. ':'')+
+  'Confirma que revisaste el banco y que el único abono corresponde al otro pedido. No se devolverá dinero.':
+  esCancelacion?
   '¿Cancelar el pedido #'+pedidoId+'? Motivo: '+motivo+'. '+
    (p.estado==='Entregado'?'Antes figuraba entregado: verifica que se deba anular. ':'')+
    aclaracion+'Se conservará el historial. No se mueve dinero automáticamente.':
@@ -8600,15 +8618,14 @@ async function ukiRomoCambiarEstadoQA(id,accion){
       sesion.coincideEstadoOperativo(visible)!==true||
       typeof sesion.estadoOperativoConfirmado!=='function'))
    throw Error('Hay cambios operativos sin conciliar. Reabre Romo antes de cancelar.');
-  const anterior=accion==='cancelar'?sesion.estadoOperativoConfirmado():
-   esAclaracion?sesion.estadoOperativoConfirmado():visible;
+  const anterior=esCancelacion||esAclaracion?sesion.estadoOperativoConfirmado():visible;
   let copia=JSON.parse(JSON.stringify(anterior));
   const ahoraMs=Date.now();
   if(esCancelacion){
    const conciliador=await import('./uki-romo-conciliacion-cancelacion-qa.mjs');
    const propuesta=conciliador.prepararConciliacionCancelacionRomoQA(anterior,{
     pedidoId,responsable,motivo,categoria,registradoEn:ahoraMs,
-    decisionCobro,confirmaCobro:!!decisionCobro
+    decisionCobro,confirmaCobro:!!decisionCobro,confirmoSinSegundoAbono:esDuplicado
    });
    if(propuesta.resumen?.guardadoEnNeon!==false||
       propuesta.resumen?.modificacionCaja!==false)
@@ -13154,4 +13171,7 @@ el("ukiAutoCheck").addEventListener("change",()=>{
 <script src="/romo-panel-qa/romo-caja-acumulada-operativa.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="/romo-panel-qa/romo-movimientos-paridad-qa.js?v=20261115a" defer></script>
 <script src="/romo-panel-qa/romo-edicion-en-panel-qa.js?v=20261114c" defer></script>
-<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261121productos-claros-v1" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=retiro-por-cobrar-20261126"></script></body></html>
+<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261121productos-claros-v1" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=retiro-por-cobrar-20261126"></script><script type="module">
+import {permiteCancelarTransferenciaDuplicadaRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
+window.ukiRomoPermiteCancelarDuplicadoQA=permiteCancelarTransferenciaDuplicadaRomoQA;
+</script></body></html>
