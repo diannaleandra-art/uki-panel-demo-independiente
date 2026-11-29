@@ -4,6 +4,7 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const romo=readFileSync(require('node:path').join(__dirname,'../public/romo-panel-qa/la-serena-contexto.js'),'utf8');
+const html=readFileSync(require('node:path').join(__dirname,'../public/romo-panel-qa/index.html'),'utf8');
 const romoOrigin='https://romos-sushi-panel.vercel.app';
 test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros marcos',()=>{
  const els={},events={};let loads=0;
@@ -23,6 +24,10 @@ test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros
  assert.equal(u.origin,'https://diannaleandra-art.github.io');
  assert.equal(u.searchParams.get('sucursal'),'la-serena');
  assert.equal(u.searchParams.get('modo'),'romo-la-serena');
+ assert.equal(u.searchParams.get('v'),'20261129-nube2');
+ assert.match(html,/\.\/la-serena-contexto\.js\?v=20261129-nube2/);
+ const fallback=new URL(el('laSerenaUkiAlternativa').href);
+ assert.equal(fallback.searchParams.get('v'),null,'El acceso habitual de Uki no cambia');
  const m={origin:u.origin,source:frame.contentWindow,data:{type:'uki-serena-vista',estado:'lista'}};
  events.message({...m,source:{}});
  assert.equal(status.hidden,false);
