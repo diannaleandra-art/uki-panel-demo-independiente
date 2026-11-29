@@ -4900,6 +4900,14 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
 async function ukiMarcarPedidoEntregado(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p||p.estado!=='Pendiente'||p.esPremio)return aviso('Solo puedes confirmar la entrega de un pedido pendiente.');
+ const desdeRomo=window.UkiContextoSerena?.enabled===true;
+ if(desdeRomo&&window.ukiCancelacionNubeLista?.()!==true)
+  return aviso('Conecta la nube de Uki La Serena antes de confirmar la entrega.');
+ const confirmar=()=>desdeRomo?window.ukiConfirmarEntregaDesdeRomo?.():
+  window.confirm('¿Confirmas que el cliente recibió este pedido? Su pago y caja no cambiarán.');
+ const vigente=()=>S.suc===p.suc&&p.estado==='Pendiente'&&
+  (S.pedidos||[]).find(x=>x.suc===p.suc&&x.id===p.id)===p&&
+  (!desdeRomo||window.ukiCancelacionNubeLista?.()===true);
  if(p.timbreReglaObligatoria&&p.pagado&&ukiNumeroTimbreWhatsApp(p.telefono)&&!p.timbreEnviadoEn)
   return aviso('Antes de finalizar este pedido, envía y confirma su timbre por WhatsApp.');
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
@@ -4907,9 +4915,11 @@ async function ukiMarcarPedidoEntregado(id){
   if(p.pagado&&!ukiSeguimientoPrepararManualQA(comprobacionManual))return;
   if(!await ukiSeguimientoPermitirCerrarQA(comprobacionManual))return;
   if(S.suc!==p.suc||(S.pedidos||[]).find(x=>x.suc===p.suc&&x.id===p.id)!==p)return aviso('El pedido cambió. Revisa antes de entregar.');
-  if(!window.confirm('¿Confirmas que el cliente recibió este pedido? Su pago y caja no cambiarán.'))return;
+  if(!(await confirmar()))return;
+  if(!vigente())return aviso('El pedido cambió. Revisa antes de entregar.');
   ukiSeguimientoAnotarManualQA(p,comprobacionManual);
- }else if(!window.confirm('¿Confirmas que el cliente recibió este pedido? Su pago y caja no cambiarán.'))return;
+ }else if(!(await confirmar()))return;
+ if(!vigente())return aviso('El pedido cambió. Revisa antes de entregar.');
  p.estado='Entregado';p.entregadoEn=new Date().toISOString();
  p.entregadoPor=ukiTimbreResponsableActual();
  void guardarEnLocalStorage();render();
@@ -7273,8 +7283,9 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261127-30s" defer></script>
-<script src="./uki-la-serena-bandeja.js?v=20261129-1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261129-pedidos3" defer></script>
+<script src="./la-serena-pedidos-datos.js?v=20261129-pedidos3" defer></script>
+<script src="./uki-la-serena-bandeja.js?v=20261129-pedidos3" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
