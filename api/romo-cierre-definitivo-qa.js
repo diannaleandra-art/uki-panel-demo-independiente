@@ -71,6 +71,8 @@ module.exports=async function romoCierreQA(req,res){
    db:dbWriter,identity,expectedRevision:body.expectedRevision,
    snapshot:body.snapshot,turnoId:body.turnoId,resumen:body.resumen
   });
+  if(result.estado==='cierre_confirmado'&&result.constancia===true&&result.storeId===STORE)
+   require('../lib/avisos-duenos-evento-v1.cjs').avisar({tipo:'cierre',store:STORE,recibo:result.turnoId});
   return res.status(200).json({ok:true,...result});
  }catch(err){
   if(err?.code==='ROMO_CIERRE_PENDIENTES')
