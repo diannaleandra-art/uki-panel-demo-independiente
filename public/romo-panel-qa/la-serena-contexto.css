@@ -1,0 +1,16 @@
+#laSerenaUkiAbrir{margin-top:8px;min-height:36px;padding:6px 12px;border:1px solid #eadfe5;
+ background:white;color:#4e253b;border-radius:10px;font-size:.83rem;font-weight:700;cursor:pointer}
+#laSerenaUkiVista{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;
+ margin:0;padding:0;border:none;background:#fffaf5;color:#261d24;overflow:hidden}
+#laSerenaUkiVista[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#laSerenaUkiVista::backdrop{background:#2a1824}
+.serena-uki-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;
+ justify-content:space-between;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+ padding-top:max(8px,env(safe-area-inset-top));background:#52243d;color:white}
+.serena-uki-label{display:flex;flex-direction:column;gap:2px;line-height:1.25}
+.serena-uki-label small{color:#f1e3eb}
+#laSerenaUkiVolver{color:#3b182b;background:white;border:0;padding:7px 10px;font-weight:700;border-radius:8px;
+ min-height:40px;font-size:.8rem;cursor:pointer}
+#laSerenaUkiEstado{flex:1 0 100%;margin:0;color:#fff8fb;font-size:.82rem}
+#laSerenaUkiAlternativa{color:white;font-size:.83rem;text-decoration:underline}
+#laSerenaUkiFrame{display:block;width:100%;height:100%;min-height:0;border:0;background:#fffaf5}

@@ -451,10 +451,22 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 #app .uki-nuevo-secundarias .uki-formulario-en-espera>details>summary{cursor:pointer}
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
+<link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
+<script defer src="./la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
 
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Romo’s Sushi · Panel v8.16 · LA SERENA</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="romoNeonEstadoQA" role="status" style="display:none">Romo · verificación Neon pendiente</small></header>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Romo’s Sushi · Panel v8.16 · LA SERENA</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="romoNeonEstadoQA" role="status" style="display:none">Romo · verificación Neon pendiente</small><button type="button" id="laSerenaUkiAbrir" aria-haspopup="dialog" hidden>Atender Uki La Serena</button></header>
+<dialog id="laSerenaUkiVista" aria-labelledby="laSerenaUkiTitulo">
+ <div class="serena-uki-bar">
+  <span class="serena-uki-label"><strong id="laSerenaUkiTitulo">Uki La Serena</strong><small>Pedidos y cobros en caja Uki</small></span>
+  <button type="button" id="laSerenaUkiVolver">Volver a Romo</button>
+  <p id="laSerenaUkiEstado" role="status">Abriendo Uki La Serena…</p>
+  <a id="laSerenaUkiAlternativa" target="_blank" rel="noopener noreferrer" hidden>Usar el acceso habitual de Uki</a>
+ </div>
+ <iframe id="laSerenaUkiFrame" title="Panel operativo de Uki La Serena" referrerpolicy="strict-origin"
+  sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-storage-access-by-user-activation allow-downloads"></iframe>
+</dialog>
 <nav id="nav" class="app-nav" aria-label="Navegación de Uki Sushi"></nav>
 <!-- Seguimiento en preparación para las tres sucursales; no altera caja ni pedidos. -->
 <section id="romo-seguimiento-bandeja-qa" hidden style="max-width:650px;margin:12px auto;padding:12px;border:1px solid #d0b9c0;border-radius:14px;background:#fff;color:#29242a">
