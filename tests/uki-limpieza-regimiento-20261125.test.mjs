@@ -226,6 +226,34 @@ test('El panel habitual y La Serena conservan la confirmación normal',async()=>
   assert.equal(f.el('ukiConfirmarNubeLimpieza').hidden,true);
  }
 });
+test('Regimiento habitual muestra progreso y permite cancelar sin tocar la copia local',async()=>{
+ let completar,signal;
+ const f=probarCarga({limpieza:false,leer:async(_,__,opts)=>{
+  signal=opts.signal;assert.equal(opts.reutilizarBloques,true);
+  opts.informa(2,9);
+  return new Promise(resolve=>{completar=resolve;});
+ }});
+ const p=f.click();
+ assert.match(f.mensajes[0],/Conectando/);
+ assert.match(f.el('ukiNubeEstado').textContent,/2 de 9 partes/);
+ assert.equal(f.el('ukiLoadQA').textContent,'Cargando…');
+ assert.equal(f.el('ukiDetenerCargaReg').hidden,false);
+ f.el('ukiDetenerCargaReg').onclick();
+ await p;
+ completar({revision:1732,estado:{pedidos:[]}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(signal.aborted,true);
+ assert.equal(f.el('ukiDetenerCargaReg').hidden,true);
+ assert.equal(f.el('ukiLoadQA').textContent,'Cargar nube');
+ assert.match(f.mensajes.at(-1),/No se modificaron/);
+ assert.deepEqual(f.llamadas,[]);
+});
+test('Regimiento habitual libera la carga sin aplicar nada cuando no hay progreso',async()=>{
+ const f=probarCarga({limpieza:false,leer:()=>new Promise(()=>{}),plazo:3});
+ await assert.rejects(f.click(),/no respondió a tiempo/);
+ assert.equal(f.el('ukiDetenerCargaReg').hidden,true);
+ assert.deepEqual(f.llamadas,[]);
+});
 function nubeDePrueba({demorar=false}={}){
  const gen='f'.repeat(32),rama='regimiento',bloques=7,consultas=[],pendientes=[];
  const fake=crearSnapshotsUki({db:{},auth:{currentUser:{uid:'solo-lectura'}},

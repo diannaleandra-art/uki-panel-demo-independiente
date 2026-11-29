@@ -23,7 +23,7 @@ function simular({suc=serena,desdeRomo=true,estadoRemoto={suc,pedidos:[{id:1}]},
  const auth={currentUser:{uid:'usuario-prueba'}};
  const window={ukiQAGet:()=>({suc,estado}),
   async ukiQASet(data){eventos.push(['aplicar',data]);estado=data;}};
- const ctx={window,el,auth,huellaOperativa,ukiDesdeRomoLaSerena:desdeRomo,
+ const ctx={window,el,auth,huellaOperativa,ukiDesdeRomoLaSerena:desdeRomo,AbortController,setTimeout,clearTimeout,
   contexto:()=>({...window.ukiQAGet(),clave:clave.value}),
   accion:async fn=>fn(),
   cloud:{async cargar(sucursal){eventos.push(['leer',sucursal]);return {estado:estadoRemoto,revision};}},
@@ -73,6 +73,8 @@ test('La carga habitual fuera de Romo conserva la confirmación existente',async
   const x=simular({suc,desdeRomo:false});
   await x.click();
   assert.equal(x.el('ukiConfirmarNubeSerena').hidden,true);
-  assert.deepEqual(x.eventos.map(x=>x[0]),['leer','desactivar','confirmación nativa','aplicar','activar']);
+  assert.deepEqual(x.eventos.map(x=>x[0]),suc===arica?
+   ['leer','confirmación nativa','desactivar','aplicar','activar']:
+   ['leer','desactivar','confirmación nativa','aplicar','activar']);
  }
 });
