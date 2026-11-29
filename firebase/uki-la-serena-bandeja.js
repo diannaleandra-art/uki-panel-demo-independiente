@@ -8,7 +8,7 @@
  let leyendoCarta=null;
  const lista=()=>S.suc===sucursal&&window.ukiCancelacionNubeLista?.()===true;
  const post=(type,request,value)=>window.parent.postMessage({type,request,...value},origin);
- async function leer(dia){
+ async function leer(dia,tarjeta=false){
   if(!lista())return {state:'conectar'};
   try{
    if(!leyendoCarta&&!ukiCartaRemotas.busy){
@@ -24,7 +24,7 @@
    const whatsappPausados=new Set(pausados.map(p=>p.solicitudWhatsAppId));
    const cartas=cartasOk?ukiCartaRemotasSucursal().map(r=>cartasPausadas.has(r.id)?{...r,en_reserva:true}:r):[];
    const rows=datos.crearFilas({pedidos:S.pedidos,cartas,
-    solicitudes:ukiWhatsAppSolicitudesSucursal(),sucursal,dia,ms:fechaRegistroMs,
+    solicitudes:ukiWhatsAppSolicitudesSucursal(),sucursal,dia,ms:fechaRegistroMs,tarjeta,
     esDuplicadoCarta:ukiCartaSolicitudYaRegistrada}).map(r=>whatsappPausados.has(r.id)?{...r,reservado:true}:r);
    return {state:'ok',rows,cartasOk};
   }catch{return {state:'error'};}
@@ -88,6 +88,10 @@
   }
   if(type==='ls-v2:leer'){
    post('ls-v2:estado',request,await leer(datos.diaValido(dia)?dia:''));
+   return;
+  }
+  if(type==='ls-v3:leer'&&datos.diaValido(dia)){
+   post('ls-v3:estado',request,await leer(dia,true));
    return;
   }
   let ok=false;
