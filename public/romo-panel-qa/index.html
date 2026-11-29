@@ -452,9 +452,11 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 <link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
-<script defer src="./la-serena-contexto.js?v=20261129-nube2"></script>
-<link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-1">
-<script defer src="./la-serena-bandeja.js?v=20261129-1"></script>
+<script defer src="./la-serena-contexto.js?v=20261129-pedidos3"></script>
+<link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-pedidos3">
+<script defer src="./la-serena-pedidos-datos.js?v=20261129-pedidos3"></script>
+<script defer src="./la-serena-romo-adaptador.js?v=20261129-pedidos3"></script>
+<script defer src="./la-serena-bandeja.js?v=20261129-pedidos3"></script>
 </head>
 <body>
 
@@ -475,8 +477,29 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
  <div><button id="lsBandejaActualizar" type="button" class="sm">Actualizar</button>
  <button id="lsBandejaConectarUki" type="button" class="sm">Conectar Uki</button></div></div>
  <p id="lsBandejaEstado" class="muted" role="status"></p>
+ <p class="ls-bandeja-ayuda">Hoy y pendientes anteriores. Cada pedido conserva su caja y su cierre.</p>
+ <div class="ls-bandeja-filtros">
+  <label>Marca<select id="lsBandejaMarca">
+   <option value="">Ambas marcas</option><option value="uki">Uki La Serena</option><option value="romo">Romo La Serena</option>
+  </select></label>
+  <label>Estado<select id="lsBandejaFiltro">
+   <option value="">Todos</option><option value="confirmar">Por confirmar</option><option value="cobrar">Por cobrar</option>
+   <option value="entregar">Pagado · por entregar</option><option value="entregado">Entregados</option>
+   <option value="cancelado">Cancelados</option><option value="rechazado">Rechazados</option>
+  </select></label>
+  <label>Buscar folio<input id="lsBandejaBuscar" type="search" placeholder="N.º de pedido o carta"></label>
+  <label>Otro día<input id="lsBandejaFecha" type="date"></label>
+  <button id="lsBandejaHoy" type="button" class="sm">Volver a hoy</button>
+ </div>
+ <details class="ls-bandeja-nuevo">
+  <summary>＋ Nuevo pedido</summary>
+  <p class="muted">Elige la marca antes de ingresar el pedido manual o pegar un WhatsApp.</p>
+  <button id="lsBandejaNuevoRomo" type="button" class="sm">Romo La Serena</button>
+  <button id="lsBandejaNuevoUki" type="button" class="sm">Uki La Serena</button>
+ </details>
  <p id="lsBandejaNota" role="status"></p>
- <ul id="lsBandejaFilas" aria-label="Pedidos de carta esperando aceptación"></ul>
+ <ul id="lsBandejaFilas" aria-label="Pedidos de Uki y Romo La Serena"></ul>
+ <button id="lsBandejaMas" type="button" class="sm" hidden>Ver más pedidos</button>
 </section>
 <!-- Seguimiento en preparación para las tres sucursales; no altera caja ni pedidos. -->
 <section id="romo-seguimiento-bandeja-qa" hidden style="max-width:650px;margin:12px auto;padding:12px;border:1px solid #d0b9c0;border-radius:14px;background:#fff;color:#29242a">
@@ -7776,7 +7799,7 @@ function ukiRomoPedidosPendientesHTMLQA(){
    p.esPremio?'uki-pedido-premio':
    p.estado==='Entregado'&&p.pagado?'uki-pedido-entregado':
    p.pagado?'uki-pedido-pagado':'uki-pedido-cobrar';
-  const resumen='<details class="card order-card romo-pedido-card '+clase+'" data-buscar="'+
+  const resumen='<details class="card order-card romo-pedido-card '+clase+'" data-ls-romo-pedido="'+id+'" data-buscar="'+
    esc([p.id,p.numeroTurno,p.cliente,p.telefono,p.codigoCarta,ukiRomoFolioCartaVisibleQA(p),p.codigoCliente,ukiCodigoClienteVisible(p),p.modalidad,p.mesaReferencia]
     .join(' ').toLocaleLowerCase('es-CL'))+'">'+
    '<summary><div class="order-head"><div><b>'+esc(ukiReferenciaConCarta(p))+
@@ -10347,29 +10370,6 @@ async function ukiRomoPrepararSolicitudCartaQA(id){
  finally{ukiRomoSolicitudCartaOcupadaQA=false;}
 }
 
-window.RomoBandejaLaSerena=Object.freeze({
- visible:()=>S.suc===ROMO_SUCURSAL_QA&&S.vista==='pedidos',
- async leer(){
-  if(S.suc!==ROMO_SUCURSAL_QA||!window.ukiRomoSesionRemotaQA?.disponible?.())return {state:'conectar'};
-  if(ukiRomoSolicitudesActualizandoQA)return {state:'actualizando'};
-  const original=window.ukiRomoSesionRemotaQA;
-  await ukiRomoActualizarSolicitudesCartaQA(true);
-  if(S.suc!==ROMO_SUCURSAL_QA||window.ukiRomoSesionRemotaQA!==original||!original.disponible())return {state:'conectar'};
-  if(!ukiRomoSolicitudesLecturaOkQA)return {state:'error'};
-  const rows=(ukiRomoSolicitudesCartaQA||[]).filter(r=>r&&r.branch==='serena'&&r.estado==='pendiente'&&
-   !(S.pedidos||[]).some(p=>p.suc===ROMO_SUCURSAL_QA&&(p.cartaSolicitudRemotaId===r.id||
-    r.codigo_pedido&&p.codigoCarta===r.codigo_pedido))).slice(0,100)
-   .map(r=>({id:String(r.id),folio:String(r.codigo_pedido||'').slice(0,42),
-    ts:Date.parse(String(r.creado_en||''))||0,reservado:r.en_reserva===true}));
-  return {state:'ok',rows};
- },
- async abrir(id){
-  if(S.suc!==ROMO_SUCURSAL_QA||S.vista!=='pedidos'||!window.ukiRomoSesionRemotaQA?.disponible?.()||
-     window.ukiRomoGuardadoHabilitadoQA?.()!==true){aviso('Abre una sesión operativa en Romo antes de aceptar.');return false;}
-  await ukiRomoPrepararSolicitudCartaQA(id);
-  return S.suc===ROMO_SUCURSAL_QA&&S.vista==='nuevo'&&D.cartaSolicitudRemotaId===id;
- }
-});
 function ukiRomoFechaOperativaActualSeguraQA(){
  if(S.suc!==ROMO_SUCURSAL_QA)return true;
  const dia=fechaOperativaActual(),hoy=hoyLocal();
