@@ -416,6 +416,16 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v2" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261128-retiro-v3"></script>
+<style>
+.fondo-dialog{box-sizing:border-box;width:min(calc(100% - 18px),640px);max-height:92dvh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:18px;padding:16px;background:var(--bg,#faf8f4);color:var(--text,#222)}
+.fondo-dialog::backdrop{background:#0008}.fondo-dialog [hidden]{display:none!important}.fondo-dialog h2{margin:0;font-size:1.2rem}
+.fondo-grid,.fondo-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}
+.fondo-grid>label{flex:1;min-width:100px}.fondo-field{display:block;min-width:0}.fondo-dialog input,.fondo-dialog select{width:100%;min-height:44px;font-size:16px}
+.fondo-actions>h2{flex:1}.fondo-dialog button{min-height:40px}.fondo-dialog button[aria-pressed=true]{border:2px solid var(--accent,#9c3614)}
+.fondo-no-border{border:0;padding:0;margin:0;min-width:0}.fondo-item{padding:10px;margin-top:8px;border-radius:10px;border:1px solid var(--line,#ddd);background:#fff;color:#25201d}.fondo-item summary{cursor:pointer;font-weight:bold;padding:4px}.fondo-item p{margin:7px 0}
+.fondo-total{font-weight:bold;line-height:1.4}
+</style>
+<script defer src="./ventas-fondo-aparte.js?v=20261129-1"></script>
 </head>
 <body>
 
@@ -2818,6 +2828,12 @@ async function ukiTiempoGuardarPedido(id,boton){
  finally{ukiRomoOperandoPedidoQA=false;boton.disabled=false;}
 }
 
+function ukiAbrirVentasFondo(){
+ const sucursal=S.suc,store=S.suc===ROMO_SUCURSAL_QA?'romo:serena':null;
+ if(!store||!window.VentasFondoAparte)return aviso('No se pudo abrir el fondo de esta sucursal.');
+ window.VentasFondoAparte.open({store,sucursal,endpoint:'/api/ventas-fondo-aparte',
+  isActive:()=>S.suc===sucursal,token:()=>window.ukiInventarioToken?.()});
+}
 function vNuevo(){
   if(!S.suc) return vInicio(); if(!D.fecha) nuevoDraft();
   const retiro=ukiRetiroModo();
@@ -2839,7 +2855,7 @@ function vNuevo(){
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
   ${S.suc===ROMO_SUCURSAL_QA&&D.editando&&pedidoEdicion?.pagado?'':S.suc===ROMO_SUCURSAL_QA?'<div class="card"><b>Romo · pedido manual o por WhatsApp</b><p class="muted">Ingresa o pega el pedido, confirma el pago si corresponde y guarda. Puedes dejarlo en espera para atender otro.</p></div>'+ukiRomoBorradoresVistaQA():ukiVistaBorradores()}
   <details class="uki-modos-ingreso" ${revisandoSolicitud?'':'open'} style="${D.editando?'display:none;':'margin:10px 0'}"><summary><b>${revisandoSolicitud?'Ver mensaje original':'Opciones de ingreso · WhatsApp, manual o retiro rápido'}</b></summary>
-   ${revisandoSolicitud?'':`<div class="mode-switch" role="group" aria-label="Modo de ingresar pedido"><button type="button" class="${modoNuevo==='whatsapp'?'selected':''}" onclick="cambiarModoNuevo('whatsapp')">📋 Pegar WhatsApp</button><button type="button" class="${modoNuevo==='manual'?'selected':''}" onclick="cambiarModoNuevo('manual')">✎ Manual</button>${window.UkiRetiroRapido?`<button type="button" style="grid-column:1/-1" class="${retiro?'selected':''}" aria-pressed="${retiro}" onclick="ukiEntrarRetiroRapido()">⚡ Retiro rápido</button>`:''}</div>`}
+   ${!D.editando&&!revisandoSolicitud?'<button type="button" class="sm" style="margin:4px 0 8px" onclick="ukiAbrirVentasFondo()">🧮 Ventas de fondo aparte</button>':''}${revisandoSolicitud?'':`<div class="mode-switch" role="group" aria-label="Modo de ingresar pedido"><button type="button" class="${modoNuevo==='whatsapp'?'selected':''}" onclick="cambiarModoNuevo('whatsapp')">📋 Pegar WhatsApp</button><button type="button" class="${modoNuevo==='manual'?'selected':''}" onclick="cambiarModoNuevo('manual')">✎ Manual</button>${window.UkiRetiroRapido?`<button type="button" style="grid-column:1/-1" class="${retiro?'selected':''}" aria-pressed="${retiro}" onclick="ukiEntrarRetiroRapido()">⚡ Retiro rápido</button>`:''}</div>`}
 
   ${retiro?'':modoNuevo==='whatsapp'?`<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" oninput="D.texto=this.value" onpaste="setTimeout(()=>{const el=document.getElementById('pegaTxt');if(el){D.texto=el.value;leerTextoD();}},150)">${esc(D.texto)}</textarea>${revisandoSolicitud?'':'<button class="big" onclick="leerTextoD()">Procesar pedido pegado</button>'}${revisandoSolicitud||S.suc===ROMO_SUCURSAL_QA?'':ukiWhatsAppGuardarSolicitudBoton()}<p class="muted">Revisa nombre, WhatsApp, código de carta, productos, precio y delivery. Como solicitud no suma ventas.</p></div>`:`<div class="mini-help">Agrega los datos del pedido manualmente en el formulario siguiente.</div>`}
   </details>
