@@ -7633,10 +7633,10 @@ function ukiRomoPedidosPendientesHTMLQA(){
  const nav='<div role="group" aria-label="Consultar pedidos de otros turnos" style="margin-top:10px">'+
   '<b>Turno e historial</b>'+
   '<div class="chips">'+
-   [['operacion','Operación ('+(todos.filter(enOperacion).length+pendientesSolicitudes.length)+')'],
-    ['pendientes-anteriores','Pendientes anteriores ('+pendientesAnteriores+')'],
-    ['historial','Historial ('+anteriores+')'],
-    ['todos','Todos ('+todos.length+')']].map(([v,t])=>
+   [['operacion',unificado?'Hoy':'Operación ('+(todos.filter(enOperacion).length+pendientesSolicitudes.length)+')'],
+    ['pendientes-anteriores',unificado?'Pendientes anteriores':'Pendientes anteriores ('+pendientesAnteriores+')'],
+    ['historial',unificado?'Historial':'Historial ('+anteriores+')'],
+    ['todos',unificado?'Todos los turnos de Romo':'Todos ('+todos.length+')']].map(([v,t])=>
      '<button type="button" class="chip'+(ukiRomoVistaPedidosQA===v?' on':'')+
      '" onclick="ukiRomoCambiarVistaPedidosQA(\''+v+'\')">'+t+'</button>').join('')+
    '</div></div>';
@@ -7892,8 +7892,8 @@ function ukiRomoPedidosPendientesHTMLQA(){
   ukiRomoFechaPedidosQA?'Pedidos del turno '+ukiRomoFechaPedidosQA:
   ukiRomoVistaPedidosQA==='pendientes-anteriores'?'Pendientes de turnos anteriores':ukiRomoVistaPedidosQA==='historial'?'Historial de pedidos':ukiRomoVistaPedidosQA==='todos'?'Todos los pedidos':'Pedidos del turno abierto · '+fechaActual;
  return '<div class="section-head"><h2>Pedidos</h2>'+
-  '<p>'+esc(titulo)+' · '+base.length+' registrados · '+pagados+' pagados · '+
-   pendientesSolicitudes.length+' solicitudes pendientes</p></div>'+
+  '<p>'+esc(titulo)+(unificado?'':' · '+base.length+' registrados · '+pagados+' pagados · '+
+   pendientesSolicitudes.length+' solicitudes pendientes')+'</p></div>'+
 
   (unificado?
    '<div class="ls-operacion"><p id="lsResumenPedidos" role="status">Cargando pedidos de La Serena…</p>'+
