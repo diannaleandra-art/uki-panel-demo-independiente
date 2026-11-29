@@ -7293,7 +7293,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script type="module">
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
+import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,signInWithCredential,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
@@ -7302,6 +7302,7 @@ import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=ret
 import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=confirmar-pago-v2";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
+import {abrirGoogleUki} from "./uki-la-serena-google.mjs?v=20261129-google4";
 const config={
  apiKey:"AIzaSyCS05MCZdbCwN-PPg7eOSd43JIG-uWYIeA",
  authDomain:"uki-panel-f4909.firebaseapp.com",projectId:"uki-panel-f4909",
@@ -7311,7 +7312,10 @@ const config={
 };
 // Uso interno habilitado después de verificar lectura/escritura de las dos sucursales.
 const UKI_OPERACION_HABILITADA=location.hostname==='diannaleandra-art.github.io'; // Solo dominio del panel vigente: Preview no escribe caja real.
-const auth=getAuth(initializeApp(config)),db=getFirestore(auth.app);
+const appFirebase=initializeApp(config);
+const auth=ukiDesdeRomoLaSerena?
+ initializeAuth(appFirebase,{persistence:[browserSessionPersistence,inMemoryPersistence]}):getAuth(appFirebase);
+const db=getFirestore(auth.app);
 // Para inventario se utiliza esta misma sesión Google, nunca el PIN del trabajador.
 window.ukiInventarioToken=async()=>auth.currentUser?auth.currentUser.getIdToken():null;
 const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,writeBatch,runTransaction},
@@ -7801,12 +7805,22 @@ onAuthStateChanged(auth,user=>{
  actualizarBloqueo();
 },e=>msg("Error de Google: "+String(e?.code||e)));
 el("ukiLoginQA").addEventListener("click",()=>accion(async()=>{
- try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){
-  if(ukiDesdeRomoLaSerena&&['auth/popup-blocked','auth/web-storage-unsupported','auth/operation-not-supported-in-this-environment'].includes(e?.code))
-   window.parent.postMessage({type:'uki-serena-vista',estado:'almacenamiento'},'https://romos-sushi-panel.vercel.app');
-  throw e;
+ if(ukiDesdeRomoLaSerena){
+  msg('Completa el acceso en la pestaña de Uki. Después vuelve para cargar la nube.');
+  try{
+   await abrirGoogleUki({
+    win:window,baseUrl:location.href,random:()=>crypto.randomUUID(),abrir:url=>window.open(url,'_blank'),
+    autenticar:async ticket=>(await signInWithCredential(auth,GoogleAuthProvider.credential(ticket))).user
+   });
+  }catch(e){
+   if(['uki/ventana-bloqueada','uki/expirado','uki/google-no-conectado'].includes(e?.code))
+    window.parent.postMessage({type:'uki-serena-vista',estado:'autenticacion'},'https://romos-sushi-panel.vercel.app');
+   throw e;
+  }
+ }else{
+  await signInWithPopup(auth,new GoogleAuthProvider());
  }
- msg("Google conectado. Abre la sucursal y carga su nube.");
+ msg(ukiDesdeRomoLaSerena?"Google conectado. Toca «Cargar nube».":"Google conectado. Abre la sucursal y carga su nube.");
 }));
 el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
