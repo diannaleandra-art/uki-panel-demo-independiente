@@ -48,33 +48,55 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!camposManifiesto(data)||data.branch!==branch)fail("FORMATO","Manifiesto remoto incorrecto");
    return {revision:data.rev,manifest:data};
  };
- async function cargar(sucursal,password,{signal,informa}={}){
-   verificarSesion();const branch=nombreRama(sucursal);
-   const quedoVigente=()=>{if(signal?.aborted)fail('CARGA_CANCELADA','Se interrumpió la lectura de la nube.');};
+ async function cargar(sucursal,password,{signal,informa,reutilizarBloques=false}={}){
+   const uid=verificarSesion(),branch=nombreRama(sucursal);
+   const rapida=reutilizarBloques&&branch==='regimiento'&&typeof api.getDocFromCache==='function';
+   const quedoVigente=()=>{
+     if(signal?.aborted)fail('CARGA_CANCELADA','Se interrumpió la lectura de la nube.');
+     if(rapida&&auth.currentUser?.uid!==uid)fail('LOGIN','La sesión Google cambió durante la lectura.');
+   };
    quedoVigente();
    const manifestSnap=await api.getDocFromServer(refManifiesto(branch));
    quedoVigente();
+   if(rapida&&(manifestSnap.metadata?.fromCache||manifestSnap.metadata?.hasPendingWrites))
+     fail("PENDIENTE","No se confirmó la revisión vigente desde el servidor.");
    const {revision,manifest}=validarManifest(manifestSnap.exists()?manifestSnap.data():null,branch);
    if(!manifest)return {revision:0,estado:null};
    informa?.(0,manifest.totalBloques);
-   const clave=await codec.derivarClave(password,manifest.salt);
+   const derivando=Promise.resolve(codec.derivarClave(password,manifest.salt));
+   if(rapida)void derivando.catch(()=>{}); // La clave y las lecturas pueden avanzar a la vez.
+   else await derivando;
    const resultados=new Array(manifest.totalBloques);
    let siguiente=0,leidos=0;
+   async function abrirBloque(snap,i){
+     quedoVigente();
+     if(!snap.exists())fail("INCOMPLETO","Falta parte "+i+" del respaldo remoto");
+     const doc=snap.data();
+     if(doc.branch!==branch||doc.generacion!==manifest.generacion||
+        doc.indice!==i||doc.formato!=="uki-cloud-chunk-v1"||
+        typeof doc.paquete!=="string"||doc.paquete.length>TAMANO_BLOQUE_ENCRIPTADO)
+       fail("FORMATO","Bloque remoto no coincide");
+     const clave=await derivando;
+     quedoVigente();
+     return codec.descifrarBloque({clave,branch,generacion:manifest.generacion,registro:JSON.parse(doc.paquete)});
+   }
+   async function leerBloque(i){
+     const ref=refBloque(branch,manifest.generacion,i);
+     if(rapida){
+       try{
+         const local=await api.getDocFromCache(ref);
+         quedoVigente();
+         // Solo ciphertext inmutable de la generación que acaba de confirmar el servidor.
+         if(local.exists()&&local.metadata?.hasPendingWrites===false)return await abrirBloque(local,i);
+       }catch{quedoVigente();}
+     }
+     return abrirBloque(await api.getDocFromServer(ref),i);
+   }
    async function trabajador(){
      while(siguiente<manifest.totalBloques){
        quedoVigente();
        const i=siguiente++;
-       const snap=await api.getDocFromServer(refBloque(branch,manifest.generacion,i));
-       quedoVigente();
-       if(!snap.exists())fail("INCOMPLETO","Falta parte "+i+" del respaldo remoto");
-       const doc=snap.data();
-       if(doc.branch!==branch||doc.generacion!==manifest.generacion||
-          doc.indice!==i||doc.formato!=="uki-cloud-chunk-v1"||
-          typeof doc.paquete!=="string"||doc.paquete.length>TAMANO_BLOQUE_ENCRIPTADO)
-         fail("FORMATO","Bloque remoto no coincide");
-       const decrypted=await codec.descifrarBloque({
-         clave,branch,generacion:manifest.generacion,registro:JSON.parse(doc.paquete)
-       });
+       const decrypted=await leerBloque(i);
        quedoVigente();
        resultados[i]=decrypted;
        if(informa)informa(++leidos,manifest.totalBloques);

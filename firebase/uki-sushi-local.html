@@ -339,7 +339,7 @@ color:#955115;box-shadow:0 2px 10px rgba(0,0,0,.12);font-weight:800;font-size:19
 <button id="ukiLoginQA" type="button">Entrar con Google</button>
 <label for="ukiCloudPass" style="display:block">Clave de nube de tu sucursal (12+ caracteres)</label>
 <input id="ukiCloudPass" type="password" autocomplete="off" placeholder="Clave de nube">
-<div><button id="ukiLoadQA" type="button">Cargar nube</button> <button id="ukiSaveQA" type="button">Guardar manualmente</button></div>
+<div><button id="ukiLoadQA" type="button">Cargar nube</button> <button id="ukiSaveQA" type="button">Guardar manualmente</button> <button id="ukiDetenerCargaReg" type="button" hidden>Cancelar carga</button></div>
 <div id="ukiConfirmarNubeSerena" role="group" aria-label="Confirmación de carga de Uki La Serena" hidden>
  <p>Se encontró el respaldo de Uki La Serena. Usarlo reemplaza solo la copia de Uki en este navegador. No modifica la nube ni la caja de Romo.</p>
  <button id="ukiAplicarNubeSerena" class="big" type="button">Usar respaldo de Uki La Serena</button>
@@ -7294,10 +7294,10 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,signInWithCredential,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
-import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
+import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=progreso-recuperacion-20261125";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=carga-regimiento-20261129";
 import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=retiro-por-cobrar-20261126";
 import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=confirmar-pago-v2";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
@@ -7318,7 +7318,7 @@ const auth=ukiDesdeRomoLaSerena?
 const db=getFirestore(auth.app);
 // Para inventario se utiliza esta misma sesión Google, nunca el PIN del trabajador.
 window.ukiInventarioToken=async()=>auth.currentUser?auth.currentUser.getIdToken():null;
-const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,writeBatch,runTransaction},
+const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction},
  blocks:{dividirEstado,reunirEstado},
  codec:{nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque},
  controlGuardado:{
@@ -7824,45 +7824,66 @@ el("ukiLoginQA").addEventListener("click",()=>accion(async()=>{
 }));
 el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
- const esLimpieza=!el('ukiLimpiezaPruebasReg').hidden&&x.suc==='Uki Regimiento Arica';
- const comienzo=(esLimpieza||ukiDesdeRomoLaSerena)?huellaOperativa(x.estado):null,uid=auth.currentUser?.uid;
- const vigente=()=>auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===x.suc&&
-  el('ukiCloudPass').value===x.clave&&huellaOperativa(window.ukiQAGet().estado)===comienzo;
+ const esRegimiento=x.suc==='Uki Regimiento Arica';
+ const esLimpieza=esRegimiento&&!el('ukiLimpiezaPruebasReg').hidden;
+ const comienzo=(esRegimiento||ukiDesdeRomoLaSerena)?huellaOperativa(x.estado):null,uid=auth.currentUser?.uid;
+ const vigente=()=>{
+  const actual=window.ukiQAGet?.();
+  return auth.currentUser?.uid===uid&&actual?.suc===x.suc&&
+   el('ukiCloudPass').value===x.clave&&huellaOperativa(actual.estado)===comienzo;
+ };
  let data;
- if(esLimpieza){
+ if(esRegimiento){
   msg('Conectando con la nube de Regimiento. Mantén abierta esta pantalla…');
   const controlador=new AbortController();
-  let timer,reiniciarEspera;
+  const cargar=el('ukiLoadQA'),detener=el('ukiDetenerCargaReg');
+  const textoInicial=cargar.textContent||'Cargar nube';
+  cargar.textContent='Cargando…';detener.hidden=false;
+  let timer,reiniciarEspera,cancelada=false;
   const sinAvances=new Promise((_,reject)=>{
+   detener.onclick=()=>{
+    cancelada=true;
+    reject(Error('Carga cancelada.'));
+    controlador.abort();
+   };
    reiniciarEspera=()=>{
     clearTimeout(timer);
     timer=setTimeout(()=>{
      reject(Error('La nube no respondió a tiempo. No se cambió nada. Revisa la conexión y toca Cargar nube para volver a probar.'));
      controlador.abort();
-    },90000);
+    },esLimpieza?90000:40000);
    };
    reiniciarEspera();
   });
   try{
    data=await Promise.race([cloud.cargar(x.suc,x.clave,{
-    signal:controlador.signal,informa:(listos,total)=>{
+    signal:controlador.signal,reutilizarBloques:!esLimpieza,informa:(listos,total)=>{
+     if(controlador.signal.aborted)return;
      reiniciarEspera();
      el('ukiNubeEstado').textContent='Cargando el respaldo de Regimiento · '+listos+' de '+total+' partes.';
     }
    }),sinAvances]);
   }catch(e){
+   if(cancelada){msg('Carga cancelada. No se modificaron registros.');return;}
    if(e?.name==='OperationError')throw Error('La clave de nube no permite abrir Regimiento. Revisa la clave larga, no el PIN de Mi Administración.');
    throw e;
-  }finally{clearTimeout(timer);controlador.abort();}
-  if(!data.estado)throw Error('No se encontró un respaldo de Regimiento. No se reemplazó la copia de este dispositivo.');
+  }finally{
+   clearTimeout(timer);controlador.abort();
+   detener.hidden=true;detener.onclick=null;cargar.textContent=textoInicial;
+  }
+  if(esLimpieza&&!data.estado)throw Error('No se encontró un respaldo de Regimiento. No se reemplazó la copia de este dispositivo.');
   if(!vigente())throw Error('Cambió la sesión, la clave o el registro. Vuelve a cargar la nube.');
-  const panel=el('ukiConfirmarNubeLimpieza'),usar=el('ukiAplicarNubeLimpieza'),volver=el('ukiCancelarNubeLimpieza');
-  msg('Respaldo de Regimiento encontrado. Toca Usar respaldo de Regimiento para continuar.');
-  const acepta=await new Promise(resolve=>{
-   const terminar=valor=>{panel.hidden=true;usar.onclick=null;volver.onclick=null;resolve(valor);};
-   usar.onclick=()=>terminar(true);volver.onclick=()=>terminar(false);panel.hidden=false;
-  });
-  if(!acepta){msg('Carga cancelada. No se modificaron registros.');return;}
+  if(esLimpieza){
+   const panel=el('ukiConfirmarNubeLimpieza'),usar=el('ukiAplicarNubeLimpieza'),volver=el('ukiCancelarNubeLimpieza');
+   msg('Respaldo de Regimiento encontrado. Toca Usar respaldo de Regimiento para continuar.');
+   const acepta=await new Promise(resolve=>{
+    const terminar=valor=>{panel.hidden=true;usar.onclick=null;volver.onclick=null;resolve(valor);};
+    usar.onclick=()=>terminar(true);volver.onclick=()=>terminar(false);panel.hidden=false;
+   });
+   if(!acepta){msg('Carga cancelada. No se modificaron registros.');return;}
+  }else if(data.estado&&!confirm("Esto sustituye SOLO los registros locales de esta sucursal por el respaldo operativo de la nube. ¿Confirmar?")){
+   msg('Carga cancelada. No se modificaron registros.');return;
+  }
   if(!vigente())throw Error('Cambió la sesión, la clave o el registro. Vuelve a cargar la nube.');
  }else{
   if(ukiDesdeRomoLaSerena)msg('Buscando el respaldo de Uki La Serena…');
@@ -7884,9 +7905,10 @@ el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  }
  auto.desactivar();dejarDeVigilar();
  if(data.estado){
-  if(!esLimpieza&&!ukiDesdeRomoLaSerena&&!confirm("Esto sustituye SOLO los registros locales de esta sucursal por el respaldo operativo de la nube. ¿Confirmar?")){
+  if(!esRegimiento&&!ukiDesdeRomoLaSerena&&!confirm("Esto sustituye SOLO los registros locales de esta sucursal por el respaldo operativo de la nube. ¿Confirmar?")){
     msg("Carga cancelada. No se modificaron registros.");return;
   }
+  if(esRegimiento)msg('Verificando y preparando la copia local de Regimiento…');
   await window.ukiQASet(data.estado);
  }
  revision=data.revision;sucursalCargada=x.suc;
