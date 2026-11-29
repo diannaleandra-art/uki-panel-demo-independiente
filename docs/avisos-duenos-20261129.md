@@ -17,6 +17,7 @@ que el trabajador pulse «Compartir WhatsApp». El aviso nunca incluye montos ni
 - Configurar el mismo secreto interno en Romo. La clave privada Web Push permanece solo
   en Uki. Activar `AVISOS_DUENOS_ENABLED=true` en cada proyecto al entrar en prueba operativa.
   Sin esta variable ambos productores no envían nada.
+- En Uki se recomienda configurar `AVISOS_DUENOS_ALERTAR_DESDE` con el instante de activación ISO/UTC. Así se ignoran los cierres históricos importados tras activar y se conservan avisos de cierres nuevos sincronizados con retraso. Si se omite, solo notifican los cierres de Uki de los últimos 30 minutos.
 - Las ramas QA no despliegan automáticamente. Validar dependencias y migración de forma
   aislada antes de preparar publicación. Los envíos en preview quedan inhabilitados.
 - En el iPhone, abrir Mi Administración como app desde su icono de inicio, desbloquear con

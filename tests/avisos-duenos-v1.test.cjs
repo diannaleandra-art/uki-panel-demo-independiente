@@ -102,7 +102,7 @@ test('el servidor conserva Google + PIN y emite solo después de persistir el re
  const admin=resolve('api/mi-administracion-live.js');
  assert.match(admin,/if\(!await authorized\(sql,req,who\)\).*\n  if\(action==='avisos_duenos'\)/);
  const cash=resolve('api/uki-duenos-cierres-live.js');
- assert.match(cash,/DO NOTHING RETURNING branch,source_key[\s\S]+if\(rows.length\)require[^\n]+avisar\(\{tipo:'cierre'/);
+ assert.match(cash,/DO NOTHING RETURNING branch,source_key[\s\S]+if\(rows.length\)\{[\s\S]+if\(avisos\.cierreVigente\(close\.fecha_cierre_ms\)\)avisos\.avisar\(\{tipo:'cierre'/);
  const inv=resolve('api/inventario-turno-live.js');
  assert.match(inv,/INSERT INTO public.uki_inventario_revisiones_live[\s\S]+if\(created.length\)require[^\n]+avisar\(\{tipo:'inventario'/);
 });
@@ -120,4 +120,13 @@ test('tocar un aviso lleva exclusivamente a la sección privada de Mi Administra
  listeners.notificationclick({notification:{close(){},data:{section:'https://otro.test'}},waitUntil:p=>wait=p});await wait;
  assert.deepEqual(urls,['https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html?aviso=cierres',
   'https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html?aviso=inicio']);
+});
+
+test('la importación histórica de cierres Uki no dispara avisos',()=>{
+ const now=Date.parse('2026-11-29T16:00:00Z');
+ assert.equal(events.cierreVigente(now-60*60000,{},now),false);
+ assert.equal(events.cierreVigente(now-5*60000,{},now),true);
+ const cut={AVISOS_DUENOS_ALERTAR_DESDE:'2026-11-29T12:00:00Z'};
+ assert.equal(events.cierreVigente(now-60*60000,cut,now),true);
+ assert.equal(events.cierreVigente(now-5*60*60000,cut,now),false);
 });

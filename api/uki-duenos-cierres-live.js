@@ -106,7 +106,10 @@ module.exports=async(req,res)=>{
      Object.keys(prior[0].medios||{}).length!==Object.keys(close.medios).length)
      return fail(res,409,'Ese cierre ya existe con datos distintos; requiere conciliación.');
    }
-   if(rows.length)require('../lib/avisos-duenos-evento-v1.cjs').avisar({tipo:'cierre',store:'uki:'+close.branch,recibo:close.source_key});
+   if(rows.length){
+    const avisos=require('../lib/avisos-duenos-evento-v1.cjs');
+    if(avisos.cierreVigente(close.fecha_cierre_ms))avisos.avisar({tipo:'cierre',store:'uki:'+close.branch,recibo:close.source_key});
+   }
    return res.status(200).json({ok:true,registrado:!!rows.length,duplicado:!rows.length,
     referencia:close.turno_ref});
   }
