@@ -69,6 +69,20 @@ test('Los pedidos manuales nuevos solo navegan al formulario Uki sin registrar n
  assert.equal(c.sent[0].data.ok,true);
  assert.deepEqual(c.S.pedidos,original);
 });
+test('Las tarjetas autorizadas comparten solo el resumen visible de Uki para la fecha elegida',async()=>{
+ const c=init(),d=c.sandbox.window.LaSerenaPedidosDatos.fecha(Date.now());
+ c.S.pedidos[0].modalidad='Retiro';
+ c.S.pedidos[0].telefono='No compartir teléfono';
+ c.S.pedidos[0].textoOriginal='No compartir el mensaje';
+ c.S.pedidos.push({id:93,suc,estado:'Pendiente',pagado:true,ts:Date.parse('2026-11-12T18:00:00Z')});
+ await c.receive('ls-v3:leer',{dia:d});
+ const {data}=c.sent[0],r=data.rows[0];
+ assert.equal(data.type,'ls-v3:estado');
+ assert.equal(data.rows.length,1);
+ assert.equal(r.id,'5');assert.equal(r.total,6000);assert.equal(r.modalidad,'Retiro');
+ assert.equal(r.cliente,'No compartir');
+ assert.equal(r.telefono,undefined);assert.equal(r.textoOriginal,undefined);
+});
 test('Las pestañas con la bandeja anterior siguen viendo y abriendo los pendientes de carta',async()=>{
  const c=init();
  await c.receive('ls-v1:leer');
