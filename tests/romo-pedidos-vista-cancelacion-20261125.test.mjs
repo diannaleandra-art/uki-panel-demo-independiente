@@ -108,11 +108,10 @@ test('Romo cancela el duplicado de transferencia desde el mismo bloque y guarda 
  f.S.clientes={duplicado:{pedidos:1,gastado:7100,movimientos:[{tipo:'venta',pedidoId:23}]},
   valido:{pedidos:1,gastado:7100,movimientos:[{tipo:'venta',pedidoId:24}]}};
  const antes=clone(f.S);
- assert.match(f.view(),/Cancelar pedido[\s\S]*respCancelacion23[\s\S]*Cancelar duplicado sin segundo abono/);
+ assert.match(f.view(),/Cancelar pedido[\s\S]*respCancelacion23[\s\S]*Confirmar cancelación del pedido/);
  assert.doesNotMatch(f.view(),/motivoCancelacion23/);
+ assert.equal((f.view().match(/<button/g)||[]).length,1);
  await f.cancel();
- assert.equal(f.guardados.length,0);
- await f.cancel('cancelar_duplicado');
  assert.equal(f.guardados.length,1);
  assert.match(f.prompts[0],/único abono corresponde al otro pedido.*No se devolverá dinero/);
  const [[despues,,id]]=f.guardados,p=despues.pedidos[0];
@@ -145,8 +144,8 @@ test('El caso especial no guarda sin confirmación ni aplica a un cobro mixto, a
   {pedido:{...transferencia(),telefono:'56900000099'}}
  ]){
   const f=setup({pedido:transferencia(),...extra});
-  if(extra.acepta!==false)assert.doesNotMatch(f.view(),/Cancelar duplicado sin segundo abono/);
-  await f.cancel('cancelar_duplicado');
+  if(extra.acepta!==false)assert.doesNotMatch(f.view(),/Confirmar cancelación del pedido/);
+  await f.cancel();
   assert.equal(f.guardados.length,0);
  }
 });

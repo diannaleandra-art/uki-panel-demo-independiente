@@ -7475,27 +7475,19 @@ function ukiRomoCancelarPedidoHTMLQA(p){
  const identificado=responsable!=='Sin turno identificado'&&responsable.trim().length>=2;
  return '<details class="inner-details uki-cancelar-pedido" style="padding:12px;margin-top:12px;border:1px solid #e7c8b3;border-radius:12px">'+
   '<summary style="cursor:pointer;color:#9b3328;font-weight:750">❌ Cancelar pedido</summary>'+
-  (duplicado?'<div style="margin-top:12px"><p class="muted">Si solo llegó el abono del otro pedido, cancela este duplicado. No se devolverá dinero.</p>'+
-   (identificado?'<p class="muted">Responsable: '+esc(responsable)+'</p>':
-    '<label for="respCancelacion'+id+'">Responsable del registro</label>'+
-    '<input id="respCancelacion'+id+'" maxlength="80" autocomplete="off" placeholder="Nombre del responsable">')+
-   '<p id="ukiErrorCancelar'+id+'" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p>'+
-   '<button class="sm" type="button" style="color:#9b3328;border-color:#dcb4a5" '+
-   (puedeGuardar?'':'disabled title="Guardado de Romo desactivado" ')+
-   'onclick="ukiRomoCambiarEstadoQA('+id+',\'cancelar_duplicado\')">'+
-   (puedeGuardar?'Cancelar duplicado sin segundo abono':'Solo consulta · cancelación bloqueada')+'</button></div>':
-   bloqueo?'<p class="muted" style="margin-top:10px">'+esc(bloqueo)+'</p>':
-   '<div style="margin-top:12px"><label for="motivoCancelacion'+id+'">¿Quién canceló? · Obligatorio</label>'+
+  (bloqueo?'<p class="muted" style="margin-top:10px">'+esc(bloqueo)+'</p>':
+   '<div style="margin-top:12px">'+
+   (duplicado?'':'<label for="motivoCancelacion'+id+'">¿Quién canceló? · Obligatorio</label>'+
    '<select id="motivoCancelacion'+id+'"><option value="">Selecciona una opción</option>'+
    '<option value="cliente">Lo canceló el cliente</option><option value="local">Lo canceló el local</option></select>'+
    '<label for="detalleCancelacion'+id+'">¿Por qué se cancela? · Motivo obligatorio</label>'+
-   '<textarea id="detalleCancelacion'+id+'" rows="2" maxlength="300" placeholder="Ej.: El cliente desistió del pedido"></textarea>'+
+   '<textarea id="detalleCancelacion'+id+'" rows="2" maxlength="300" placeholder="Ej.: El cliente desistió del pedido"></textarea>')+
    (aclarar?'<label for="cobroCancelacion'+id+'">¿Qué pasó con el dinero que figuraba pagado? · '+fmt(p.ajusteCobroPendiente.saldo)+'</label>'+
     '<select id="cobroCancelacion'+id+'"><option value="">Selecciona qué ocurrió</option>'+
     '<option value="no_recibido">Nunca recibimos ese dinero; se marcó pagado por error</option>'+
     '<option value="devuelto">Sí se cobró, pero ya lo devolvimos al cliente</option>'+
     '<option value="pendiente">Sí se cobró y aún falta devolverlo</option></select>':'')+
-   (identificado?'':'<label for="respCancelacion'+id+'">Responsable del registro</label>'+
+   (identificado?(duplicado?'<p class="muted">Responsable: '+esc(responsable)+'</p>':''):'<label for="respCancelacion'+id+'">Responsable del registro</label>'+
     '<input id="respCancelacion'+id+'" maxlength="80" autocomplete="off" placeholder="Nombre del responsable">')+
    '<p id="ukiErrorCancelar'+id+'" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p>'+
    '<button class="sm" type="button" style="color:#9b3328;border-color:#dcb4a5" '+
@@ -7503,7 +7495,7 @@ function ukiRomoCancelarPedidoHTMLQA(p){
    'onclick="ukiRomoCambiarEstadoQA('+id+',\'cancelar\')">'+
    (puedeGuardar?'Confirmar cancelación del pedido':'Solo consulta · cancelación bloqueada')+'</button>'+
    (aclarar&&puedeGuardar?' <button class="sm" type="button" onclick="ukiRomoCambiarEstadoQA('+id+',\'aclarar_pago\')">Guardar solo la aclaración</button>':'')+
-   '<p class="muted">El motivo queda guardado y no crea otro cobro.</p></div>')+'</details>';
+   (duplicado?'':'<p class="muted">El motivo queda guardado y no crea otro cobro.</p>')+'</div>')+'</details>';
 }
 function ukiRomoPedidosPendientesHTMLQA(){
  // Se leen únicamente registros ya cargados de la sucursal Romo.
@@ -8545,14 +8537,12 @@ async function ukiRomoCambiarEstadoQA(id,accion){
  if(!sesion?.disponible?.()||sesion.estado().conflicto){
   aviso('Romo necesita conexión cifrada vigente. Reabre y revisa Neon.');return;
  }
- const esDuplicado=accion==='cancelar_duplicado';
- const esAclaracion=accion==='aclarar_pago',esCancelacion=accion==='cancelar'||esDuplicado;
+ const esAclaracion=accion==='aclarar_pago',esCancelacion=accion==='cancelar';
+ const esDuplicado=esCancelacion&&window.ukiRomoPermiteCancelarDuplicadoQA?.(S,pedidoId)===true;
  let responsable='',motivo='',categoria='',decisionCobro='';
  const comprobacionManual={...p};
  if(esAclaracion||esCancelacion){
   const bloqueo=ukiRomoCancelacionBloqueoQA(p,esDuplicado);
-  if(esDuplicado&&window.ukiRomoPermiteCancelarDuplicadoQA?.(S,pedidoId)!==true)
-   return ukiErrorCancelarPedido(pedidoId,'Este pedido no admite cancelación como duplicado sin abono.');
   if(bloqueo)return ukiErrorCancelarPedido(pedidoId,bloqueo);
   categoria=esDuplicado?'local':String(document.getElementById('motivoCancelacion'+pedidoId)?.value||'');
   motivo=esDuplicado?'Pedido duplicado sin segundo abono':String(document.getElementById('detalleCancelacion'+pedidoId)?.value||'').trim();
