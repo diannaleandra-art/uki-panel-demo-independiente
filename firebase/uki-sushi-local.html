@@ -340,6 +340,11 @@ color:#955115;box-shadow:0 2px 10px rgba(0,0,0,.12);font-weight:800;font-size:19
 <label for="ukiCloudPass" style="display:block">Clave de nube de tu sucursal (12+ caracteres)</label>
 <input id="ukiCloudPass" type="password" autocomplete="off" placeholder="Clave de nube">
 <div><button id="ukiLoadQA" type="button">Cargar nube</button> <button id="ukiSaveQA" type="button">Guardar manualmente</button></div>
+<div id="ukiConfirmarNubeSerena" role="group" aria-label="Confirmación de carga de Uki La Serena" hidden>
+ <p>Se encontró el respaldo de Uki La Serena. Usarlo reemplaza solo la copia de Uki en este navegador. No modifica la nube ni la caja de Romo.</p>
+ <button id="ukiAplicarNubeSerena" class="big" type="button">Usar respaldo de Uki La Serena</button>
+ <button id="ukiCancelarNubeSerena" type="button">Cancelar carga</button>
+</div>
 <div id="ukiConfirmarNubeLimpieza" hidden>
  <p>La nube de Regimiento está lista. Usar el respaldo reemplaza solo la copia de este dispositivo. No guarda cambios en la nube ni retira pedidos.</p>
  <button id="ukiAplicarNubeLimpieza" class="big" type="button">Usar respaldo de Regimiento</button>
@@ -7795,7 +7800,7 @@ el("ukiLoginQA").addEventListener("click",()=>accion(async()=>{
 el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
  const esLimpieza=!el('ukiLimpiezaPruebasReg').hidden&&x.suc==='Uki Regimiento Arica';
- const comienzo=esLimpieza?huellaOperativa(x.estado):null,uid=auth.currentUser?.uid;
+ const comienzo=(esLimpieza||ukiDesdeRomoLaSerena)?huellaOperativa(x.estado):null,uid=auth.currentUser?.uid;
  const vigente=()=>auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===x.suc&&
   el('ukiCloudPass').value===x.clave&&huellaOperativa(window.ukiQAGet().estado)===comienzo;
  let data;
@@ -7834,12 +7839,27 @@ el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
   });
   if(!acepta){msg('Carga cancelada. No se modificaron registros.');return;}
   if(!vigente())throw Error('Cambió la sesión, la clave o el registro. Vuelve a cargar la nube.');
- }else data=await cloud.cargar(x.suc,x.clave);
- if(ukiDesdeRomoLaSerena&&(!data.estado||!Number.isSafeInteger(data.revision)||data.revision<1||!vigente()))
-  throw Error("No se pudo confirmar el respaldo de Uki La Serena. No se activó el guardado.");
+ }else{
+  if(ukiDesdeRomoLaSerena)msg('Buscando el respaldo de Uki La Serena…');
+  data=await cloud.cargar(x.suc,x.clave);
+  if(ukiDesdeRomoLaSerena){
+   if(data.estado?.suc!==x.suc||!Number.isSafeInteger(data.revision)||data.revision<1)
+    throw Error('No se encontró un respaldo válido de Uki La Serena. No se modificaron registros.');
+   if(!vigente())throw Error('Cambió la sesión, la clave o el registro. Vuelve a cargar la nube.');
+   const panel=el('ukiConfirmarNubeSerena'),usar=el('ukiAplicarNubeSerena'),cancelar=el('ukiCancelarNubeSerena');
+   msg('Respaldo de Uki La Serena encontrado. Confirma abajo para conectar.');
+   const acepta=await new Promise(resolve=>{
+    const terminar=valor=>{panel.hidden=true;usar.onclick=null;cancelar.onclick=null;resolve(valor);};
+    usar.onclick=()=>terminar(true);cancelar.onclick=()=>terminar(false);panel.hidden=false;
+    usar.focus();
+   });
+   if(!acepta){msg('Carga cancelada. No se modificaron registros.');return;}
+   if(!vigente())throw Error('Cambió la sesión, la clave o el registro. Vuelve a cargar la nube.');
+  }
+ }
  auto.desactivar();dejarDeVigilar();
  if(data.estado){
-  if(!esLimpieza&&!confirm("Esto sustituye SOLO los registros locales de esta sucursal por el respaldo operativo de la nube. ¿Confirmar?")){
+  if(!esLimpieza&&!ukiDesdeRomoLaSerena&&!confirm("Esto sustituye SOLO los registros locales de esta sucursal por el respaldo operativo de la nube. ¿Confirmar?")){
     msg("Carga cancelada. No se modificaron registros.");return;
   }
   await window.ukiQASet(data.estado);

@@ -190,7 +190,7 @@ function probarCarga({leer,clave='clave-simulada',suc=SUCURSAL,limpieza=true,pla
   setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,plazo)),clearTimeout,Error,AbortController,
   cloud:{cargar:leer??(async()=>({revision:1732,estado}))},auto:{desactivar:()=>llamadas.push('off'),activar:()=>llamadas.push('on')},
   dejarDeVigilar:()=>{},vigilarRevisiones:()=>{},confirm:()=>{llamadas.push('aviso-nativo');return true;},
-  revision:null,sucursalCargada:null};
+  revision:null,sucursalCargada:null,ukiDesdeRomoLaSerena:false};
  runInNewContext(accion,env);
  return {el,mensajes,llamadas,auth,click:()=>el('ukiLoadQA').click()};
 }
