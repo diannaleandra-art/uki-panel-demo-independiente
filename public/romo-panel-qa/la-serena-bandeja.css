@@ -1,0 +1,13 @@
+#lsBandejaPedidos{width:min(100% - 24px,980px);margin:12px auto 0;box-sizing:border-box}
+#lsBandejaPedidos[hidden]{display:none}
+.ls-bandeja-cabecera,.ls-bandeja-fila{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ls-bandeja-cabecera h2{font-size:1rem;margin:0}
+.ls-bandeja-cabecera button,.ls-bandeja-fila button{min-height:38px}
+#lsBandejaEstado{font-size:.82rem;color:#51404a;margin:5px 0}
+#lsBandejaNota{margin:0;color:#7b3218;font-size:.85rem}
+#lsBandejaNota:empty{display:none}
+#lsBandejaFilas{list-style:none;padding:0;margin:4px 0 0}
+.ls-bandeja-fila{border-top:1px solid #ede0e6;padding:8px 0}
+.ls-bandeja-datos{display:flex;align-items:center;gap:8px;font-size:.86rem;word-break:break-word}
+.ls-marca{background:#f4dde7;color:#5d2243;padding:3px 8px;border-radius:5px;font-size:.8rem}
+.ls-marca-uki{background:#ffeed6;color:#6b4111}

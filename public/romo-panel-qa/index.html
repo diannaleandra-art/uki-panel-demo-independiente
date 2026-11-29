@@ -452,7 +452,9 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 <link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
-<script defer src="./la-serena-contexto.js?v=20261129"></script>
+<script defer src="./la-serena-contexto.js?v=20261129-bandeja"></script>
+<link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-1">
+<script defer src="./la-serena-bandeja.js?v=20261129-1"></script>
 </head>
 <body>
 
@@ -468,6 +470,14 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
   sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-storage-access-by-user-activation allow-downloads"></iframe>
 </dialog>
 <nav id="nav" class="app-nav" aria-label="Navegación de Uki Sushi"></nav>
+<section id="lsBandejaPedidos" class="card" aria-labelledby="lsBandejaTitulo" hidden>
+ <div class="ls-bandeja-cabecera"><h2 id="lsBandejaTitulo">Bandeja de pedidos · La Serena</h2>
+ <div><button id="lsBandejaActualizar" type="button" class="sm">Actualizar</button>
+ <button id="lsBandejaConectarUki" type="button" class="sm">Conectar Uki</button></div></div>
+ <p id="lsBandejaEstado" class="muted" role="status"></p>
+ <p id="lsBandejaNota" role="status"></p>
+ <ul id="lsBandejaFilas" aria-label="Pedidos de carta esperando aceptación"></ul>
+</section>
 <!-- Seguimiento en preparación para las tres sucursales; no altera caja ni pedidos. -->
 <section id="romo-seguimiento-bandeja-qa" hidden style="max-width:650px;margin:12px auto;padding:12px;border:1px solid #d0b9c0;border-radius:14px;background:#fff;color:#29242a">
  <details id="romo-seguimiento-abrir-qa">
@@ -1093,6 +1103,7 @@ function render(){
    },0);
   ukiRestaurarVistaTrasRender(ukiVistaAnterior);
   ukiUltimaVistaRender=S.vista;ukiUltimaSucursalRender=S.suc;
+  window.dispatchEvent(new Event("ls-romo-vista"));
   guardarEnLocalStorage();
   }catch(error){
     console.error("Error en pantalla Uki",error);
@@ -7888,7 +7899,10 @@ function ukiRomoPedidosPendientesHTMLQA(){
  return '<div class="section-head"><h2>Pedidos</h2>'+
   '<p>'+esc(titulo)+' · '+base.length+' registrados · '+pagados+' pagados · '+
    pendientesSolicitudes.length+' solicitudes pendientes</p></div>'+
-  ukiRomoSolicitudesHTMLQA()+
+
+  (location.origin==='https://romos-sushi-panel.vercel.app'
+   ?'<details class="card"><summary>Detalle de solicitudes de Romo y recuperación</summary>'+ukiRomoSolicitudesHTMLQA()+'</details>'
+   :ukiRomoSolicitudesHTMLQA())+
   (ukiRomoVistaPedidosQA==='operacion'?ukiRomoBorradoresResumenQA():'')+
   '<button class="big cta" type="button" onclick="nuevoDraft();modoNuevo=&quot;manual&quot;;ir(&quot;nuevo&quot;)">＋ Nuevo pedido</button>'+
   filtros+
@@ -10332,6 +10346,30 @@ async function ukiRomoPrepararSolicitudCartaQA(id){
  }catch(e){aviso('La solicitud no puede convertirse todavía en un pedido: '+String(e?.message||e));}
  finally{ukiRomoSolicitudCartaOcupadaQA=false;}
 }
+
+window.RomoBandejaLaSerena=Object.freeze({
+ visible:()=>S.suc===ROMO_SUCURSAL_QA&&S.vista==='pedidos',
+ async leer(){
+  if(S.suc!==ROMO_SUCURSAL_QA||!window.ukiRomoSesionRemotaQA?.disponible?.())return {state:'conectar'};
+  if(ukiRomoSolicitudesActualizandoQA)return {state:'actualizando'};
+  const original=window.ukiRomoSesionRemotaQA;
+  await ukiRomoActualizarSolicitudesCartaQA(true);
+  if(S.suc!==ROMO_SUCURSAL_QA||window.ukiRomoSesionRemotaQA!==original||!original.disponible())return {state:'conectar'};
+  if(!ukiRomoSolicitudesLecturaOkQA)return {state:'error'};
+  const rows=(ukiRomoSolicitudesCartaQA||[]).filter(r=>r&&r.branch==='serena'&&r.estado==='pendiente'&&
+   !(S.pedidos||[]).some(p=>p.suc===ROMO_SUCURSAL_QA&&(p.cartaSolicitudRemotaId===r.id||
+    r.codigo_pedido&&p.codigoCarta===r.codigo_pedido))).slice(0,100)
+   .map(r=>({id:String(r.id),folio:String(r.codigo_pedido||'').slice(0,42),
+    ts:Date.parse(String(r.creado_en||''))||0,reservado:r.en_reserva===true}));
+  return {state:'ok',rows};
+ },
+ async abrir(id){
+  if(S.suc!==ROMO_SUCURSAL_QA||S.vista!=='pedidos'||!window.ukiRomoSesionRemotaQA?.disponible?.()||
+     window.ukiRomoGuardadoHabilitadoQA?.()!==true){aviso('Abre una sesión operativa en Romo antes de aceptar.');return false;}
+  await ukiRomoPrepararSolicitudCartaQA(id);
+  return S.suc===ROMO_SUCURSAL_QA&&S.vista==='nuevo'&&D.cartaSolicitudRemotaId===id;
+ }
+});
 function ukiRomoFechaOperativaActualSeguraQA(){
  if(S.suc!==ROMO_SUCURSAL_QA)return true;
  const dia=fechaOperativaActual(),hoy=hoyLocal();

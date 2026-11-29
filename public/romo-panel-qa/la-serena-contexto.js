@@ -17,9 +17,7 @@
  let started=false,timer=0;
  fallback.href=regular.href;
  launch.hidden=false;
- launch.addEventListener('click',()=>{
-  if(dlg.open)return;
-  dlg.showModal();
+ function preparar(){
   if(!started){
    started=true;status.hidden=false;
    frame.src=embedded.href;
@@ -28,10 +26,20 @@
     status.textContent='Si la vista no carga en este equipo, usa el acceso habitual de Uki La Serena.';
    },12000);
   }
+  return !!frame.contentWindow;
+ }
+ function mostrar(desdeBandeja=false){
+  preparar();
+  close.textContent=desdeBandeja?'Volver a la bandeja':'Volver a Romo';
+  if(!dlg.open)dlg.showModal();
   close.focus();
- });
+  return true;
+ }
+ function aviso(mensaje){status.hidden=false;status.textContent=String(mensaje||'');}
+ window.LaSerenaUkiVista=Object.freeze({preparar,mostrar,aviso});
+ launch.addEventListener('click',()=>mostrar(false));
  close.addEventListener('click',()=>dlg.close());
- dlg.addEventListener('close',()=>launch.focus());
+ dlg.addEventListener('close',()=>{const root=document.getElementById('lsBandejaPedidos');if(!root||root.hidden)launch.focus();else document.getElementById('lsBandejaActualizar')?.focus();});
  window.addEventListener('message',event=>{
   if(event.origin!==origin||event.source!==frame.contentWindow||event.data?.type!=='uki-serena-vista')return;
   if(!['lista','almacenamiento'].includes(event.data.estado))return;
