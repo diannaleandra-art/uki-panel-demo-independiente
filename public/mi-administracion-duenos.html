@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#fffaf5"><title>Mi Administración privada · Uki</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#fffaf5"><link rel="manifest" href="/mi-administracion-avisos.webmanifest"><link rel="apple-touch-icon" href="/mi-administracion-avisos-192.png"><title>Mi Administración privada · Uki</title>
 <style>
 :root{--ink:#30251f;--muted:#87776b;--paper:#fcf9f5;--line:#eee5dc;--warm:#ef820e;--dark:#b65d00;--soft:#fff4e8}
 *{box-sizing:border-box}
@@ -291,6 +291,7 @@ nav button{font-size:10px;min-width:0}
 <div class="grid2"><div><label>Nuevo PIN de 6 números</label><input id="newpin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="new-password" maxlength="6"></div><div><label>Repite el PIN</label><input id="againpin" type="password" inputmode="numeric" maxlength="6"></div></div><button class="primary" id="configure">Crear acceso privado</button></section>
 <section id="unlock" class="card" hidden><h2>Tu código privado</h2><label>PIN de 6 números</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" maxlength="6"><button class="primary" id="enter">Abrir Mi Administración</button><p class="hint">La sesión privada caduca después de 30 minutos. No afecta el acceso normal de Uki.</p></section>
 <section id="app" hidden>
+<details class="card" id="avisosDuenos" hidden><summary>🔔 Avisos de cierres e inventario</summary><p class="hint" data-aviso-estado role="status">Preparando avisos…</p><div class="row"><button class="soft" type="button" data-aviso-activar disabled>Activar en este equipo</button><button class="soft" type="button" data-aviso-prueba disabled>Enviar prueba</button><button class="soft" type="button" data-aviso-desactivar disabled>Desactivar</button></div></details>
 <section id="filterCard" class="card">
 <div class="row"><strong>🏢 Todos nuestros negocios</strong><span class="pill">Solo dueños</span></div>
 <p class="hint">Vista general compartida por los dueños. Los filtros son opcionales y no necesitas cambiar de acceso para ver otros locales.</p>
@@ -793,6 +794,7 @@ nav button{font-size:10px;min-width:0}
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
 </main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="admin"><i>▣</i>Administración</button><button data-tab="locales"><i>⌖</i>Locales</button><button data-tab="recetas"><i>▤</i>Recetas y costos</button><button data-tab="negocios"><i>◫</i>Más</button></nav>
 <script src="/uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2"></script>
+<script src="/mi-administracion-avisos.js?v=20261129"></script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import{getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
@@ -1361,6 +1363,16 @@ AM.forEach(m=>$('expensePayMethod').add(new Option(m,m)));
 const pesos=n=>'$'+Number(n||0).toLocaleString('es-CL',{maximumFractionDigits:0});
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));return parts.year+'-'+parts.month+'-'+parts.day;};
+const avisosDuenos=location.origin==='https://uki-sushi-inventario.vercel.app'&&window.AvisosAdministracion?.({
+ root:$('avisosDuenos'),call:(operacion,fields={})=>api('avisos_duenos',{...fields,operacion}),
+ openSection:section=>{
+  if($('app').hidden)return;
+  if(section==='inventario')$('ownerGoStock').click();
+  else if(section==='cierres')document.querySelector('[data-go="ventas"]')?.click();
+  else switchTab('resumen');
+ }
+});
+if(avisosDuenos)$('avisosDuenos').hidden=false;
 const notify=(msg,type='')=>{$('notice').textContent=msg;$('notice').className=type;};
 async function api(action,fields={}){
  if(!auth.currentUser)throw Error('Primero inicia Google.');
@@ -3056,7 +3068,7 @@ function marcarPeriodoSeleccionado(){
   boton.setAttribute('aria-pressed',String(desde===primero&&hasta===hoy));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';}
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else avisosDuenos?.clear?.();}
 function lock(){session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
@@ -3065,7 +3077,7 @@ function lock(){session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();lim
  limpiarInformes();show('unlock');}
 async function checkState(){
  if(!auth.currentUser){show('login');notify('Entra con tu cuenta autorizada.');return}
- try{const r=await api('estado');if(r.autorizado){show('app');await loadBusinesses();void archivoMensualListar();return}
+ try{const r=await api('estado');if(r.autorizado){show('app');await loadBusinesses();avisosDuenos?.openPending?.();void archivoMensualListar();return}
  show(r.pin_configurado?'unlock':'setup');notify(r.pin_configurado?'Escribe el PIN privado.':'Configura el PIN de dueños una única vez.');
  }catch(e){show('login');notify(e.message,'error')}
 }
@@ -3084,7 +3096,7 @@ $('configure').onclick=()=>safe('configure',async()=>{
 });
 $('enter').onclick=()=>safe('enter',async()=>{
  const r=await api('ingresar_pin',{pin:value('pin')});session=r.sesion;$('pin').value='';
- show('app');await loadBusinesses();switchTab('resumen');void archivoMensualListar();
+ show('app');await loadBusinesses();switchTab('resumen');avisosDuenos?.openPending?.();void archivoMensualListar();
 });
 $('exit').onclick=async()=>{
  if(session)try{await api('salir')}catch{}

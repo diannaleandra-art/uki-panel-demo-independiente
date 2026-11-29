@@ -1,0 +1,15 @@
+{
+ "id":"/mi-administracion-duenos.html",
+ "name":"Mi Administración",
+ "short_name":"Administración",
+ "start_url":"/mi-administracion-duenos.html",
+ "scope":"/mi-administracion-duenos.html",
+ "display":"standalone",
+ "background_color":"#fffdfb",
+ "theme_color":"#213a33",
+ "lang":"es-CL",
+ "icons":[
+  {"src":"/mi-administracion-avisos-192.png","sizes":"192x192","type":"image/png"},
+  {"src":"/mi-administracion-avisos-512.png","sizes":"512x512","type":"image/png"}
+ ]
+}
