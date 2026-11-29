@@ -432,13 +432,23 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 @media(max-width:440px){.fondo-dialog{padding:12px}.fondo-grid>label{flex-basis:45%}.fondo-table{font-size:12px}.fondo-table th,.fondo-table td{padding:6px 3px}}
 #app .uki-modos-directos{display:flex;gap:4px;margin:0 0 6px}
 #app .uki-modos-directos button{flex:1 1 0;min-width:0;min-height:44px;padding:8px 3px;font-size:clamp(12px,3.5vw,15px);line-height:1.16;overflow-wrap:anywhere}
-#app .uki-nuevo-extras{margin:0 0 10px;border:1px solid var(--line);border-radius:11px}
-#app .uki-nuevo-extras>summary{padding:10px 12px;font-weight:650;font-size:14px;cursor:pointer;min-height:42px;box-sizing:border-box}
-#app .uki-nuevo-espera{padding:2px 6px;border-radius:8px;background:#fff;color:#644b38;font-size:12px;margin-left:4px}
-#app .uki-nuevo-secundarias{display:grid;gap:8px;padding:0 10px 10px}
-#app .uki-nuevo-secundarias #ukiSinCobroEntrada,#app .uki-nuevo-secundarias .uki-formulario-en-espera{margin:0;padding:10px;box-shadow:none}
-#app .uki-nuevo-secundarias #ukiSinCobroEntrada>h3{display:none}
-#app .uki-nuevo-secundarias #ukiSinCobroEntrada>button,#app .uki-nuevo-secundarias>button{width:100%;min-height:44px}
+#app .uki-nuevo-secundarias{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 12px;align-items:stretch}
+#app .uki-nuevo-secundarias #ukiNuevoSinCobro,
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada,
+#app .uki-nuevo-secundarias .uki-formulario-en-espera{display:contents}
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada>h3,
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>h2,
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>p{display:none}
+#app .uki-nuevo-secundarias>.sm,
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada>button,
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>button{margin:0;padding:7px 3px;min-width:0;width:100%;min-height:44px;font-size:clamp(11px,3.25vw,14px);font-weight:650;line-height:1.18;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+#app .uki-nuevo-secundarias>.sm{grid-column:1;grid-row:1}
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada>button{grid-column:2;grid-row:1}
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>button{grid-column:3;grid-row:1;box-shadow:none}
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada>div,
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>details{grid-column:1/-1;margin:3px 0 0!important;padding:9px;border:1px solid var(--line);border-radius:10px}
+#app .uki-nuevo-secundarias #ukiSinCobroEntrada>[hidden]{display:none!important}
+#app .uki-nuevo-secundarias .uki-formulario-en-espera>details>summary{cursor:pointer}
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 </head>
@@ -2859,7 +2869,6 @@ function vNuevo(){
   const ventasCli=cli?ventasValidas(cli):0;
   const revisandoSolicitud=!D.editando&&!!(D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva);
   const nuevoNormal=!D.editando&&!revisandoSolicitud;
-  const enEspera=nuevoNormal?(S.suc===ROMO_SUCURSAL_QA?ukiRomoBorradoresListaQA().length:ukiBorradoresSucursal().length):0;
   // La carta todavía no es una venta: aceptar primero en el mismo formulario.
   const aceptarCartaAntesDeCobrar=window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&
    !D.editando&&!!D.cartaSolicitudRemotaId;
@@ -2875,13 +2884,11 @@ function vNuevo(){
     <button type="button" class="${modoNuevo==='manual'?'selected':''}" aria-pressed="${modoNuevo==='manual'}" onclick="cambiarModoNuevo('manual')">Manual</button>
     ${window.UkiRetiroRapido?`<button type="button" class="${retiro?'selected':''}" aria-pressed="${retiro}" onclick="ukiEntrarRetiroRapido()">Retiro rápido</button>`:''}
    </div>
-   <details id="ukiNuevoExtras" class="uki-nuevo-extras">
-    <summary>Más opciones${enEspera?` <span class="uki-nuevo-espera">${enEspera} en espera</span>`:''}</summary>
-    <div class="uki-nuevo-secundarias"><button type="button" class="sm" onclick="ukiAbrirVentasFondo()">Ventas de fondo aparte</button>
+   <div class="uki-nuevo-secundarias" role="group" aria-label="Acciones adicionales">
+    <button type="button" class="sm" onclick="ukiAbrirVentasFondo()" aria-label="Ventas de fondo aparte">Fondo aparte</button>
     <div id="ukiNuevoSinCobro"></div>
-    ${S.suc===ROMO_SUCURSAL_QA?ukiRomoBorradoresVistaQA():ukiVistaBorradores()}
-    </div>
-   </details>`:`${S.suc===ROMO_SUCURSAL_QA&&D.editando&&pedidoEdicion?.pagado?'':S.suc===ROMO_SUCURSAL_QA?'<div class="card"><b>Romo · pedido manual o por WhatsApp</b><p class="muted">Ingresa o pega el pedido, confirma el pago si corresponde y guarda. Puedes dejarlo en espera para atender otro.</p></div>'+ukiRomoBorradoresVistaQA():ukiVistaBorradores()}`}
+    ${S.suc===ROMO_SUCURSAL_QA?ukiRomoBorradoresVistaQA(true):ukiVistaBorradores(true)}
+   </div>`:`${S.suc===ROMO_SUCURSAL_QA&&D.editando&&pedidoEdicion?.pagado?'':S.suc===ROMO_SUCURSAL_QA?'<div class="card"><b>Romo · pedido manual o por WhatsApp</b><p class="muted">Ingresa o pega el pedido, confirma el pago si corresponde y guarda. Puedes dejarlo en espera para atender otro.</p></div>'+ukiRomoBorradoresVistaQA():ukiVistaBorradores()}`}
   ${!nuevoNormal?`<details class="uki-modos-ingreso" ${revisandoSolicitud?'':'open'} style="${D.editando?'display:none;':'margin:10px 0'}"><summary><b>Ver mensaje original</b></summary>`:''}
   ${retiro?'':modoNuevo==='whatsapp'?`<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" oninput="D.texto=this.value" onpaste="setTimeout(()=>{const el=document.getElementById('pegaTxt');if(el){D.texto=el.value;leerTextoD();}},150)">${esc(D.texto)}</textarea>${revisandoSolicitud?'':'<button class="big" onclick="leerTextoD()">Procesar pedido pegado</button>'}${revisandoSolicitud||S.suc===ROMO_SUCURSAL_QA?'':ukiWhatsAppGuardarSolicitudBoton()}<p class="muted">Revisa nombre, WhatsApp, código de carta, productos, precio y delivery. Como solicitud no suma ventas.</p></div>`:`<div class="mini-help">Agrega los datos del pedido manualmente en el formulario siguiente.</div>`}
   ${!nuevoNormal?'</details>':''}
@@ -7205,12 +7212,12 @@ function ukiRomoBorradoresResumenQA(){
    ' <button type="button" class="sm ok" onclick="ukiRomoRetomarBorradorQA('+
    esc(JSON.stringify(b.id))+')">Continuar</button></p>').join('')+'</details>';
 }
-function ukiRomoBorradoresVistaQA(){
+function ukiRomoBorradoresVistaQA(compacto=false){
  const bs=ukiRomoBorradoresListaQA();
  return '<div class="card uki-formulario-en-espera"><h2>⏸ Dejar en espera y atender otro</h2>'+
   '<p class="muted">Sin venta ni cobro. Máximo 12 borradores cifrados por sucursal.</p>'+
-  '<button type="button" class="sm ok" onclick="ukiRomoGuardarBorradorQA()">'+
-  (ukiRomoBorradorActivoQA?'Guardar cambios y abrir otro':'Guardar en espera y abrir otro')+'</button>'+
+  '<button type="button" class="sm ok" onclick="ukiRomoGuardarBorradorQA()" aria-label="Guardar en espera y abrir otro">'+
+  (compacto?'Guardar en espera':ukiRomoBorradorActivoQA?'Guardar cambios y abrir otro':'Guardar en espera y abrir otro')+'</button>'+
   (bs.length?'<details style="margin-top:12px"><summary><b>En atención · '+bs.length+'</b></summary>'+
    bs.map(b=>'<p><b>'+
     esc(String(b.datos?.cliente||b.datos?.mesaReferencia||'Pedido sin nombre'))+
@@ -12870,7 +12877,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-cierre-detallado.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261127-push-v1" defer></script>
-<script src="./uki-inventario-admin-embebido.js?v=20261129-nuevo" defer></script>
+<script src="./uki-inventario-admin-embebido.js?v=20261129-atajos" defer></script>
 <script src="./uki-disponibilidad-admin.js?v=romo-disponibilidad-20261121" defer></script>
 <script src="./uki-carta-precios-admin.js?v=20261127-agenda-recepcion-v1" defer></script>
 <script src="./uki-armado-ingredientes-admin.js?v=uki-tres-vistas-qa-20261109" defer></script>
