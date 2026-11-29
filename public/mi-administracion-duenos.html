@@ -264,7 +264,7 @@ nav button{font-size:10px;min-width:0}
  .owner-home-sale{margin-top:0;font-size:12px}
 }
 </style>
-<style>nav{grid-template-columns:repeat(4,minmax(0,1fr))}.owner-entry-grid{display:grid;gap:8px}.owner-entry-grid button{width:100%;min-height:44px}.owner-return{margin-bottom:10px}</style>
+<style>nav{grid-template-columns:repeat(5,minmax(0,1fr))}.owner-entry-grid{display:grid;gap:8px}.owner-entry-grid button{width:100%;min-height:44px}.owner-return{margin-bottom:10px}</style>
 <style>
 .owner-sheet-wrap{overflow-x:auto;margin-top:12px}.owner-sheet{width:100%;border-collapse:collapse;text-align:left}
 .owner-sheet th,.owner-sheet td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
@@ -274,7 +274,15 @@ nav button{font-size:10px;min-width:0}
 #ownerLedgerTools{display:grid;gap:8px;grid-template-columns:1fr 1fr}#ownerLedgerTools button{margin:0;min-height:44px}
 @media(max-width:530px){.owner-sheet{font-size:.84rem}.owner-sheet .scope-column{display:none}.owner-sheet .scope-mobile{display:block}.owner-sheet th,.owner-sheet td{padding:7px 4px}.owner-sheet .num{font-size:.8rem}}
 </style>
-</head><body>
+<style>
+#ownerRecipeTable table{width:100%;border-collapse:collapse;font-size:clamp(.75rem,2.9vw,.92rem)}
+#ownerRecipeTable th,#ownerRecipeTable td{padding:8px 4px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+#ownerRecipeTable thead{background:#f1f6f2;color:#23483a}
+#ownerRecipeTable .recipe-number{white-space:nowrap}
+#ownerRecipeTable button{min-height:44px;min-width:44px;text-align:left;margin:0;padding:5px;color:var(--dark);font-size:inherit}
+#ownerRecipeTable .recipe-pending{color:#74522b;min-width:60px}
+#ownerRecipeEdit{scroll-margin-top:120px}
+</style></head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
 <main><p id="notice" role="status" aria-live="polite">Conectando acceso privado…</p>
 <section id="login" class="card"><h2>Acceso privado</h2><p class="muted">Esta sección no comparte el código del agendador. Primero se confirma la cuenta Google autorizada y después tu código exclusivo.</p><button class="primary" id="google">Entrar con Google</button><p id="loginhelp" class="hint"></p></section>
@@ -573,7 +581,7 @@ nav button{font-size:10px;min-width:0}
 <details open><summary>📖 Todas las facturas registradas</summary><div id="invoicePurchaseList"></div></details>
 <details><summary>📎 Fotografías y documentos guardados</summary><div id="docList"></div></details>
 </div></section>
-<section class="view" id="v-negocios" hidden><button class="soft" type="button" data-go="recetas">Recetas y costos</button><h2 class="owner-tools-title">Herramientas de administración</h2>
+<section class="view" id="v-negocios" hidden><h2 class="owner-tools-title">Herramientas de administración</h2>
 <details class="card" id="ukiInformesDuenos">
 <summary>📄 Informes privados · PDF, Excel y WhatsApp</summary>
 <p class="hint">Usa las fechas y el negocio seleccionados arriba. Los pagos pendientes se incluyen de todas las fechas. Los informes se generan solo al solicitarlos y no se guardan en el servidor.</p>
@@ -594,86 +602,29 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiArchivoControlAdmin" role="status" aria-live="polite"></div>
 <div id="ukiArchivoMesesAdmin"></div>
 </details>
-<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios, sucursales y costos de sus productos.</p><div id="businessList"></div>
+<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios y sucursales.</p><div id="businessList"></div>
 <details><summary>＋ Agregar negocio</summary><label>Nombre</label><input id="newBizName" placeholder="Ej.: Crepe Pop"><label>Razón social de referencia (opcional)</label><input id="newBizReason"><p class="hint">Para el control contable, registra y vincula la razón social desde Facturas.</p><button class="primary" id="newBiz">Crear negocio</button></details>
 <details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></div>
-<div class="card"><details id="costManualBox"><summary><b>Costeo manual sin receta (opcional)</b></summary><h2>Costos manuales por producto</h2>
-<p class="hint">Control privado de dueños. Los costos son exclusivos de cada sucursal. La ganancia mostrada es <b>bruta estimada por unidad</b>; no es utilidad neta ni se descuenta de caja o inventario.</p>
-<label for="costBiz">Marca</label><select id="costBiz"></select>
-<label for="costBranch">Sucursal</label><select id="costBranch"><option value="">Selecciona la sucursal</option></select>
-<label for="costName">Producto o promoción</label><input id="costName" maxlength="100" placeholder="Ej.: 36 piezas clásicas">
-<div class="grid2"><div><label for="costPrice">Precio de venta ($)</label><input id="costPrice" type="number" min="1" max="1000000000" inputmode="numeric"></div>
-<div><label for="costAmount">Costo de elaboración estimado ($)</label><input id="costAmount" type="number" min="1" max="1000000000" inputmode="numeric"></div></div>
-<label for="costDescription">Ingredientes, envase y otros insumos incluidos</label><textarea id="costDescription" maxlength="500" placeholder="Ej.: arroz, queso, pollo, nori, envase y salsas"></textarea>
-<p class="hint" id="costPreview">Completa el precio y el costo para ver la ganancia bruta estimada por unidad.</p>
-<div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><button class="primary" id="saveCost">Guardar costo</button><button type="button" class="soft" id="costCancel" hidden>Cancelar edición</button></div>
-<p id="costStatus" class="hint" role="status">Selecciona uno de los tres locales antes de registrar costos.</p>
-<div id="costList"></div></details>
-<details id="costInsumosPanel" open style="margin-top:15px">
- <summary><b>🥬 Ingredientes y precios desde facturas</b></summary>
- <p class="hint">Los artículos provienen de facturas que ya confirmaste por foto. Revisa el peso o contenido de cada envase: muchas facturas dicen «un» aunque sea una bolsa de 1 kg. Los precios se vinculan solo cuando tú los confirmes.</p>
- <button type="button" class="soft" id="costIngredientesRefresh">Actualizar precios y recetas</button>
- <p class="hint" id="costIngredientesEstado" role="status">Selecciona la marca y el local.</p>
- <label for="costFacturaItem">Tomar precio de una factura guardada (opcional)</label>
- <select id="costFacturaItem"><option value="">Precio manual / sin factura</option></select>
- <button type="button" class="soft" id="costFacturaUsar">Usar artículo de factura</button>
- <p class="hint" id="costFacturaAviso">Solo se tomarán artículos de facturas confirmadas de esta marca. Los artículos de compras generales requieren que elijas el local.</p>
- <label for="costIngNombre">Ingrediente o insumo</label><input id="costIngNombre" maxlength="100" placeholder="Ej.: Pechuga de pollo">
- <div class="grid2">
-  <div><label for="costIngUnit">Presentación comprada</label><select id="costIngUnit">
-    <option value="kg">Kilogramos (kg)</option><option value="g">Gramos (g)</option>
-    <option value="l">Litros (l)</option><option value="ml">Mililitros (ml)</option>
-    <option value="un">Unidades (un)</option></select></div>
-  <div><label for="costIngQty">Cantidad total comprada</label><input id="costIngQty" inputmode="decimal" placeholder="Ej.: 2"></div>
- </div>
- <div class="grid2">
-  <div><label for="costIngPrice">Precio total de esa cantidad ($)</label><input id="costIngPrice" type="number" min="1" inputmode="numeric" placeholder="Ej.: 12.000"></div>
-  <div><label for="costIngYield">Rendimiento útil (%)</label><input id="costIngYield" inputmode="decimal" value="100" placeholder="Ej.: 90"></div>
- </div>
- <label for="costIngRoll">Consumo de este ingrediente por roll (g, ml o unidades)</label>
- <input id="costIngRoll" inputmode="decimal" placeholder="Ej.: 45 para pollo, 60 para carne">
- <p class="hint">Para una factura con cajas o paquetes en «un», escribe el peso o volumen total de la compra en kg, g, l o ml después de comprobar su presentación.</p>
- <label style="display:flex;gap:8px;align-items:flex-start"><input id="costIngConfirmed" type="checkbox" style="width:20px;min-width:20px;margin-top:3px">He comprobado cantidad, contenido y precio de compra.</label>
- <p id="costIngPreview" class="hint">Completa los datos para calcular cuánto cuesta cada gramo y cada roll.</p>
- <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start">
-  <button class="primary" type="button" id="costIngSave">Guardar ingrediente</button>
-  <button class="soft" type="button" id="costIngCancel">Limpiar formulario</button></div>
- <h3>Ingredientes de este local</h3><div id="costIngList"></div>
-</details>
-<details id="costRecetasPanel" open style="margin-top:15px">
- <summary><b>🍣 Recetas vinculadas y ganancias automáticas</b></summary>
- <p class="hint">Define los ingredientes de cada roll o promoción. Al actualizar un precio de compra, se recalculan las recetas vinculadas de este local sin descontar inventario ni modificar ventas.</p>
- <label for="costRecProduct">Producto o promoción de la carta digital</label>
- <select id="costRecProduct"><option value="">Selecciona primero la sucursal</option></select>
- <p id="costRecCatalogStatus" class="hint" role="status">Se consultarán los productos y los precios de la carta vigente de este local.</p>
- <div class="grid2">
-  <div><label for="costRecRolls">Rolls o unidades del producto</label><input id="costRecRolls" type="number" min="1" max="100" readonly placeholder="Desde la carta"></div>
-  <div><label for="costRecPrice">Precio de venta en la carta ($)</label><input id="costRecPrice" type="number" min="1" readonly placeholder="Automático"></div>
- </div>
- <div id="costRecGuide" class="hint" role="status" style="padding:12px;margin:10px 0;border:1px solid var(--line);border-radius:10px">
- <b>Guía sugerida · Roll clásico de pollo (12 piezas)</b>
- <p>Arroz cocido: 180 g · Pollo: 45 g · Queso crema: 25 g · Vegetal: 25 g sugeridos, por confirmar.</p>
- <p>Los 180 g son de arroz COCIDO: para calcular su costo se necesita conocer el rendimiento del arroz crudo después de cocinarlo y aliñarlo.</p>
- </div>
- <div id="costRecLines"></div><button class="soft" type="button" id="costRecAdd">＋ Agregar ingrediente a la receta</button>
- <p class="hint">Elige «por roll» para los 45 g de pollo que se multiplican por el número de rolls; «por promoción» para un envase o salsa que se usa una sola vez.</p>
- <label style="display:flex;gap:8px;align-items:flex-start"><input id="costRecComplete" type="checkbox" style="width:20px;min-width:20px;margin-top:3px">Confirmo que incluí TODOS los ingredientes, envolturas, envases e insumos de esta receta.</label>
- <p id="costRecPreview" class="hint">Selecciona los ingredientes y cantidades para obtener el costo estimado.</p>
- <div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap">
-  <button class="primary" type="button" id="costRecSave">Guardar receta</button>
-  <button class="soft" type="button" id="costRecCancel">Limpiar receta</button></div>
- <h3>Costos de productos en este local</h3><div id="costRecList"></div>
-</details></div></section>
 </section>
 
-<section class="view" id="v-recetas" hidden><button class="soft owner-return" type="button" data-go="negocios">Volver a Más</button>
+<section class="view" id="v-recetas" hidden>
+<div class="welcome owner-welcome"><h2>Recetas y costos</h2><p class="hint">Elige un local y toca un producto para revisar sus ingredientes o editar su receta.</p></div>
+<section class="card" aria-labelledby="ownerRecipeTitle">
+<h2 id="ownerRecipeTitle">Costo por producto</h2>
+<div class="grid2"><div><label for="ownerRecipeStore">Local</label><select id="ownerRecipeStore"></select></div>
+<div><label for="ownerRecipeSearch">Buscar producto</label><input type="search" id="ownerRecipeSearch" placeholder="Ej. Gohan, handroll"></div></div>
+<p id="ownerRecipeStatus" class="hint" role="status"></p><div id="ownerRecipeTable"></div>
+<p class="hint">El costo corresponde a una unidad de venta, según el producto de la carta. El margen es bruto estimado y no incluye gastos del negocio ni impuestos.</p>
+</section>
+<section id="ownerRecipeEdit" class="card" hidden aria-label="Detalle del producto"></section>
 <details class="card" id="ukiCosteoResumen">
 <summary>📊 Rentabilidad de productos por local</summary>
 <p class="hint">Consulta separada del resultado de caja. Solo se consideran pedidos con consumo y costo registrados; no se vuelven a descontar las compras ni los gastos. Usa las fechas de arriba y muestra los tres locales, independientemente del filtro de negocio o razón social.</p>
 <button class="soft" type="button" id="ukiCosteoConsultar">Consultar rentabilidad</button>
 <div id="ukiCosteoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
 </details>
- <div class="card rx-simple" id="rxComparador">
+ <details class="card"><summary>Simular precios y otros gastos</summary>
+ <div class="rx-simple" id="rxComparador">
   <h2>🍣 Costos y ganancias</h2>
   <p class="hint">Selecciona el local y el producto. El precio aparece automáticamente; los costos que falten estarán marcados como estimados.</p>
   <label for="rxBranch">1. Local</label>
@@ -734,7 +685,7 @@ nav button{font-size:10px;min-width:0}
    <button class="soft" id="rxGoCostDetails" type="button" style="width:100%;margin-top:8px">Revisar precios de ingredientes</button>
    <button class="soft" id="rxGoPurchases" type="button" style="width:100%;margin-top:8px">Ver facturas guardadas</button>
   </details>
- </div>
+ </div></details>
  <details class="card rx-recipes-library" id="rxRecipeLibrary">
   <summary>📒 Recetas y gramajes que hemos aprobado</summary>
   <div class="eyebrow">CONTROL PRIVADO DE LOS TRES LOCALES</div>
@@ -769,11 +720,78 @@ nav button{font-size:10px;min-width:0}
   </details>
   <details class="rx-recipe"><summary>🕘 Últimos cambios de gramajes</summary><div id="rxHistory" class="hint">Sin cambios desde la carga inicial.</div></details>
   <details class="rx-recipe"><summary>📋 Productos que todavía debemos revisar</summary><p class="hint">Gohan vegetariano; vegetal y apanizado del roll clásico; tempura del handroll; costos de proteínas y envolturas; promociones de 24, 36, 60 y 108 piezas; korokes, gyozas, papas, pollo furay, alitas y toppings; pizzas, jugos y postres de Regimiento Arica. Estos productos aún no tienen un costo completo confirmado.</p></details>
-  <button class="soft" id="rxGoCosts" type="button" style="width:100%;margin-top:12px">✏️ Revisar ingredientes y guardar costos en Negocios</button>
+  <button class="soft" id="rxGoCosts" type="button" style="width:100%;margin-top:12px">✏️ Revisar precios y rendimientos de ingredientes</button>
  </details>
+<details class="card" id="ownerRecipeAdvanced"><summary>⚙️ Ingredientes, fichas y costeo manual</summary><label for="costBiz">Marca</label><select id="costBiz"></select>
+<label for="costBranch">Sucursal</label><select id="costBranch"><option value="">Selecciona la sucursal</option></select>
+<details id="costManualBox"><summary><b>Costeo manual sin receta (opcional)</b></summary><h2>Costos manuales por producto</h2>
+<p class="hint">Control privado de dueños. Los costos son exclusivos de cada sucursal. La ganancia mostrada es <b>bruta estimada por unidad</b>; no es utilidad neta ni se descuenta de caja o inventario.</p>
+<label for="costName">Producto o promoción</label><input id="costName" maxlength="100" placeholder="Ej.: 36 piezas clásicas">
+<div class="grid2"><div><label for="costPrice">Precio de venta ($)</label><input id="costPrice" type="number" min="1" max="1000000000" inputmode="numeric"></div>
+<div><label for="costAmount">Costo de elaboración estimado ($)</label><input id="costAmount" type="number" min="1" max="1000000000" inputmode="numeric"></div></div>
+<label for="costDescription">Ingredientes, envase y otros insumos incluidos</label><textarea id="costDescription" maxlength="500" placeholder="Ej.: arroz, queso, pollo, nori, envase y salsas"></textarea>
+<p class="hint" id="costPreview">Completa el precio y el costo para ver la ganancia bruta estimada por unidad.</p>
+<div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><button class="primary" id="saveCost">Guardar costo</button><button type="button" class="soft" id="costCancel" hidden>Cancelar edición</button></div>
+<p id="costStatus" class="hint" role="status">Selecciona uno de los tres locales antes de registrar costos.</p>
+<div id="costList"></div></details>
+<details id="costInsumosPanel" style="margin-top:15px">
+ <summary><b>🥬 Ingredientes y precios desde facturas</b></summary>
+ <p class="hint">Los artículos provienen de facturas que ya confirmaste por foto. Revisa el peso o contenido de cada envase: muchas facturas dicen «un» aunque sea una bolsa de 1 kg. Los precios se vinculan solo cuando tú los confirmes.</p>
+ <button type="button" class="soft" id="costIngredientesRefresh">Actualizar precios y recetas</button>
+ <p class="hint" id="costIngredientesEstado" role="status">Selecciona la marca y el local.</p>
+ <label for="costFacturaItem">Tomar precio de una factura guardada (opcional)</label>
+ <select id="costFacturaItem"><option value="">Precio manual / sin factura</option></select>
+ <button type="button" class="soft" id="costFacturaUsar">Usar artículo de factura</button>
+ <p class="hint" id="costFacturaAviso">Solo se tomarán artículos de facturas confirmadas de esta marca. Los artículos de compras generales requieren que elijas el local.</p>
+ <label for="costIngNombre">Ingrediente o insumo</label><input id="costIngNombre" maxlength="100" placeholder="Ej.: Pechuga de pollo">
+ <div class="grid2">
+  <div><label for="costIngUnit">Presentación comprada</label><select id="costIngUnit">
+    <option value="kg">Kilogramos (kg)</option><option value="g">Gramos (g)</option>
+    <option value="l">Litros (l)</option><option value="ml">Mililitros (ml)</option>
+    <option value="un">Unidades (un)</option></select></div>
+  <div><label for="costIngQty">Cantidad total comprada</label><input id="costIngQty" inputmode="decimal" placeholder="Ej.: 2"></div>
+ </div>
+ <div class="grid2">
+  <div><label for="costIngPrice">Precio total de esa cantidad ($)</label><input id="costIngPrice" type="number" min="1" inputmode="numeric" placeholder="Ej.: 12.000"></div>
+  <div><label for="costIngYield">Rendimiento útil (%)</label><input id="costIngYield" inputmode="decimal" value="100" placeholder="Ej.: 90"></div>
+ </div>
+ <label for="costIngRoll">Consumo de este ingrediente por roll (g, ml o unidades)</label>
+ <input id="costIngRoll" inputmode="decimal" placeholder="Ej.: 45 para pollo, 60 para carne">
+ <p class="hint">Para una factura con cajas o paquetes en «un», escribe el peso o volumen total de la compra en kg, g, l o ml después de comprobar su presentación.</p>
+ <label style="display:flex;gap:8px;align-items:flex-start"><input id="costIngConfirmed" type="checkbox" style="width:20px;min-width:20px;margin-top:3px">He comprobado cantidad, contenido y precio de compra.</label>
+ <p id="costIngPreview" class="hint">Completa los datos para calcular cuánto cuesta cada gramo y cada roll.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start">
+  <button class="primary" type="button" id="costIngSave">Guardar ingrediente</button>
+  <button class="soft" type="button" id="costIngCancel">Limpiar formulario</button></div>
+ <h3>Ingredientes de este local</h3><div id="costIngList"></div>
+</details>
+<details id="costRecetasPanel" style="margin-top:15px">
+ <summary><b>🍣 Recetas vinculadas y ganancias automáticas</b></summary>
+ <p class="hint">Define los ingredientes de cada roll o promoción. Al actualizar un precio de compra, se recalculan las recetas vinculadas de este local sin descontar inventario ni modificar ventas.</p>
+ <label for="costRecProduct">Producto o promoción de la carta digital</label>
+ <select id="costRecProduct"><option value="">Selecciona primero la sucursal</option></select>
+ <p id="costRecCatalogStatus" class="hint" role="status">Se consultarán los productos y los precios de la carta vigente de este local.</p>
+ <div class="grid2">
+  <div><label for="costRecRolls">Rolls o unidades del producto</label><input id="costRecRolls" type="number" min="1" max="100" readonly placeholder="Desde la carta"></div>
+  <div><label for="costRecPrice">Precio de venta en la carta ($)</label><input id="costRecPrice" type="number" min="1" readonly placeholder="Automático"></div>
+ </div>
+ <div id="costRecGuide" class="hint" role="status" style="padding:12px;margin:10px 0;border:1px solid var(--line);border-radius:10px">
+ <b>Guía sugerida · Roll clásico de pollo (12 piezas)</b>
+ <p>Arroz cocido: 180 g · Pollo: 45 g · Queso crema: 25 g · Vegetal: 25 g sugeridos, por confirmar.</p>
+ <p>Los 180 g son de arroz COCIDO: para calcular su costo se necesita conocer el rendimiento del arroz crudo después de cocinarlo y aliñarlo.</p>
+ </div>
+ <div id="costRecLines"></div><button class="soft" type="button" id="costRecAdd">＋ Agregar ingrediente a la receta</button>
+ <p class="hint">Elige «por roll» para los 45 g de pollo que se multiplican por el número de rolls; «por promoción» para un envase o salsa que se usa una sola vez.</p>
+ <label style="display:flex;gap:8px;align-items:flex-start"><input id="costRecComplete" type="checkbox" style="width:20px;min-width:20px;margin-top:3px">Confirmo que incluí TODOS los ingredientes, envolturas, envases e insumos de esta receta.</label>
+ <p id="costRecPreview" class="hint">Selecciona los ingredientes y cantidades para obtener el costo estimado.</p>
+ <div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap">
+  <button class="primary" type="button" id="costRecSave">Guardar receta</button>
+  <button class="soft" type="button" id="costRecCancel">Limpiar receta</button></div>
+ <h3>Costos de productos en este local</h3><div id="costRecList"></div>
+</details></details>
 </section>
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
-</main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="admin"><i>▣</i>Administración</button><button data-tab="locales"><i>⌖</i>Locales</button><button data-tab="negocios"><i>◫</i>Más</button></nav>
+</main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="admin"><i>▣</i>Administración</button><button data-tab="locales"><i>⌖</i>Locales</button><button data-tab="recetas"><i>▤</i>Recetas y costos</button><button data-tab="negocios"><i>◫</i>Más</button></nav>
 <script src="/uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2"></script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
@@ -1415,9 +1433,9 @@ function options(){
   selected('costBranch','Selecciona sucursal',locales);
   if(locales.length===1)$('costBranch').value=locales[0].id;
   resetCostEditor();
-  if(tab==='negocios'){void loadCostIngredients();void loadCosts();}
+  if(tab==='recetas'){ $('ownerRecipeStore').value=$('costBranch').value;void loadCostIngredients();void loadCosts();}
  };
- $('costBranch').onchange=()=>{resetCostEditor();if(tab==='negocios'){void loadCostIngredients();void loadCosts();}};
+ $('costBranch').onchange=()=>{resetCostEditor();if(tab==='recetas'){ $('ownerRecipeStore').value=$('costBranch').value;void loadCostIngredients();void loadCosts();}};
  if(costosMarcas.length){$('costBiz').value=costosMarcas[0].id;$('costBiz').onchange();}
  chooseBranch('scopeBranch','','Todas las sucursales');
  renderBusinessList();
@@ -1575,18 +1593,21 @@ function vistaCompras(modo,desplazar=true){
 function switchTab(name){
  entradaPlanilla='';
  tab=name;
- if(name==='recetas')void window.ukiRecetarioAdmin?.refresh();
+
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
- $('filterCard').hidden=!['ventas','negocios','gastos','recetas'].includes(name);
+ $('filterCard').hidden=!['ventas','negocios','gastos'].includes(name)&&!(name==='recetas'&&$('ukiCosteoResumen').open);
  if(name==='ventas')$('ownerSaleForm').hidden=true;
- const principal=({ventas:'locales',gastos:'admin',facturas:'admin',recetas:'negocios'})[name]||name;
+ const principal=({ventas:'locales',gastos:'admin',facturas:'admin'})[name]||name;
  for(const btn of document.querySelectorAll('[data-tab]'))btn.classList.toggle('active',btn.dataset.tab===principal);
  syncSelectedBusiness(name);
  window.scrollTo({top:0,behavior:'smooth'});
  if(name==='facturas'){vistaCompras('historial',false);void loadDocs();}
- if(name==='negocios'){void loadCostIngredients();void loadCosts();}
+ if(name==='recetas')abrirPlanillaRecetas();
  if(name==='admin')void cargarPlanillaDueños();
 }
+$('ukiCosteoResumen').addEventListener('toggle',()=>{
+ if(tab==='recetas')$('filterCard').hidden=!$('ukiCosteoResumen').open;
+});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchTab(b.dataset.go));
 $('showPurchaseForm').onclick=()=>vistaCompras('registrar');
@@ -2452,6 +2473,9 @@ function drawIngredientList(){
 }
 async function loadCostIngredients(){
  const seq=++costData.seq,local=cLocal(),active=session;
+ if(!active)return;
+ $('ownerRecipeEdit').hidden=true;$('ownerRecipeEdit').replaceChildren();
+ $('ownerRecipeTable').replaceChildren();$('ownerRecipeStatus').textContent='Consultando catálogo y recetas…';
  costData.insumos=[];costData.facturas=[];costData.fichas=[];
  costData.catalog=[];costData.catalogError='';
  costIngClear();cRecipeClear();
@@ -2460,7 +2484,8 @@ async function loadCostIngredients(){
  const product=$('costRecProduct');product.replaceChildren(new Option('Selecciona un producto de la carta',''));
  if(!local.negocio_id||!local.sucursal_id){
   $('costIngredientesEstado').textContent='Selecciona primero marca y sucursal.';
-  $('costRecCatalogStatus').textContent='Selecciona una sucursal para consultar su carta.';return;
+  $('costRecCatalogStatus').textContent='Selecciona una sucursal para consultar su carta.';
+  $('ownerRecipeStatus').textContent='Selecciona un local.';return;
  }
  $('costIngredientesEstado').textContent='Consultando ingredientes y facturas…';
  $('costRecCatalogStatus').textContent='Consultando precios vigentes de la carta oficial…';
@@ -2500,11 +2525,12 @@ async function loadCostIngredients(){
     ' · '+branchName(local.sucursal_id)+'. Actualiza cuando esté disponible; no escribas un precio manual.';
    $('costRecCatalogStatus').textContent=costData.catalogError;
   }
-  drawIngredientList();drawRecipeList();renderRecipePreview();actualizarGuiaCostoCarta();
+  drawIngredientList();drawRecipeList();renderRecipePreview();actualizarGuiaCostoCarta();pintarPlanillaRecetas();
  }catch(e){
   if(seq===costData.seq&&active===session){
    $('costIngredientesEstado').textContent='No se pudo consultar: '+e.message;
    $('costRecCatalogStatus').textContent='No se confirmaron productos ni precios de carta.';
+   $('ownerRecipeStatus').textContent='No se pudieron consultar los costos de este local.';
   }
  }
 }
@@ -2653,6 +2679,81 @@ function renderRecipePreview(){
   ' No se incluyen sueldos, comisiones ni impuestos.';
 }
 $('costRecComplete').addEventListener('change',renderRecipePreview);
+function limpiarPlanillaRecetas(){
+ ++costData.seq;
+ costData.catalog=[];costData.insumos=[];costData.fichas=[];
+ for(const id of ['ownerRecipeTable','ownerRecipeEdit','ownerRecipeStatus','costRecList','costIngList','rxRecipes','rxHistory'])$(id).replaceChildren();
+ $('ownerRecipeEdit').hidden=true;
+ window.ukiRecetarioAdmin?.reset?.();
+}
+function abrirPlanillaRecetas(){
+ const pick=$('ownerRecipeStore'),old=pick.value;
+ const options=ownerLocalKeys.map(k=>ownerLocalBinding(k)).filter(Boolean);
+ pick.replaceChildren(new Option('Selecciona un local',''));
+ for(const {branch,business} of options)pick.add(new Option(business.nombre+' · '+branch.nombre,branch.id));
+ pick.value=options.some(x=>x.branch.id===old)?old:options.find(x=>x.branch.id===currentBranch())?.branch.id||options[0]?.branch.id||'';
+ seleccionarLocalRecetas();
+}
+function seleccionarLocalRecetas(){
+ const key=value('ownerRecipeStore'),local=branches.find(x=>x.id===key);
+ if(!local){$('ownerRecipeStatus').textContent='No hay locales vinculados.';return;}
+ $('costBiz').value=local.negocio_id;chooseBranch('costBranch',local.negocio_id,'Selecciona el local');
+ $('costBranch').value=key;$('costBranch').onchange();
+ if([...$('rxBranch').options].some(o=>o.value===key))$('rxBranch').value=key;
+ const scopeKey=ownerLocalKeys.find(k=>ownerLocalBinding(k)?.branch.id===key);
+ if(scopeKey)$('rxScope').value=({arica:'uki:arica',serena:'uki:serena',romo:'romo:serena'})[scopeKey];
+ window.ukiRecetarioAdmin?.refresh();
+}
+$('ownerRecipeStore').onchange=seleccionarLocalRecetas;
+$('ownerRecipeSearch').oninput=()=>{if(costData.catalog.length)pintarPlanillaRecetas();};
+function pintarPlanillaRecetas(){
+ const host=$('ownerRecipeTable'),info=$('ownerRecipeStatus');host.replaceChildren();
+ if(!costData.catalog.length){info.textContent=costData.catalogError||'No hay productos vigentes para mostrar.';return;}
+ const query=value('ownerRecipeSearch').trim().toLocaleLowerCase('es-CL');
+ const products=costData.catalog.filter(p=>p.name.toLocaleLowerCase('es-CL').includes(query));
+ info.textContent=products.length?'Mostrando '+products.length+' productos de la carta de este local.':'No se encontraron productos.';
+ if(!products.length)return;
+ const add=(root,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;root.append(n);return n;};
+ const table=add(host,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
+ for(const t of ['Producto','Costo por unidad','Precio de venta','Margen bruto'])add(head,'th',t).scope='col';
+ for(const p of products){
+  const f=costData.fichas.find(x=>x.catalog_sku===p.sku),r=f&&cRecipeCost(f),complete=f?.completa===true&&r!==null;
+  const row=add(body,'tr'),name=add(row,'th');name.scope='row';
+  const open=add(name,'button',p.name,'soft');open.type='button';open.onclick=()=>verDetalleReceta(p,f);
+  add(row,'td',r&&complete?cMoney(r.cost):'Incompleto',r&&complete?'recipe-number':'recipe-pending');
+  add(row,'td',cMoney(p.price),'recipe-number');
+  add(row,'td',r&&complete?(r.margin/r.precio*100).toLocaleString('es-CL',{maximumFractionDigits:1})+'%':'—','recipe-number');
+ }
+}
+function verDetalleReceta(p,f){
+ const box=$('ownerRecipeEdit');box.replaceChildren();box.hidden=false;
+ const add=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;box.append(n);return n;};
+ add('h2',p.name);add('p','Precio actual de la carta '+cMoney(p.price));
+ const r=f&&cRecipeCost(f);
+ if(f?.completa&&r)add('p','Costo por unidad '+cMoney(r.cost)+' · Margen bruto estimado '+cMoney(r.margin));
+ else add('p','Costo incompleto. No se muestra un margen hasta confirmar todos los insumos.');
+ for(const l of f?.lineas||[]){
+  const ins=costData.insumos.find(i=>i.id===l.insumo_id);
+  const q=cIngredientCost(ins,l.cantidad);
+  const factor=l.modo==='roll'?p.rolls:1;
+  add('p',(ins?.nombre||'Ingrediente sin vincular')+' · '+l.cantidad+' '+l.unidad+
+   (l.modo==='roll'?' por roll':' por producto')+' · '+(q!==null&&factor?cMoney(q*factor):'Costo pendiente'));
+ }
+ const edit=add('button',f?'Editar receta':'Vincular receta');edit.type='button';edit.className='primary';
+ edit.disabled=p.rolls===null;edit.onclick=()=>editarFichaDesdePlanilla(p,f);
+ if(edit.disabled)add('p','La carta aún no indica la cantidad de unidades necesaria para vincular una ficha. Puedes consultar las recetas de referencia más abajo.');
+ box.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function editarFichaDesdePlanilla(carta,f){
+ if(!carta)return;
+ $('ownerRecipeAdvanced').open=true;$('costRecetasPanel').open=true;
+ costData.recipeEdit=f?{id:f.id,version:f.actualizado_en}:null;
+ $('costRecProduct').value=carta.sku;mostrarProductoCarta();
+ $('costRecComplete').checked=f?.completa===true;
+ $('costRecLines').replaceChildren();for(const l of f?.lineas||[])cAddRecipeLine(l);
+ $('costRecSave').textContent=f?'Guardar cambios':'Guardar receta';renderRecipePreview();
+ $('costRecProduct').scrollIntoView({behavior:'smooth',block:'center'});
+}
 function drawRecipeList(){
  const list=$('costRecList');list.replaceChildren();
  if(!costData.fichas.length){list.textContent='Sin recetas vinculadas en este local.';return;}
@@ -2668,15 +2769,7 @@ function drawRecipeList(){
    'Venta vigente de carta '+cMoney(r.precio)+' · Elaboración '+cMoney(r.cost)+' · '+
    (f.completa?'Ganancia bruta estimada ':'Diferencia parcial ')+cMoney(r.margin);
   const b=document.createElement('button');b.type='button';b.className='soft';
-  b.textContent='Editar receta';b.onclick=()=>{
-   costData.recipeEdit={id:f.id,version:f.actualizado_en};
-   $('costRecProduct').value=carta?carta.sku:'';
-   mostrarProductoCarta();
-   $('costRecComplete').checked=f.completa===true;
-   $('costRecLines').replaceChildren();for(const l of f.lineas||[])cAddRecipeLine(l);
-   $('costRecSave').textContent='Guardar cambios';renderRecipePreview();
-   $('costRecProduct').scrollIntoView({behavior:'smooth',block:'center'});
-  };
+  b.textContent='Editar receta';b.onclick=()=>editarFichaDesdePlanilla(carta,f);
   row.append(title,p,b);list.append(row);
  }
 }
@@ -2964,7 +3057,7 @@ function marcarPeriodoSeleccionado(){
  }
 }
 function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';}
-function lock(){session='';limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
+function lock(){session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
  if($('romoCierresFilasQA'))$('romoCierresFilasQA').replaceChildren();
@@ -2995,7 +3088,7 @@ $('enter').onclick=()=>safe('enter',async()=>{
 });
 $('exit').onclick=async()=>{
  if(session)try{await api('salir')}catch{}
- session='';limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
+ session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
 };
 // El fragmento nunca viaja al servidor y se conserva mientras Google completa
 // su inicio de sesión (Safari puede recargar la página durante ese proceso).
@@ -3136,4 +3229,4 @@ onAuthStateChanged(auth,user=>{
  if(!user){session='';limpiarInformes();show('login');}
  if(!session)void checkState();
 });
-</script><script type="module" src="./mi-administracion-recetas-v1.js?v=20261122"></script></body></html>
+</script><script type="module" src="./mi-administracion-recetas-v1.js?v=20261129-seccion"></script></body></html>

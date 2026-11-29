@@ -288,7 +288,9 @@
   function init(){
     if(!$('rxRecipes'))return;
     renderRecipes();
-    window.ukiRecetarioAdmin={refresh:()=>{void refresh();void loadPrices();}};
+    window.ukiRecetarioAdmin={refresh:()=>{void refresh();void loadPrices();},reset:()=>{
+      ++readEpoch;++priceSeq;recipes=[];prices=[];chosenProduct=null;closeEdit();renderRecipes();showAllProducts();renderComparison();
+    }};
     $('rxScope').addEventListener('change',()=>void refresh());
     $('rxRefresh').addEventListener('click',()=>void refresh());
     $('rxAddLine').addEventListener('click',()=>makeLine());
@@ -301,14 +303,15 @@
     for(const id of ['rxExtraEstimate','rxSaleExpense'])$(id).addEventListener('input',renderComparison);
     $('rxTax').addEventListener('change',renderComparison);
     const goCosts=()=>{
-      document.querySelector('button[data-tab="negocios"]')?.click();
-      const recipe=$('costRecetasPanel');
-      if(recipe){recipe.open=true;recipe.scrollIntoView({behavior:'smooth',block:'start'});}
+      $('ownerRecipeAdvanced').open=true;
+      const ingredients=$('costInsumosPanel');
+      if(ingredients){ingredients.open=true;ingredients.scrollIntoView({behavior:'smooth',block:'start'});}
     };
     $('rxGoCosts').addEventListener('click',goCosts);
     $('rxGoCostDetails').addEventListener('click',goCosts);
     $('rxGoPurchases').addEventListener('click',()=>{
-      document.querySelector('button[data-tab="facturas"]')?.click();
+      document.querySelector('button[data-tab="admin"]')?.click();
+      document.querySelector('button[data-owner-entry="historial"]')?.click();
     });
     showAllProducts();
   }
