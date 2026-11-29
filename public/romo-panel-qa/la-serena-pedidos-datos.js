@@ -16,10 +16,21 @@
    tipo==='pedido'?idPedido.test(id):tipo==='carta'?uuid.test(id):
    tipo==='whatsapp'?id.length<72&&idWhatsApp.test(id):false);
  }
- function crearFilas({pedidos,cartas,solicitudes,sucursal,dia='',ahora=Date.now(),ms,folioCarta,esDuplicadoCarta}){
+ function resumen(p){
+  const origen=String(p?.modalidad??p?.datos?.modalidad??'').trim()||
+   String(p?.mensaje||'').match(/^\s*(?:modalidad|tipo de entrega)\s*:\s*([^\n\r]{1,40})/im)?.[1]||'';
+  const modo=origen.trim().toLowerCase();
+  const importe=p?.total??p?.total_indicado??null;
+  const monto=importe===null||importe===''?null:Number(importe);
+  return {cliente:String(p?.cliente??p?.datos?.cliente??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,90),
+   total:Number.isSafeInteger(monto)&&monto>=0&&monto<=100000000?monto:null,
+   modalidad:modo==='delivery'?'Delivery':modo==='retiro'?'Retiro':modo==='consumo en local'?'Consumo en local':''};
+ }
+ function crearFilas({pedidos,cartas,solicitudes,sucursal,dia='',ahora=Date.now(),ms,folioCarta,esDuplicadoCarta,tarjeta=false}){
   const hoy=fecha(ahora);
   const fechaElegida=day.test(dia)?dia:'';
   const filas=[], vinculadas=new Set(), whatsappRegistradas=new Set();
+  const extras=p=>tarjeta?resumen(p):{};
   const visible=(ts,abierto)=>fechaElegida?fecha(ts)===fechaElegida:abierto||fecha(ts)===hoy;
   for(const p of (pedidos||[])){
    if(!p||p.suc!==sucursal)continue;
@@ -32,7 +43,7 @@
    const pagado=p.pagado===true;
    const estado=p.estado==='Cancelado'?'cancelado':!pagado&&!p.esPremio?'cobrar':entregado?'entregado':'entregar';
    if(visible(ts,estado==='cobrar'||estado==='entregar'))
-    filas.push({tipo:'pedido',id,folio:codigo(p.numeroTurno)||id,codigo:codigo(folioCarta?.(p)??p.codigoCarta),ts,
+    filas.push({...extras(p),tipo:'pedido',id,folio:codigo(p.numeroTurno)||id,codigo:codigo(folioCarta?.(p)??p.codigoCarta),ts,
      estado,sinCobro:p.esPremio===true,entregadoSinPago:entregado&&!pagado&&!p.esPremio,reservado:false});
   }
   for(const r of (cartas||[])){
@@ -40,7 +51,7 @@
       vinculadas.has(r.id)||esDuplicadoCarta?.(r))continue;
    const ts=Date.parse(String(r.creado_en||''))||0;
    if(visible(ts,r.estado==='pendiente'))
-    filas.push({tipo:'carta',id:r.id,folio:codigo(folioCarta?.(r)||r.codigo_pedido),codigo:'',ts,
+    filas.push({...extras(r),tipo:'carta',id:r.id,folio:codigo(folioCarta?.(r)||r.codigo_pedido),codigo:'',ts,
      estado:r.estado==='pendiente'?'confirmar':'rechazado',reservado:r.en_reserva===true,entregadoSinPago:false});
   }
   for(const r of (solicitudes||[])){
@@ -48,7 +59,7 @@
       whatsappRegistradas.has(r.id))continue;
    const ts=Number(r.creadoEn)||Date.parse(String(r.fechaISO||''))||0;
    if(visible(ts,r.estado==='pendiente'))
-    filas.push({tipo:'whatsapp',id:r.id,folio:codigo(r.codigoCarta),codigo:'',ts,
+    filas.push({...extras(r),tipo:'whatsapp',id:r.id,folio:codigo(r.codigoCarta),codigo:'',ts,
      estado:r.estado==='pendiente'?'confirmar':'rechazado',reservado:false,entregadoSinPago:false});
   }
   return filas;
@@ -58,7 +69,7 @@
   if((fila.tipo==='pedido')===['confirmar','rechazado'].includes(fila.estado))return null;
   return {tipo:fila.tipo,id:fila.id,folio:codigo(fila.folio),codigo:codigo(fila.codigo),
    ts:fecha(fila.ts)?fila.ts:0,estado:fila.estado,reservado:fila.reservado===true,
-   entregadoSinPago:fila.entregadoSinPago===true,sinCobro:fila.sinCobro===true};
+   entregadoSinPago:fila.entregadoSinPago===true,sinCobro:fila.sinCobro===true,...resumen(fila)};
  }
  window.LaSerenaPedidosDatos=Object.freeze({idValido,crearFilas,validar,diaValido:x=>day.test(x),fecha});
 })();

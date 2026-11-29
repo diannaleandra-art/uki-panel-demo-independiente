@@ -13,7 +13,7 @@ test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros
   showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},
   set src(u){this.url=u;loads++;}
  };
- vm.runInNewContext(romo,{URL,location:{origin:romoOrigin},document:{getElementById:el},
+ vm.runInNewContext(romo,{URL,location:{origin:romoOrigin},document:{getElementById:id=>id==='lsActualizarPedidos'?(els[id]||null):el(id)},
   window:{addEventListener:(n,f)=>events[n]=f},setTimeout:()=>10,clearTimeout:()=>{}});
  const open=el('laSerenaUkiAbrir'),frame=el('laSerenaUkiFrame'),dlg=el('laSerenaUkiVista');
  const status=el('laSerenaUkiEstado'),close=el('laSerenaUkiVolver');
@@ -24,8 +24,8 @@ test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros
  assert.equal(u.origin,'https://diannaleandra-art.github.io');
  assert.equal(u.searchParams.get('sucursal'),'la-serena');
  assert.equal(u.searchParams.get('modo'),'romo-la-serena');
- assert.equal(u.searchParams.get('v'),'20261129-google4');
- assert.match(html,/\.\/la-serena-contexto\.js\?v=20261129-google4/);
+ assert.equal(u.searchParams.get('v'),'20261129-tarjetas5');
+ assert.match(html,/\.\/la-serena-contexto\.js\?v=20261129-tarjetas5/);
  const fallback=new URL(el('laSerenaUkiAlternativa').href);
  assert.equal(fallback.searchParams.get('v'),null,'El acceso habitual de Uki no cambia');
  const m={origin:u.origin,source:frame.contentWindow,data:{type:'uki-serena-vista',estado:'lista'}};
@@ -37,4 +37,7 @@ test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros
  assert.equal(dlg.open,false);assert.equal(open.focused,true);
  open.events.click();
  assert.equal(loads,1,'El borrador de Uki se conserva mientras se cambia de vista');
+ const actualizar=el('lsActualizarPedidos');
+ close.events.click();
+ assert.equal(actualizar.focused,true);
 });

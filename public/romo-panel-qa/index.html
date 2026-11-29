@@ -452,11 +452,11 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 <link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
-<script defer src="./la-serena-contexto.js?v=20261129-google4"></script>
-<link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-pedidos3">
-<script defer src="./la-serena-pedidos-datos.js?v=20261129-pedidos3"></script>
-<script defer src="./la-serena-romo-adaptador.js?v=20261129-pedidos3"></script>
-<script defer src="./la-serena-bandeja.js?v=20261129-pedidos3"></script>
+<script defer src="./la-serena-contexto.js?v=20261129-tarjetas5"></script>
+<link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-tarjetas5">
+<script defer src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5"></script>
+<script defer src="./la-serena-romo-adaptador.js?v=20261129-tarjetas5"></script>
+<script defer src="./la-serena-pedidos-tarjetas.js?v=20261129-tarjetas5"></script>
 </head>
 <body>
 
@@ -472,35 +472,6 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
   sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-storage-access-by-user-activation allow-downloads"></iframe>
 </dialog>
 <nav id="nav" class="app-nav" aria-label="Navegación de Uki Sushi"></nav>
-<section id="lsBandejaPedidos" class="card" aria-labelledby="lsBandejaTitulo" hidden>
- <div class="ls-bandeja-cabecera"><h2 id="lsBandejaTitulo">Bandeja de pedidos · La Serena</h2>
- <div><button id="lsBandejaActualizar" type="button" class="sm">Actualizar</button>
- <button id="lsBandejaConectarUki" type="button" class="sm">Conectar Uki</button></div></div>
- <p id="lsBandejaEstado" class="muted" role="status"></p>
- <p class="ls-bandeja-ayuda">Hoy y pendientes anteriores. Cada pedido conserva su caja y su cierre.</p>
- <div class="ls-bandeja-filtros">
-  <label>Marca<select id="lsBandejaMarca">
-   <option value="">Ambas marcas</option><option value="uki">Uki La Serena</option><option value="romo">Romo La Serena</option>
-  </select></label>
-  <label>Estado<select id="lsBandejaFiltro">
-   <option value="">Todos</option><option value="confirmar">Por confirmar</option><option value="cobrar">Por cobrar</option>
-   <option value="entregar">Pagado · por entregar</option><option value="entregado">Entregados</option>
-   <option value="cancelado">Cancelados</option><option value="rechazado">Rechazados</option>
-  </select></label>
-  <label>Buscar folio<input id="lsBandejaBuscar" type="search" placeholder="N.º de pedido o carta"></label>
-  <label>Otro día<input id="lsBandejaFecha" type="date"></label>
-  <button id="lsBandejaHoy" type="button" class="sm">Volver a hoy</button>
- </div>
- <details class="ls-bandeja-nuevo">
-  <summary>＋ Nuevo pedido</summary>
-  <p class="muted">Elige la marca antes de ingresar el pedido manual o pegar un WhatsApp.</p>
-  <button id="lsBandejaNuevoRomo" type="button" class="sm">Romo La Serena</button>
-  <button id="lsBandejaNuevoUki" type="button" class="sm">Uki La Serena</button>
- </details>
- <p id="lsBandejaNota" role="status"></p>
- <ul id="lsBandejaFilas" aria-label="Pedidos de Uki y Romo La Serena"></ul>
- <button id="lsBandejaMas" type="button" class="sm" hidden>Ver más pedidos</button>
-</section>
 <!-- Seguimiento en preparación para las tres sucursales; no altera caja ni pedidos. -->
 <section id="romo-seguimiento-bandeja-qa" hidden style="max-width:650px;margin:12px auto;padding:12px;border:1px solid #d0b9c0;border-radius:14px;background:#fff;color:#29242a">
  <details id="romo-seguimiento-abrir-qa">
@@ -7595,6 +7566,7 @@ function ukiRomoCancelarPedidoHTMLQA(p){
 function ukiRomoPedidosPendientesHTMLQA(){
  // Se leen únicamente registros ya cargados de la sucursal Romo.
  // No se usa fechaTurnoRegistro(), que puede inicializar caja por render.
+ const unificado=location.origin==='https://romos-sushi-panel.vercel.app';
  const todos=(S.pedidos||[]).filter(p=>p.suc===ROMO_SUCURSAL_QA)
   .slice().sort((a,b)=>fechaRegistroMs(b)-fechaRegistroMs(a)||
    (Number(b.id)||0)-(Number(a.id)||0));
@@ -7652,9 +7624,9 @@ function ukiRomoPedidosPendientesHTMLQA(){
   (tipo==='rechazados'?rechazadasVisibles.length:0);
  const filtrosPrincipales=new Set(['todos','por-confirmar','sin-pago','pagados','pendientes']);
  const etiquetas=UKI_CATEGORIAS_PEDIDOS.filter(([tipo])=>filtrosPrincipales.has(tipo))
-  .map(([tipo,nombre])=>[tipo,nombre+' ('+numeroCategoria(tipo)+')']);
+  .map(([tipo,nombre])=>[tipo,unificado?nombre:nombre+' ('+numeroCategoria(tipo)+')']);
  const etiquetasExtra=UKI_CATEGORIAS_PEDIDOS.filter(([tipo])=>!filtrosPrincipales.has(tipo)&&tipo!=='cuentas')
-  .map(([tipo,nombre])=>[tipo,nombre+' ('+numeroCategoria(tipo)+')']);
+  .map(([tipo,nombre])=>[tipo,unificado?nombre:nombre+' ('+numeroCategoria(tipo)+')']);
  const listado=visibles.filter(p=>coincide(p,ukiRomoFiltroPedidosQA));
  const pendientesAnteriores=todos.filter(pendienteAnterior).length;
  const anteriores=todos.filter(p=>!enOperacion(p)).length;
@@ -7708,7 +7680,7 @@ function ukiRomoPedidosPendientesHTMLQA(){
   '<p class="muted">Este filtro solo consulta el turno; no modifica la caja.</p></div></details>';
  const filtros='<div class="card uki-filtros-pedidos uki-bloque-filtros">'+
   '<div class="row" style="align-items:center"><h2 style="margin:0;font-size:15px">Pedidos por estado</h2>'+
-  '<span class="muted" style="font-size:12px">'+listado.length+' a la vista</span></div>'+
+  '<span class="muted" style="font-size:12px">'+(unificado?'':listado.length+' a la vista')+'</span></div>'+
   '<div class="chips" role="group" aria-label="Filtrar pedidos por estado y pago">'+
   etiquetas.map(([k,t])=>'<button type="button" class="chip'+
    (ukiRomoFiltroPedidosQA===k?' on':'')+
@@ -7799,10 +7771,10 @@ function ukiRomoPedidosPendientesHTMLQA(){
    p.esPremio?'uki-pedido-premio':
    p.estado==='Entregado'&&p.pagado?'uki-pedido-entregado':
    p.pagado?'uki-pedido-pagado':'uki-pedido-cobrar';
-  const resumen='<details class="card order-card romo-pedido-card '+clase+'" data-ls-romo-pedido="'+id+'" data-buscar="'+
+  const resumen='<details class="card order-card romo-pedido-card '+clase+'" data-ls-romo-pedido="'+id+'" data-ls-ts="'+fechaRegistroMs(p)+'" data-buscar="'+
    esc([p.id,p.numeroTurno,p.cliente,p.telefono,p.codigoCarta,ukiRomoFolioCartaVisibleQA(p),p.codigoCliente,ukiCodigoClienteVisible(p),p.modalidad,p.mesaReferencia]
     .join(' ').toLocaleLowerCase('es-CL'))+'">'+
-   '<summary><div class="order-head"><div><b>'+esc(ukiReferenciaConCarta(p))+
+   '<summary><span class="ls-marca ls-marca-romo">Romo La Serena</span><div class="order-head"><div><b>'+esc(ukiReferenciaConCarta(p))+
    ' · '+esc(p.cliente||'Sin nombre')+'</b>'+
    '<span class="muted">'+esc(fechaTxt(p.fechaISO))+' · '+esc(p.modalidad||'Retiro')+
    ' · Origen: '+esc(ukiOrigenPedido(p))+
@@ -7923,15 +7895,26 @@ function ukiRomoPedidosPendientesHTMLQA(){
   '<p>'+esc(titulo)+' · '+base.length+' registrados · '+pagados+' pagados · '+
    pendientesSolicitudes.length+' solicitudes pendientes</p></div>'+
 
-  (location.origin==='https://romos-sushi-panel.vercel.app'
-   ?'<details class="card"><summary>Detalle de solicitudes de Romo y recuperación</summary>'+ukiRomoSolicitudesHTMLQA()+'</details>'
-   :ukiRomoSolicitudesHTMLQA())+
+  (unificado?
+   '<div class="ls-operacion"><p id="lsResumenPedidos" role="status">Cargando pedidos de La Serena…</p>'+
+   '<button id="lsConectarUki" type="button" class="sm">Conectar Uki</button>'+
+   '<label>Marca <select id="lsMarcaPedido"><option value="">Ambas marcas</option>'+
+   '<option value="romo">Romo La Serena</option><option value="uki">Uki La Serena</option></select></label>'+
+   '<button id="lsActualizarPedidos" type="button" class="sm">Actualizar</button></div>':
+   ukiRomoSolicitudesHTMLQA())+
   (ukiRomoVistaPedidosQA==='operacion'?ukiRomoBorradoresResumenQA():'')+
-  '<button class="big cta" type="button" onclick="nuevoDraft();modoNuevo=&quot;manual&quot;;ir(&quot;nuevo&quot;)">＋ Nuevo pedido</button>'+
-  filtros+
-  fechaHTML+buscar+bloqueIncidencias+
-  (listado.length?items:(['por-confirmar','rechazados'].includes(ukiRomoFiltroPedidosQA)?'':
-   '<section class="card"><p>No hay pedidos en esta categoría. Selecciona «Todos» para verlos.</p></section>'))+
+  (unificado?'<details class="card ls-nuevo"><summary>＋ Nuevo pedido</summary>'+
+   '<button id="lsNuevoRomo" type="button" class="sm">Romo La Serena</button> '+
+   '<button id="lsNuevoUki" type="button" class="sm">Uki La Serena</button></details>':
+   '<button class="big cta" type="button" onclick="nuevoDraft();modoNuevo=&quot;manual&quot;;ir(&quot;nuevo&quot;)">＋ Nuevo pedido</button>')+
+  filtros+fechaHTML+buscar+bloqueIncidencias+
+  (unificado?'<div id="lsPedidosUnicos" aria-label="Pedidos de La Serena">'+items+
+   '</div><p id="lsPedidosVacio" class="muted" hidden>No hay pedidos para este filtro.</p>':
+    listado.length?items:(['por-confirmar','rechazados'].includes(ukiRomoFiltroPedidosQA)?'':
+     '<section class="card"><p>No hay pedidos en esta categoría. Selecciona «Todos» para verlos.</p></section>'))+
+  (unificado&&ukiRomoVistaPedidosQA==='operacion'&&pendientesSolicitudes.length?
+   '<details class="card"><summary>Rechazar o recuperar una solicitud de Romo</summary>'+
+   ukiRomoSolicitudesHTMLQA()+'</details>':'')+
   archivo+otrasVistas+(ukiRomoVistaPedidosQA!=='operacion'?auditoriaHTML:'')+rechazos;
 }
 
