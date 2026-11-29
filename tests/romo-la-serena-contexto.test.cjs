@@ -24,8 +24,8 @@ test('Romo alterna el modo sin recargar sus ventas y no acepta mensajes de otros
  assert.equal(u.origin,'https://diannaleandra-art.github.io');
  assert.equal(u.searchParams.get('sucursal'),'la-serena');
  assert.equal(u.searchParams.get('modo'),'romo-la-serena');
- assert.equal(u.searchParams.get('v'),'20261129-pedidos3');
- assert.match(html,/\.\/la-serena-contexto\.js\?v=20261129-pedidos3/);
+ assert.equal(u.searchParams.get('v'),'20261129-google4');
+ assert.match(html,/\.\/la-serena-contexto\.js\?v=20261129-google4/);
  const fallback=new URL(el('laSerenaUkiAlternativa').href);
  assert.equal(fallback.searchParams.get('v'),null,'El acceso habitual de Uki no cambia');
  const m={origin:u.origin,source:frame.contentWindow,data:{type:'uki-serena-vista',estado:'lista'}};
