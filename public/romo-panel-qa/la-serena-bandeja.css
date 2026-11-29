@@ -11,3 +11,13 @@
 .ls-bandeja-datos{display:flex;align-items:center;gap:8px;font-size:.86rem;word-break:break-word}
 .ls-marca{background:#f4dde7;color:#5d2243;padding:3px 8px;border-radius:5px;font-size:.8rem}
 .ls-marca-uki{background:#ffeed6;color:#6b4111}
+.ls-bandeja-ayuda{font-size:.82rem;margin:8px 0}
+.ls-bandeja-filtros{display:flex;flex-wrap:wrap;align-items:end;gap:7px 10px;margin:8px 0}
+.ls-bandeja-filtros label{flex:1 1 130px;min-width:0;margin:0;font-size:.8rem}
+.ls-bandeja-filtros select,.ls-bandeja-filtros input{width:100%;margin:3px 0 0;min-height:38px}
+.ls-bandeja-nuevo{padding:8px 0}
+.ls-bandeja-nuevo summary{cursor:pointer;font-weight:700}
+.ls-bandeja-nuevo p{margin:6px 0}
+.ls-bandeja-datos{flex-wrap:wrap}
+.ls-estado-pedido{font-size:.82rem}
+[data-ls-romo-pedido]{scroll-margin-top:150px}
