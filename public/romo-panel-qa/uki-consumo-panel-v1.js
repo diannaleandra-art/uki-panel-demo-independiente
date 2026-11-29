@@ -142,7 +142,8 @@ function newForm(root){
    top.disabled=false;
   }
  };
- root.insertAdjacentElement('afterend',node);
+ if(root.id==='ukiNuevoSinCobro')root.append(node);
+ else root.insertAdjacentElement('afterend',node);
 }
 function table(root,headers){
  const wrapper=el('div');wrapper.style.cssText='overflow-x:auto;margin:12px 0';
@@ -391,7 +392,7 @@ function setup(){
   if(calendar&&view()==='inventario'){mountTransfers(calendar);mountReport(calendar);}
   const heading=app.querySelector('.section-head');
   if(view()==='nuevo'&&heading&&!$('ukiSinCobroEntrada')&&typeof D!=='undefined'&&!D.editando&&!D.cartaSolicitudRemotaId&&
-   heading.querySelector('h2')?.textContent.trim()==='Nuevo pedido')newForm(heading);
+   heading.querySelector('h2')?.textContent.trim()==='Nuevo pedido')newForm($('ukiNuevoSinCobro')||heading);
   if(view()==='caja'&&heading)mountShipping(heading);
  };
  const observer=new MutationObserver(()=>{if(!scheduled){scheduled=true;queueMicrotask(mount);}});
