@@ -471,6 +471,31 @@ module.exports=async(req,res)=>{
     [b,s,from,to,legal]);
    return ok(res,{movimientos:r});
   }
+  if(action==='listar_planilla'){
+   const mes=String(body.mes||''),local=String(body.local||''),estado=String(body.estado||'');
+   const desde=mes+'-01';
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)||!validDate(desde)||
+     (local&&local!=='general'&&!uuid.test(local))||!['','pendiente','pagado'].includes(estado))
+    return fail(res,400,'Revisa el mes, local y estado.');
+   const filas=await sql.query(
+    "SELECT m.id,m.negocio_id,m.sucursal_id,m.tipo,m.fecha::text AS fecha,m.monto,m.estado,m.concepto,m.proveedor,"+
+    "jsonb_build_object('vence',m.datos->>'vence','fecha_pago',m.datos->>'fecha_pago') AS datos,"+
+    "COALESCE(r.destinos,ARRAY[]::text[]) AS destinos,"+
+    "CASE WHEN $2 IN ('','general') OR r.cantidad=0 THEN m.monto ELSE r.monto_local END AS monto_visible "+
+    "FROM public.fin_movimientos m CROSS JOIN LATERAL ("+
+    " SELECT COUNT(*) AS cantidad,array_agg(DISTINCT b.nombre||' · '||s.nombre) AS destinos,"+
+    " SUM(r.monto) FILTER (WHERE r.sucursal_id::text=$2) AS monto_local "+
+    " FROM public.fin_compra_repartos r JOIN public.fin_negocios b ON b.id=r.negocio_id "+
+    " JOIN public.fin_sucursales s ON s.id=r.sucursal_id WHERE r.compra_id=m.id"+
+    ") r "+
+    "WHERE m.tipo IN ('gasto','compra','costo_producto') AND m.estado IN ('pendiente','pagado') "+
+    "AND m.fecha >= $1::date AND m.fecha < $1::date + interval '1 month' "+
+    "AND ($3='' OR m.estado=$3) AND ($2='' OR ($2='general' AND m.sucursal_id IS NULL AND r.cantidad=0) "+
+    "OR ($2<>'general' AND ((r.cantidad=0 AND m.sucursal_id::text=$2) OR r.monto_local IS NOT NULL))) "+
+    "ORDER BY NULLIF(m.datos->>'vence','') ASC NULLS LAST,m.fecha DESC,m.id LIMIT 251",
+    [desde,local,estado]);
+   return ok(res,{filas:filas.slice(0,250),limitado:filas.length>250});
+  }
   if(action==='listar_pendientes'){
    // Todas las obligaciones aún abiertas (sin restringir al mes consultado).
    // No altera compras, gastos ni cierres; el acceso privado ya fue validado.
