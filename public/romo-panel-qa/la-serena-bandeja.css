@@ -21,3 +21,16 @@
 .ls-bandeja-datos{flex-wrap:wrap}
 .ls-estado-pedido{font-size:.82rem}
 [data-ls-romo-pedido]{scroll-margin-top:150px}
+.ls-operacion{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 10px}
+.ls-operacion p{flex-basis:100%;margin:0;font-size:.88rem;font-weight:650}
+.ls-operacion label{max-width:220px;margin:0;font-size:.8rem;display:flex;align-items:center;gap:5px}
+.ls-operacion select{width:auto;max-width:155px;margin:0}
+.ls-nuevo summary{cursor:pointer;font-weight:750}
+.ls-nuevo button{margin-top:8px}
+#lsPedidosUnicos .ls-marca{display:inline-block;margin:0 0 7px}
+.ls-tarjeta .order-head{margin:0 0 7px}
+.ls-tarjeta-datos{min-width:0;overflow-wrap:anywhere}
+.ls-tarjeta .order-right{max-width:46%;align-self:flex-start}
+.ls-tarjeta. uki-pedido-cobrar{border-inline-start-color:#ba1229}
+.ls-oculto{display:none!important}
+#lsConectarUki[hidden],#lsPedidosVacio[hidden],#laSerenaUkiAbrir[hidden]{display:none!important}

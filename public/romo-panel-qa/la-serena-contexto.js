@@ -9,7 +9,7 @@
  embedded.searchParams.set('modo','romo-la-serena');
  // GitHub Pages permite conservar en caché el HTML de la vista incorporada.
  // Actualizar esta revisión cuando cambie su flujo de conexión.
- embedded.searchParams.set('v','20261129-google4');
+ embedded.searchParams.set('v','20261129-tarjetas5');
  const launch=document.getElementById('laSerenaUkiAbrir');
  const dlg=document.getElementById('laSerenaUkiVista');
  const status=document.getElementById('laSerenaUkiEstado');
@@ -33,7 +33,7 @@
  }
  function mostrar(desdeBandeja=false){
   preparar();
-  close.textContent=desdeBandeja?'Volver a la bandeja':'Volver a Romo';
+  close.textContent=desdeBandeja?'Volver a Pedidos':'Volver a Romo';
   if(!dlg.open)dlg.showModal();
   close.focus();
   return true;
@@ -42,7 +42,7 @@
  window.LaSerenaUkiVista=Object.freeze({preparar,mostrar,aviso});
  launch.addEventListener('click',()=>mostrar(false));
  close.addEventListener('click',()=>dlg.close());
- dlg.addEventListener('close',()=>{const root=document.getElementById('lsBandejaPedidos');if(!root||root.hidden)launch.focus();else document.getElementById('lsBandejaActualizar')?.focus();});
+ dlg.addEventListener('close',()=>{(document.getElementById('lsActualizarPedidos')||launch).focus();});
  window.addEventListener('message',event=>{
   if(event.origin!==origin||event.source!==frame.contentWindow||event.data?.type!=='uki-serena-vista')return;
   if(!['lista','almacenamiento','autenticacion'].includes(event.data.estado))return;

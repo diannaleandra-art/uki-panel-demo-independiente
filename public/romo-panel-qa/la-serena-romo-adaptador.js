@@ -21,6 +21,12 @@
  }
  window.RomoBandejaLaSerena=Object.freeze({
   visible,
+  consulta(){
+   if(!visible())return null;
+   const dia=ukiRomoFechaPedidosQA||(ukiRomoVistaPedidosQA==='operacion'?fechaOperativaActual():'');
+   return {dia,filtro:ukiRomoFiltroPedidosQA,buscar:ukiRomoBusquedaPedidosQA,
+    hoy:ukiRomoVistaPedidosQA==='operacion'&&!ukiRomoFechaPedidosQA};
+  },
   async leer(dia){
    if(!autorizado())return {state:'conectar'};
    const sesion=window.ukiRomoSesionRemotaQA;
@@ -33,7 +39,7 @@
    const waEnEspera=new Set(pausados.map(p=>p.solicitudWhatsAppId));
    const cartas=cartasOk?(ukiRomoSolicitudesCartaQA||[]).map(r=>cartaEnEspera.has(r.id)?{...r,en_reserva:true}:r):[];
    const rows=datos.crearFilas({pedidos:S.pedidos,cartas,
-    solicitudes:ukiWhatsAppSolicitudesSucursal(),sucursal,dia,ms:fechaRegistroMs,
+    solicitudes:ukiWhatsAppSolicitudesSucursal(),sucursal,dia,ms:fechaRegistroMs,tarjeta:true,
     folioCarta:ukiRomoFolioCartaVisibleQA,
     esDuplicadoCarta:r=>ukiCartaSolicitudYaRegistrada(r)}).map(r=>waEnEspera.has(r.id)?{...r,reservado:true}:r);
    return {state:'ok',rows,cartasOk};
