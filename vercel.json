@@ -38,5 +38,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "qa/avisos-duenos-uki-20261129": false
+    }
+  }
 }

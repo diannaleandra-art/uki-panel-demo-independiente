@@ -205,6 +205,16 @@ module.exports=async(req,res)=>{
    return ok(res,{sesion:token,minutos:30});
   }
   if(!await authorized(sql,req,who))return fail(res,401,'Introduce el código privado para continuar.');
+  if(action==='avisos_duenos'){
+   if(origin!=='https://uki-sushi-inventario.vercel.app')return fail(res,403,'Abre Mi Administración para configurar tus avisos.');
+   try{
+    const result=await require('../lib/avisos-duenos-v1.cjs').gestionar({db:sql,uid:who.uid,body});
+    return ok(res,result);
+   }catch(err){
+    const known=[400,403,409,429,502,503].includes(err?.status);
+    return fail(res,known?err.status:503,known?err.message:'No se pudo confirmar la configuración de avisos.');
+   }
+  }
   if(action==='guardar_rendimiento_consumo'){
    if(process.env.UKI_CONSUMO_VENTAS_LIVE_ENABLED!=='true')return fail(res,404,'Control de consumo todavía no habilitado.');
    if(!['uki:arica','uki:serena','romo:serena'].includes(body.store))return fail(res,400,'Local inválido.');

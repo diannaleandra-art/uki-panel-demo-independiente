@@ -498,6 +498,7 @@ module.exports=async(req,res)=>{
     (await sql.query(`SELECT id,created_at,worker_name,items,summary FROM public.uki_inventario_revisiones_live
       WHERE branch=$1 AND request_id=$2::uuid LIMIT 1`,[branch,requestId]))[0];
   if(!result)return fail(res,409,'No se pudo confirmar el guardado; no reenvíes sin comprobar');
+  if(created.length)require('../lib/avisos-duenos-evento-v1.cjs').avisar({tipo:'inventario',store:'uki:'+branch,recibo:String(result.id)});
   return responderCierre(res,branch,worker,result);
  }catch(e){
   const status=e?.status||(['23505','40001','P0001'].includes(e?.code)?409:e?.code==='22023'?400:(String(e?.message||'').includes('código')?400:503));
