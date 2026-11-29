@@ -203,7 +203,7 @@ function ukiCartaRefrescoSilencioso(){
  });
  return ukiCartaRefrescoPantalla;
 }
-async function ukiCartaRemotasActualizar(automatico=false){
+async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}){
  if(!S.suc||ukiCartaRemotas.busy||document.body.classList.contains('uki-operativo-bloqueado'))return;
  const branch=ukiMesaBranch();if(!branch)return;
  const presentacion=ukiCartaRefrescoSilencioso();
@@ -239,7 +239,7 @@ async function ukiCartaRemotasActualizar(automatico=false){
   presentacion?.complete(branch,leidas,antes!==JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status]),!automatico);
  }
  // Conserva la conciliación existente solo en bandeja libre. La consulta de fondo no hace PATCH.
- if(S.vista==='pedidos'&&!presentacion?.blocked())void ukiCartaConfirmarRespaldados();
+ if(!soloLectura&&S.vista==='pedidos'&&!presentacion?.blocked())void ukiCartaConfirmarRespaldados();
 }
 // Comprobación estricta del cierre: no usar una copia antigua de la bandeja.
 // Si no hay red o autorización, NO declarar que faltan cero solicitudes.
