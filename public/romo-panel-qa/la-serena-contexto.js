@@ -9,7 +9,7 @@
  embedded.searchParams.set('modo','romo-la-serena');
  // GitHub Pages permite conservar en caché el HTML de la vista incorporada.
  // Actualizar esta revisión cuando cambie su flujo de conexión.
- embedded.searchParams.set('v','20261129-pedidos3');
+ embedded.searchParams.set('v','20261129-google4');
  const launch=document.getElementById('laSerenaUkiAbrir');
  const dlg=document.getElementById('laSerenaUkiVista');
  const status=document.getElementById('laSerenaUkiEstado');
@@ -45,10 +45,12 @@
  dlg.addEventListener('close',()=>{const root=document.getElementById('lsBandejaPedidos');if(!root||root.hidden)launch.focus();else document.getElementById('lsBandejaActualizar')?.focus();});
  window.addEventListener('message',event=>{
   if(event.origin!==origin||event.source!==frame.contentWindow||event.data?.type!=='uki-serena-vista')return;
-  if(!['lista','almacenamiento'].includes(event.data.estado))return;
+  if(!['lista','almacenamiento','autenticacion'].includes(event.data.estado))return;
   clearTimeout(timer);
   if(event.data.estado==='lista'){status.hidden=true;fallback.hidden=true;return;}
   status.hidden=false;fallback.hidden=false;
-  status.textContent='El navegador no permite abrir el almacenamiento de Uki dentro de esta vista.';
+  status.textContent=event.data.estado==='autenticacion'?
+   'No se completó Google en la bandeja. Si necesitas seguir atendiendo pedidos, abre el panel directo de Uki en Safari.':
+   'El navegador no permite abrir el almacenamiento de Uki dentro de esta vista.';
  });
 })();
