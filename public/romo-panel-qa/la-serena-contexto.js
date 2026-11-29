@@ -7,6 +7,9 @@
  regular.searchParams.set('sucursal','la-serena');
  const embedded=new URL(regular);
  embedded.searchParams.set('modo','romo-la-serena');
+ // GitHub Pages permite conservar en caché el HTML de la vista incorporada.
+ // Actualizar esta revisión cuando cambie su flujo de conexión.
+ embedded.searchParams.set('v','20261129-nube2');
  const launch=document.getElementById('laSerenaUkiAbrir');
  const dlg=document.getElementById('laSerenaUkiVista');
  const status=document.getElementById('laSerenaUkiEstado');
