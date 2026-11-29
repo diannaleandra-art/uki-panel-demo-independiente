@@ -265,6 +265,15 @@ nav button{font-size:10px;min-width:0}
 }
 </style>
 <style>nav{grid-template-columns:repeat(4,minmax(0,1fr))}.owner-entry-grid{display:grid;gap:8px}.owner-entry-grid button{width:100%;min-height:44px}.owner-return{margin-bottom:10px}</style>
+<style>
+.owner-sheet-wrap{overflow-x:auto;margin-top:12px}.owner-sheet{width:100%;border-collapse:collapse;text-align:left}
+.owner-sheet th,.owner-sheet td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+.owner-sheet thead th,.owner-sheet tfoot th,.owner-sheet tfoot td{background:#f1f6f2;color:#23483a}
+.owner-sheet .num{text-align:right;white-space:nowrap}.owner-sheet summary{min-height:35px;cursor:pointer}
+.owner-sheet .scope-mobile{display:none}.owner-sheet .line-title{font-weight:700}
+#ownerLedgerTools{display:grid;gap:8px;grid-template-columns:1fr 1fr}#ownerLedgerTools button{margin:0;min-height:44px}
+@media(max-width:530px){.owner-sheet{font-size:.84rem}.owner-sheet .scope-column{display:none}.owner-sheet .scope-mobile{display:block}.owner-sheet th,.owner-sheet td{padding:7px 4px}.owner-sheet .num{font-size:.8rem}}
+</style>
 </head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
 <main><p id="notice" role="status" aria-live="polite">Conectando acceso privado…</p>
@@ -323,8 +332,16 @@ nav button{font-size:10px;min-width:0}
 <button id="ukiGoTodasVentas" type="button" class="soft owner-sales-link">Revisar locales</button>
 </section>
 <section class="view" id="v-admin" hidden>
-<div class="welcome owner-welcome"><h2>Administración</h2><p class="hint">Facturas, gastos y pagos de tus negocios.</p></div>
-<div class="card owner-entry-grid"><button class="primary" type="button" data-owner-entry="factura">Subir factura</button><button class="soft" type="button" data-owner-entry="gasto">Anotar gasto</button><button class="soft" type="button" data-owner-entry="pagos">Ver vencimientos y pagos</button><button class="soft" type="button" data-owner-entry="historial">Historial de compras</button></div>
+<div class="welcome owner-welcome"><h2>Administración</h2><p class="hint">Una sola planilla de gastos y facturas. Los generales no se asignan a un local.</p></div>
+<div class="card" id="ownerLedgerTools"><button class="primary" type="button" data-owner-entry="gasto">Agregar gasto</button><button class="soft" type="button" data-owner-entry="factura">Subir factura</button><button class="soft" type="button" data-owner-entry="historial">Historial de facturas</button><button class="soft" type="button" data-owner-entry="pagos">Ver todos los vencimientos</button></div>
+<section class="card" aria-labelledby="ownerLedgerTitle">
+<h2 id="ownerLedgerTitle">Gastos y facturas</h2>
+<div class="grid2"><div><label for="ownerLedgerScope">Corresponde a</label><select id="ownerLedgerScope"><option value="">Todos los locales</option><option value="general">Solo gastos generales</option></select></div>
+<div><label for="ownerLedgerState">Estado</label><select id="ownerLedgerState"><option value="">Todos</option><option value="pendiente">Por pagar</option><option value="pagado">Pagados</option></select></div></div>
+<label for="ownerLedgerMonth">Mes de registro</label><input id="ownerLedgerMonth" type="month">
+<p id="ownerLedgerStatus" class="hint" role="status"></p>
+<div class="owner-sheet-wrap" id="ownerLedgerRows"></div>
+</section>
 </section>
 <section class="view" id="v-locales" hidden>
 <div class="welcome owner-welcome"><h2>Locales</h2><p class="hint">Elige una sucursal para consultar ventas, cierres e inventario.</p>
@@ -1540,6 +1557,14 @@ function syncSelectedBusiness(name){
  if(branch&&branchesFor(chosen).some(s=>s.id===branch))$(ids[1]).value=branch;
  if(name==='gastos')actualizarAlcanceGasto();
 }
+let entradaPlanilla='';
+function volverPlanillaGuardada(fecha,alcance){
+ $('ownerLedgerMonth').value=fecha.slice(0,7);
+ $('ownerLedgerState').value='';
+ if(alcance===undefined||($('ownerLedgerScope').value&&$('ownerLedgerScope').value!==alcance))
+  $('ownerLedgerScope').value='';
+ switchTab('admin');
+}
 function vistaCompras(modo,desplazar=true){
  const form=modo==='registrar';
  $('purchaseEntry').hidden=!form;
@@ -1548,6 +1573,7 @@ function vistaCompras(modo,desplazar=true){
  if(desplazar)(form?$('purchaseEntry'):$('purchaseNavigation')).scrollIntoView({behavior:'smooth',block:'start'});
 }
 function switchTab(name){
+ entradaPlanilla='';
  tab=name;
  if(name==='recetas')void window.ukiRecetarioAdmin?.refresh();
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
@@ -1559,6 +1585,7 @@ function switchTab(name){
  window.scrollTo({top:0,behavior:'smooth'});
  if(name==='facturas'){vistaCompras('historial',false);void loadDocs();}
  if(name==='negocios'){void loadCostIngredients();void loadCosts();}
+ if(name==='admin')void cargarPlanillaDueños();
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchTab(b.dataset.go));
@@ -1604,10 +1631,10 @@ $('ownerGoStock').onclick=()=>{
 for(const b of document.querySelectorAll('[data-owner-entry]'))b.onclick=()=>{
  const action=b.dataset.ownerEntry;
  if(action==='factura'||action==='historial'){
-  switchTab('facturas');if(action==='factura')vistaCompras('registrar');
+  switchTab('facturas');if(action==='factura'){entradaPlanilla='factura';vistaCompras('registrar');}
  }else{
   switchTab('gastos');
-  if(action==='gasto'){$('ukiFormularioGasto').open=true;$('ukiFormularioGasto').scrollIntoView({behavior:'smooth',block:'start'});}
+  if(action==='gasto'){entradaPlanilla='gasto';$('ukiFormularioGasto').open=true;$('ukiFormularioGasto').scrollIntoView({behavior:'smooth',block:'start'});}
  }
 };
 for(const btn of document.querySelectorAll('[data-owner-branch]'))btn.onclick=()=>{
@@ -1621,6 +1648,70 @@ $('ownerCloseSale').onclick=()=>{
  $('ownerSaleForm').hidden=true;
  $('ukiOwnerListadoVentas').scrollIntoView({behavior:'smooth',block:'start'});
 };
+let ownerLedgerRequest=0;
+function limpiarPlanillaDueños(){
+ ++ownerLedgerRequest;
+ $('ownerLedgerRows').replaceChildren();
+ $('ownerLedgerStatus').textContent='';
+ $('ownerLedgerScope').value='';
+ $('ownerLedgerState').value='';
+ $('ownerLedgerMonth').value=today().slice(0,7);
+ entradaPlanilla='';
+}
+async function cargarPlanillaDueños(){
+ if(!session)return;
+ const seq=++ownerLedgerRequest,privada=session;
+ const select=$('ownerLedgerScope'),old=select.value;
+ select.replaceChildren(new Option('Todos los locales',''),new Option('Solo gastos generales','general'));
+ for(const l of branches)select.add(new Option(businessName(l.negocio_id)+' · '+l.nombre,l.id));
+ if([...select.options].some(o=>o.value===old))select.value=old;
+ const host=$('ownerLedgerRows'),status=$('ownerLedgerStatus'),mes=value('ownerLedgerMonth');
+ host.replaceChildren();
+ if(!/^\d{4}-\d{2}$/.test(mes)){status.textContent='Elige un mes.';return;}
+ status.textContent='Consultando planilla…';
+ try{
+  const data=await api('listar_planilla',{mes,local:select.value,estado:value('ownerLedgerState')});
+  if(seq!==ownerLedgerRequest||privada!==session||tab!=='admin')return;
+  if(!Array.isArray(data.filas))throw Error('No se pudo leer la planilla.');
+  const filas=data.filas;
+  status.textContent=(data.limitado?'Vista parcial. Acota por mes, estado o local.':filas.length+' cuentas en este mes.')+
+   ' El filtro usa la fecha de registro; la fecha de vencimiento se muestra aparte.';
+  if(!filas.length)return;
+  const tabla=document.createElement('table');tabla.className='owner-sheet';
+  const crear=(padre,t,texto,clase)=>{const n=document.createElement(t);if(texto)n.textContent=texto;if(clase)n.className=clase;padre.append(n);return n;};
+  const cabecera=crear(crear(tabla,'thead'),'tr');
+  for(const [t,c] of [['Cuenta',''],['Corresponde a','scope-column'],['Vence',''],['Monto','num'],['Estado','']]){
+   const n=crear(cabecera,'th',t,c);n.scope='col';
+  }
+  const body=crear(tabla,'tbody');
+  for(const x of filas){
+   const tr=crear(body,'tr');
+   const nombre=x.proveedor||x.concepto||'Cuenta';
+   const lugar=Array.isArray(x.destinos)&&x.destinos.length?x.destinos.join(' + '):
+    x.sucursal_id?businessName(x.negocio_id)+' · '+branchName(x.sucursal_id):'General · sin local';
+   const cel=crear(tr,'th');cel.scope='row';
+   const detalle=crear(cel,'details');
+   crear(detalle,'summary',nombre,'line-title');
+   crear(cel,'small',lugar,'scope-mobile hint');
+   crear(tr,'td',lugar,'scope-column');
+   const vence=String(x.datos?.vence||'');
+   crear(tr,'td',/^\d{4}-\d{2}-\d{2}$/.test(vence)?vence.slice(8,10)+'/'+vence.slice(5,7):'—');
+   crear(tr,'td',pesos(x.monto_visible),'num');
+   crear(tr,'td',x.estado==='pagado'?'Pagado':vence&&vence<today()?'Vencido':'Por pagar');
+   if(x.concepto&&x.concepto!==nombre)crear(detalle,'p',x.concepto,'hint');
+   crear(detalle,'p','Registrado el '+String(x.fecha).slice(0,10)+' · '+lugar,'hint');
+   if(Number(x.monto_visible)!==Number(x.monto))
+    crear(detalle,'p','Monto en este local: '+pesos(x.monto_visible)+'. El pago corresponde a la factura completa por '+pesos(x.monto)+'.','hint');
+   if(x.estado==='pendiente'&&['gasto','compra'].includes(x.tipo))anexarPagoDueños(detalle,x);
+   else if(x.datos?.fecha_pago)crear(detalle,'p','Pago del '+x.datos.fecha_pago,'hint');
+  }
+  const pie=crear(crear(tabla,'tfoot'),'tr');
+  crear(pie,'th','Total mostrado').scope='row';crear(pie,'td','','scope-column');crear(pie,'td');
+  crear(pie,'td',pesos(filas.reduce((sum,row)=>sum+Number(row.monto_visible),0)),'num');crear(pie,'td');
+  host.append(tabla);
+ }catch(e){if(seq===ownerLedgerRequest&&privada===session)status.textContent='No se pudo cargar la planilla: '+e.message;}
+}
+for(const id of ['ownerLedgerScope','ownerLedgerState','ownerLedgerMonth'])$(id).onchange=()=>void cargarPlanillaDueños();
 function moneyRows(m){return Object.entries(m).filter(([k,v])=>Number(v)>0).map(([k,v])=>'<div class="line row"><span>'+esc(k)+'</span><b>'+pesos(v)+'</b></div>').join('')}
 
 
@@ -1735,6 +1826,10 @@ function pintarPendientes(items,limitado){
   }else{
    const d=document.createElement('p');d.className='hint';d.textContent='Sin fecha de vencimiento registrada';card.append(d);
   }
+  anexarPagoDueños(card,x);host.append(card);
+ }
+}
+function anexarPagoDueños(card,x){
   const abrir=document.createElement('button');abrir.type='button';abrir.className='soft';
   abrir.textContent='✓ Registrar pago';
   const form=document.createElement('div');
@@ -1751,6 +1846,7 @@ function pintarPendientes(items,limitado){
    cancelButton.className='soft';cancelButton.textContent='Cancelar';
    cancelButton.onclick=()=>form.replaceChildren();
    confirmButton.onclick=async()=>{
+    if(confirmButton.disabled)return;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha.value)){
      notify('Selecciona la fecha en que realmente se pagó.','error');return;
     }
@@ -1761,14 +1857,14 @@ function pintarPendientes(items,limitado){
     try{
      await api('marcar_pagado',{id:x.id,fecha_pago:fecha.value,medio_pago:medio.value});
      await refresh();
+     if(tab==='admin')await cargarPlanillaDueños();
      notify('Cuenta marcada como pagada; se conserva su historial y no se duplica.','success');
     }catch(e){notify(e.message,'error')}
     finally{confirmButton.disabled=false}
    };
    form.append(etiquetaFecha,etiquetaMedio,confirmButton,cancelButton);
   };
-  card.append(abrir,form);host.append(card);
- }
+ card.append(abrir,form);
 }
 let secuenciaPendientesDueños=0;
 async function cargarCuentasPendientes(){
@@ -2696,6 +2792,7 @@ $('saveSale').onclick=()=>safe('saveSale',async()=>{
  await refresh();return warning;
 });
 $('saveExpense').onclick=()=>safe('saveExpense',async()=>{
+ const desdePlanilla=entradaPlanilla==='gasto';
  const b=value('expenseBiz'),fecha=value('expenseDate'),monto=amount('expenseAmount'),
   tipo=value('expenseType'),razon_social_id=value('expenseRazon');
  const general=value('expenseScope')==='general',
@@ -2724,13 +2821,19 @@ $('saveExpense').onclick=()=>safe('saveExpense',async()=>{
  try{await upload($('expensePhoto').files[0],b,s,'comprobante',fecha,r.id,value('expenseVendor'));}
  catch(e){warning='El movimiento SÍ quedó guardado, pero el comprobante NO: '+e.message;}
  $('expenseAmount').value='';if(!warning)$('expensePhoto').value='';
- await refresh();return warning;
+ await refresh();
+ if(desdePlanilla&&entradaPlanilla==='gasto'&&tab==='gastos'&&session&&['gasto','compra'].includes(tipo))volverPlanillaGuardada(fecha,s||'general');
+ return warning;
 });
 $('saveDoc').onclick=()=>safe('saveDoc',async()=>{
  try{
   $('invoiceCheck').textContent='Comprobando los datos de la factura…';
+  const desdePlanilla=entradaPlanilla==='factura',fecha=value('docDate');
   const out=await controlCompras.guardar();
   $('invoiceCheck').textContent=out===false?'Acción cancelada.':'Compra confirmada. Revisa el historial abajo.';
+  if(out!==false&&desdePlanilla&&entradaPlanilla==='factura'&&tab==='facturas'&&session){
+   volverPlanillaGuardada(fecha);void refresh();
+  }
   return out;
  }catch(e){
   $('invoiceCheck').textContent='⚠ '+e.message;
@@ -2861,7 +2964,7 @@ function marcarPeriodoSeleccionado(){
  }
 }
 function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';}
-function lock(){session='';limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
+function lock(){session='';limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
  if($('romoCierresFilasQA'))$('romoCierresFilasQA').replaceChildren();
@@ -2892,7 +2995,7 @@ $('enter').onclick=()=>safe('enter',async()=>{
 });
 $('exit').onclick=async()=>{
  if(session)try{await api('salir')}catch{}
- session='';++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
+ session='';limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
 };
 // El fragmento nunca viaja al servidor y se conserva mientras Google completa
 // su inicio de sesión (Safari puede recargar la página durante ese proceso).
@@ -2904,6 +3007,7 @@ if(setupLink){
 }
 ['saleDate','expenseDate','docDate','to','histTo'].forEach(id=>$(id).value=today());
 $('from').value=today();
+$('ownerLedgerMonth').value=today().slice(0,7);
 $('histFrom').value=today().slice(0,7)+'-01';
 /* Archivo privado permanente, independiente de movimientos contables del panel. */
 async function archivoMensualApi(action,rest={}){
