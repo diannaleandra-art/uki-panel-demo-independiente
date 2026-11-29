@@ -244,7 +244,27 @@ nav button{font-size:10px;min-width:0}
 #v-recetas .rx-cost-line{font-size:13px}
 #v-recetas .rx-simple details.rx-recipe{padding:0 9px;margin:9px 0}
 @media(max-width:390px){#v-recetas .rx-result-line strong{font-size:15px}#v-recetas .rx-range-grid strong{font-size:16px}}
-</style></head><body>
+</style><style>
+.owner-today h2{margin:2px 0 4px}
+.owner-today label{margin-top:12px}
+.owner-today select{margin:3px 0 0;min-height:44px}
+.owner-branches .owner-branch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.owner-branches .owner-branch-button{background:#fff;min-height:76px}
+.owner-home-sale{display:block;font-weight:700;margin-top:5px}
+.owner-branches .owner-branch-button small{margin-top:4px;color:var(--muted)}
+.owner-sales-link{width:100%;margin-bottom:8px}
+.owner-sales-heading{flex-wrap:wrap;gap:8px;justify-content:space-between}
+.owner-sales-heading h2{margin:0}
+.owner-sales-history{scroll-margin-top:85px}
+.owner-tools-title{font-size:18px;margin:6px 0 12px}
+@media(max-width:520px){
+ .owner-branches .owner-branch-grid{grid-template-columns:1fr;gap:7px}
+ .owner-branches .owner-branch-button{display:grid;min-height:55px;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 12px;align-items:center}
+ .owner-branches .owner-branch-button small{grid-column:1/-1;margin-top:0}
+ .owner-home-sale{margin-top:0;font-size:12px}
+}
+</style>
+</head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
 <main><p id="notice" role="status" aria-live="polite">Conectando acceso privado…</p>
 <section id="login" class="card"><h2>Acceso privado</h2><p class="muted">Esta sección no comparte el código del agendador. Primero se confirma la cuenta Google autorizada y después tu código exclusivo.</p><button class="primary" id="google">Entrar con Google</button><p id="loginhelp" class="hint"></p></section>
@@ -266,114 +286,53 @@ nav button{font-size:10px;min-width:0}
 <button class="soft" id="refresh">Actualizar resultados</button></details></section>
 <section class="view" id="v-resumen">
 
-<div class="welcome owner-welcome">
- <span class="owner-eyebrow">MI ADMINISTRACIÓN · ACCESO PRIVADO</span>
- <h2>Tu negocio, todo más claro.</h2>
- <p>Ventas, gastos y cuentas pendientes de cada local, por fecha. Todo desde aquí.</p>
+<div class="welcome owner-welcome owner-today">
+ <span class="owner-eyebrow">MI ADMINISTRACIÓN</span>
+ <h2 id="ownerHomeTitle">Hoy</h2>
+ <p id="ownerHomePeriod" class="hint"></p>
+ <button id="ownerBackToday" class="soft" type="button" hidden>Volver a hoy</button>
+ <label for="ownerHomeLocal">Local</label>
+ <select id="ownerHomeLocal">
+  <option value="">Todos los locales</option>
+  <option value="arica">Uki · Regimiento Arica</option>
+  <option value="serena">Uki · La Serena</option>
+  <option value="romo">Romo · La Serena</option>
+  <option value="custom" hidden>Filtro avanzado activo</option>
+ </select>
 </div>
 <section class="owner-branches" aria-labelledby="ownerBranchTitle">
- <div id="ownerBranchTitle" class="owner-section-label" style="margin:0 0 4px">🏪 Sucursales</div>
- <p class="hint">Consulta los cierres definitivos de cada local, sin cambiar de acceso.</p>
+ <h2 id="ownerBranchTitle" class="owner-section-label">Ventas registradas y cierres</h2>
  <div class="owner-branch-grid">
-  <button class="owner-branch-button" type="button" data-owner-branch="arica"><strong>Uki · Regimiento Arica</strong><small id="ukiAutoArica">Sin cierres confirmados en estas fechas</small></button>
-  <button class="owner-branch-button" type="button" data-owner-branch="serena"><strong>Uki · La Serena</strong><small id="ukiAutoSerena">Sin cierres confirmados en estas fechas</small></button>
-  <button class="owner-branch-button" type="button" data-owner-branch="romo"><strong>Romo · La Serena</strong><small id="romoAutoSerena">Sin cierres confirmados en estas fechas</small></button>
+  <button class="owner-branch-button" type="button" data-owner-branch="arica"><strong>Uki · Regimiento Arica</strong><span class="owner-home-sale" id="ownerSale-arica">Consultando…</span><small id="ukiAutoArica">Consultando cierres…</small></button>
+  <button class="owner-branch-button" type="button" data-owner-branch="serena"><strong>Uki · La Serena</strong><span class="owner-home-sale" id="ownerSale-serena">Consultando…</span><small id="ukiAutoSerena">Consultando cierres…</small></button>
+  <button class="owner-branch-button" type="button" data-owner-branch="romo"><strong>Romo · La Serena</strong><span class="owner-home-sale" id="ownerSale-romo">Consultando…</span><small id="romoAutoSerena">Consultando cierres…</small></button>
  </div>
 </section>
-<details class="card" id="romoCierresPrivadosQA" aria-label="Cierres Romo La Serena">
- <summary>🍣 Cierres definitivos de Romo · ver detalle</summary>
- <p class="hint" role="status" id="romoCierresEstadoQA">Inicia sesión privada para consultar los cierres.</p>
- <button class="soft" id="romoCierresActualizarQA" type="button">Actualizar cierres de Romo</button>
- <div class="owner-business-list" id="romoCierresFilasQA"></div>
-</details>
-<div class="card owner-finance-card"><div class="owner-eyebrow">MOVIMIENTOS FINANCIEROS REGISTRADOS</div><h2>📊 Resumen de todos los negocios</h2>
-<details class="owner-hint-collapsible"><summary>ℹ️ Acerca de estos totales</summary><p>Incluyen cierres finales y movimientos manuales. Los registros heredados de pruebas deben verificarse antes de tratarlos como operaciones reales. Si una compra ya figura como gasto de caja, hay que conciliarla para evitar contarla dos veces. Los retiros personales no se consideran gastos operativos.</p></details>
-<p class="hint" id="ukiPeriodoResumen">Período seleccionado: el mes actual</p>
+<section class="card" id="ukiVencimientosInicio" aria-label="Control de cuentas pendientes">
+<h2 style="font-size:18px;margin:0 0 6px">Pendientes</h2>
+<p class="hint">Cuentas por pagar de todas las fechas.</p>
+<div id="ukiAlertaPagos" role="status" aria-live="polite"><p class="hint">Verificando vencimientos…</p></div>
+<button type="button" class="soft" data-go="gastos">Ver cuentas por pagar</button>
+</section>
+<button id="ukiGoTodasVentas" type="button" class="soft owner-sales-link">Ver historial de ventas</button>
+</section>
+<section class="view" id="v-ventas" hidden>
+<section class="card owner-sales-history" id="ukiOwnerListadoVentas">
+<div class="row owner-sales-heading" id="homeActions"><h2>Historial de ventas</h2>
+<button class="soft" id="ownerAddSale" type="button">＋ Agregar venta manual</button></div>
+<p id="ownerSalesPeriod" class="hint"></p>
 <div class="owner-period-actions" role="group" aria-label="Período del resumen">
 <button type="button" data-owner-period="hoy">Hoy</button>
 <button type="button" data-owner-period="semana">Últimos 7 días</button>
 <button type="button" data-owner-period="mes">Este mes</button>
 <button type="button" id="ukiAbrirFechas">Elegir fechas</button></div>
-<div class="metrics"><div class="metric"><small>Ventas (manuales + cierres)</small><b id="m-ventas">$0</b></div>
-<div class="metric"><small>Gastos y repartos pagados</small><b id="m-gastos">$0</b></div>
-<div class="metric"><small>Ventas − gastos*</small><b id="m-resultado">$0</b></div>
-<div class="metric"><small>Por pagar · todas las fechas</small><b id="m-pendientes">$0</b></div></div>
-<p class="owner-kpi-detail" id="ukiDesgloseGastos">Gastos de caja · Repartos · Gastos y compras manuales</p>
-<details class="owner-hint-collapsible">
-<summary>💼 Inversiones, retiros y otros ingresos · Ver por separado</summary>
-<div id="ukiResumenPatrimonial" class="owner-finance-mini"><p class="hint">Consultando movimientos…</p></div>
-<p class="hint">Estos movimientos no se mezclan con los gastos operativos ni con las ventas. Las inversiones pendientes se muestran como obligaciones por pagar.</p>
-</details>
-<p class="hint">*Resultado de control: ventas menos gastos y repartos pagados. No es utilidad contable ni saldo en efectivo; faltan costos e impuestos por conciliar.</p></div>
-<section class="card" id="ukiVencimientosInicio" aria-label="Control de cuentas pendientes">
-<h2 style="font-size:18px;margin:0 0 6px">📅 Cuentas por pagar</h2>
-<p class="hint">Obligaciones de todos los meses, según el negocio y la empresa elegidos.</p>
-<div id="ukiAlertaPagos" role="status" aria-live="polite"><p class="hint">Verificando vencimientos…</p></div>
-<button type="button" class="soft" data-go="gastos">Ver cuentas pendientes y registrar pagos</button>
-</section>
-<section class="card" id="ukiAnalisisGastos">
-<h2 style="font-size:18px;margin:0 0 6px">💸 ¿En qué se gastó?</h2>
-<p class="hint">Importes pagados por categoría. Los gastos del cierre sin detalle se muestran juntos; no inventamos su concepto.</p>
-<div id="ukiCategoriasGastos" class="owner-chart"><p class="hint">Consultando gastos…</p></div>
-<button type="button" class="soft" data-go="gastos" style="width:100%">Ver todos los gastos y pendientes</button>
-</section>
-<section class="card" id="ukiResumenPorLocal"><h2 style="margin:0 0 7px;font-size:18px">🏪 Cómo va cada local</h2>
-<p class="hint">Ventas, gastos pagados y resultado del período por sucursal o negocio. Los gastos generales sin sucursal permanecen separados.</p>
-<div id="ukiOwnerPorNegocio" class="owner-business-list"><p class="muted">Consultando movimientos…</p></div></section>
-<details class="card" id="ukiCosteoResumen">
-<summary>📊 Rentabilidad de productos por local</summary>
-<p class="hint">Consulta separada del resultado de caja. Solo se consideran pedidos con consumo y costo registrados; no se vuelven a descontar las compras ni los gastos. Usa las fechas de arriba y muestra los tres locales, independientemente del filtro de negocio o razón social.</p>
-<button class="soft" type="button" id="ukiCosteoConsultar">Consultar rentabilidad</button>
-<div id="ukiCosteoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
-</details>
-<details class="card" id="ukiControlConsumoFisico">
-<summary>📦 Control de inventario · tres sucursales</summary>
-<p class="hint">Compara las últimas dos revisiones guardadas en cada local. Consulta independiente de las fechas de ventas y de la caja. Consulta las salidas físicas y el consumo identificable de los pedidos respaldados, cuando estén disponibles. Los resultados parciales no acreditan pérdidas.</p>
-<button class="soft" type="button" id="ukiFisicoConsultar">Consultar inventario de los tres locales</button>
-<div id="ukiFisicoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
-</details>
-<details class="card" id="ukiInformesDuenos">
-<summary>📄 Informes privados · PDF, Excel y WhatsApp</summary>
-<p class="hint">Usa las fechas y el negocio seleccionados arriba. Los pagos pendientes se incluyen de todas las fechas. Los informes se generan solo al solicitarlos y no se guardan en el servidor.</p>
-<button type="button" class="primary" id="ukiPrepararInformes" style="width:100%">Preparar informes con estas fechas</button>
-<p id="ukiInformeEstado" role="status" aria-live="polite" class="hint">Primero prepara los datos para habilitar las descargas.</p>
-<div class="owner-reports-actions">
-<button type="button" id="ukiExportarPDF" disabled>📕 PDF</button>
-<button type="button" id="ukiExportarExcel" disabled>📗 Excel</button>
-<button type="button" id="ukiCompartirInforme" disabled>💬 WhatsApp</button>
-</div>
-<p class="hint">En iPhone podrás compartir el PDF desde la hoja de compartir y elegir WhatsApp. Si el dispositivo no admite archivos, se abrirá un resumen en WhatsApp. El envío requiere tu confirmación.</p>
-</details>
-<details class="card" id="ukiArchivoMensualPrivado">
-<summary>🗄️ Archivo mensual permanente · tres sucursales</summary>
-<p class="hint">Aquí se conservan los cierres, pedidos, ventas, WhatsApp, clientes y timbres de cada mes, separados por local. Este archivo no se limpia automáticamente ni duplica ventas contables.</p>
-<button type="button" class="primary" id="ukiArchivoConsultar" style="width:100%">Consultar y verificar respaldos</button>
-<p id="ukiArchivoEstadoAdmin" class="hint" role="status">Primer archivo: noviembre de 2026, disponible desde el 5 de diciembre.</p>
-<div id="ukiArchivoControlAdmin" role="status" aria-live="polite"></div>
-<div id="ukiArchivoMesesAdmin"></div>
-</details>
-<div class="owner-section-label">Detalle de ventas</div>
-<button id="ukiGoTodasVentas" type="button" class="owner-action-all">📋 Todas las ventas<small>Cierres finales y ventas manuales por fecha y sucursal</small></button>
-<div class="owner-section-label">Administrar movimientos</div>
-<div class="quick-grid owner-quick" id="homeActions">
-<button type="button" class="quick-action" data-go="ventas"><span class="emoji">🧾</span><strong>Agregar venta manual</strong><small>Ingresos que aún no figuran en cierres</small></button>
-<button type="button" class="quick-action" id="ukiIrNuevoGasto"><span class="emoji">💸</span><strong>Registrar gasto</strong><small>Compras, sueldos y proveedores</small></button>
-<button type="button" class="quick-action" data-go="facturas"><span class="emoji">📷</span><strong>Compras y facturas</strong><small>Por razón social y proveedor</small></button>
-<button type="button" class="quick-action" data-go="negocios"><span class="emoji">🏪</span><strong>Mis negocios</strong><small>Agregar locales y costos</small></button>
-</div>
-<button id="goRecentMovements" class="soft" type="button" style="margin:12px 0 4px">📖 Ver ventas anteriores y otros movimientos</button>
-<details class="card"><summary>💳 Ver ventas por medio de pago</summary><div id="mediosReport"><p class="muted">Aún sin datos.</p></div></details>
-<div class="card" id="movimientosGeneral"><h2>📖 Últimas ventas, compras y gastos</h2>
-<p class="hint">Aquí también aparecen las ventas manuales anteriores, aunque todavía no tengan razón social asignada.</p>
-<div id="recent"></div>
-<details id="ukiOwnerListadoVentas" style="border-top:1px solid var(--line);margin-top:12px;padding-top:6px">
- <summary>📋 Todas las ventas del período</summary>
- <p class="hint">Incluye ventas manuales y cierres que ya ingresaste en Mi Administración. Los cierres finales verificados se muestran automáticamente en esta administración. Usa los filtros de fecha del panel para consultar otros días. La consulta devuelve como máximo 250 movimientos por período.</p>
- <div id="ukiOwnerResumenDiario" style="margin:12px 0"></div><div id="ukiOwnerFinancierasLista"></div>
 
-</details></div>
+<p class="hint">Cierres confirmados y ventas ingresadas manualmente. La consulta muestra hasta 250 movimientos.</p>
+<div id="ukiOwnerResumenDiario" style="margin:12px 0"></div><div id="ukiOwnerFinancierasLista"></div>
+
 </section>
-<section class="view" id="v-ventas" hidden><div class="card">
+<div class="card" id="ownerSaleForm" hidden>
+<button id="ownerCloseSale" class="soft" type="button">Volver al historial</button>
 <div class="eyebrow">VENTAS Y CIERRES</div><h2>🧾 Agregar venta o cierre de un local</h2>
 <p class="steps">1. Elige negocio y fecha. 2. Escribe cuánto se vendió y cómo pagaron. 3. Revisa y guarda.</p>
 <p class="hint">También puedes adjuntar la foto del cierre. No cambia la caja operativa de Uki.</p>
@@ -390,7 +349,36 @@ nav button{font-size:10px;min-width:0}
 <label>Fotografía o PDF del cierre (opcional)</label><input type="file" id="salePhoto" accept="image/*,application/pdf">
 <p class="hint">Si tu navegador permite reconocer texto en imágenes, se sugerirán las cifras al elegir una foto. En iPhone también puedes copiar el texto de la foto con Texto en Vivo y pegarlo aquí. Verifica todas las cantidades.</p>
 <details><summary>🧾 Pegar o revisar el texto de un cierre</summary><label>Texto del cierre</label><textarea id="saleRawText" placeholder="Efectivo $120.000&#10;Transferencia $85.000&#10;Débito $145.000&#10;Venta total $350.000"></textarea><button type="button" class="soft" id="interpretClose">Interpretar y completar cifras</button><p id="closeReadResult" class="hint"></p></details>
-<div class="fieldset-title">4 · Confirmar</div><p class="steps">Revisa negocio, fecha, total y medios de pago. No se modificarán los cierres existentes de Uki.</p><button class="primary" id="saveSale">✓ Guardar venta o cierre</button></div></section>
+<div class="fieldset-title">4 · Confirmar</div><p class="steps">Revisa negocio, fecha, total y medios de pago. No se modificarán los cierres existentes de Uki.</p><button class="primary" id="saveSale">✓ Guardar venta o cierre</button></div>
+<details class="card owner-finance-card"><summary>Resumen financiero del período</summary>
+<details class="owner-hint-collapsible"><summary>ℹ️ Acerca de estos totales</summary><p>Incluyen cierres finales y movimientos manuales. Los registros heredados de pruebas deben verificarse antes de tratarlos como operaciones reales. Si una compra ya figura como gasto de caja, hay que conciliarla para evitar contarla dos veces. Los retiros personales no se consideran gastos operativos.</p></details>
+<p class="hint" id="ukiPeriodoResumen">Período seleccionado</p>
+<div class="metrics"><div class="metric"><small>Ventas (manuales + cierres)</small><b id="m-ventas">$0</b></div>
+<div class="metric"><small>Gastos y repartos pagados</small><b id="m-gastos">$0</b></div>
+<div class="metric"><small>Ventas − gastos*</small><b id="m-resultado">$0</b></div>
+<div class="metric"><small>Por pagar · todas las fechas</small><b id="m-pendientes">$0</b></div></div>
+<p class="owner-kpi-detail" id="ukiDesgloseGastos">Gastos de caja · Repartos · Gastos y compras manuales</p>
+<details class="owner-hint-collapsible">
+<summary>💼 Inversiones, retiros y otros ingresos · Ver por separado</summary>
+<div id="ukiResumenPatrimonial" class="owner-finance-mini"><p class="hint">Consultando movimientos…</p></div>
+<p class="hint">Estos movimientos no se mezclan con los gastos operativos ni con las ventas. Las inversiones pendientes se muestran como obligaciones por pagar.</p>
+</details>
+<p class="hint">*Resultado de control: ventas menos gastos y repartos pagados. No es utilidad contable ni saldo en efectivo; faltan costos e impuestos por conciliar.</p></details>
+<details class="card" id="ukiResumenPorLocal"><summary>Totales y gastos por local</summary>
+<p class="hint">Ventas, gastos pagados y resultado del período por sucursal o negocio. Los gastos generales sin sucursal permanecen separados.</p>
+<div id="ukiOwnerPorNegocio" class="owner-business-list"><p class="muted">Consultando movimientos…</p></div></details>
+<details class="card" id="romoCierresPrivadosQA" aria-label="Cierres Romo La Serena">
+ <summary>🍣 Cierres definitivos de Romo · ver detalle</summary>
+ <p class="hint" role="status" id="romoCierresEstadoQA">Inicia sesión privada para consultar los cierres.</p>
+ <button class="soft" id="romoCierresActualizarQA" type="button">Actualizar cierres de Romo</button>
+ <div class="owner-business-list" id="romoCierresFilasQA"></div>
+</details>
+<details class="card"><summary>💳 Ver ventas por medio de pago</summary><div id="mediosReport"><p class="muted">Aún sin datos.</p></div></details>
+<details class="card" id="movimientosGeneral"><summary>Últimos movimientos registrados</summary>
+<p class="hint">Aquí también aparecen las ventas manuales anteriores, aunque todavía no tengan razón social asignada.</p>
+<div id="recent"></div>
+</details>
+</section>
 <section class="view" id="v-gastos" hidden>
 <section class="card" id="ukiCuentasPorPagar">
 <div class="eyebrow">CONTROL DE PAGOS PENDIENTES</div>
@@ -426,6 +414,11 @@ nav button{font-size:10px;min-width:0}
 <label>Vencimiento (si aún está pendiente)</label><input id="expenseDue" type="date"><label>Adjuntar factura o comprobante (opcional)</label><input id="expensePhoto" type="file" accept="image/*,application/pdf">
 <p class="owner-expense-alert">Antes de guardar, comprueba que no sea el mismo gasto registrado en un cierre de Uki o en Compras. Los retiros personales se registran aparte del resultado operativo.</p>
 <button class="primary" id="saveExpense">Guardar gasto o compra</button></div></details>
+<details class="card" id="ukiAnalisisGastos">
+<summary>¿En qué se gastó?</summary>
+<p class="hint">Importes pagados por categoría. Los gastos del cierre sin detalle se muestran juntos; no inventamos su concepto.</p>
+<div id="ukiCategoriasGastos" class="owner-chart"><p class="hint">Consultando gastos…</p></div>
+</details>
 <div class="card" id="ukiGastosDeCierres"><h2>📖 Gastos del local y otros gastos</h2>
 <p class="hint">Solo lectura para gastos de cierres; los manuales tienen Editar o Eliminar. Elige un período y filtra aquí.</p>
 <div id="ukiGastoPeriodoResumen" class="owner-finance-mini"></div>
@@ -546,7 +539,34 @@ nav button{font-size:10px;min-width:0}
 <details open><summary>📖 Todas las facturas registradas</summary><div id="invoicePurchaseList"></div></details>
 <details><summary>📎 Fotografías y documentos guardados</summary><div id="docList"></div></details>
 </div></section>
-<section class="view" id="v-negocios" hidden><div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios, sucursales y costos de sus productos.</p><div id="businessList"></div>
+<section class="view" id="v-negocios" hidden><h2 class="owner-tools-title">Herramientas de administración</h2>
+<details class="card" id="ukiControlConsumoFisico">
+<summary>📦 Control de inventario · tres sucursales</summary>
+<p class="hint">Compara las últimas dos revisiones guardadas en cada local. Consulta independiente de las fechas de ventas y de la caja. Consulta las salidas físicas y el consumo identificable de los pedidos respaldados, cuando estén disponibles. Los resultados parciales no acreditan pérdidas.</p>
+<button class="soft" type="button" id="ukiFisicoConsultar">Consultar inventario de los tres locales</button>
+<div id="ukiFisicoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
+</details>
+<details class="card" id="ukiInformesDuenos">
+<summary>📄 Informes privados · PDF, Excel y WhatsApp</summary>
+<p class="hint">Usa las fechas y el negocio seleccionados arriba. Los pagos pendientes se incluyen de todas las fechas. Los informes se generan solo al solicitarlos y no se guardan en el servidor.</p>
+<button type="button" class="primary" id="ukiPrepararInformes" style="width:100%">Preparar informes con estas fechas</button>
+<p id="ukiInformeEstado" role="status" aria-live="polite" class="hint">Primero prepara los datos para habilitar las descargas.</p>
+<div class="owner-reports-actions">
+<button type="button" id="ukiExportarPDF" disabled>📕 PDF</button>
+<button type="button" id="ukiExportarExcel" disabled>📗 Excel</button>
+<button type="button" id="ukiCompartirInforme" disabled>💬 WhatsApp</button>
+</div>
+<p class="hint">En iPhone podrás compartir el PDF desde la hoja de compartir y elegir WhatsApp. Si el dispositivo no admite archivos, se abrirá un resumen en WhatsApp. El envío requiere tu confirmación.</p>
+</details>
+<details class="card" id="ukiArchivoMensualPrivado">
+<summary>🗄️ Archivo mensual permanente · tres sucursales</summary>
+<p class="hint">Aquí se conservan los cierres, pedidos, ventas, WhatsApp, clientes y timbres de cada mes, separados por local. Este archivo no se limpia automáticamente ni duplica ventas contables.</p>
+<button type="button" class="primary" id="ukiArchivoConsultar" style="width:100%">Consultar y verificar respaldos</button>
+<p id="ukiArchivoEstadoAdmin" class="hint" role="status">Primer archivo: noviembre de 2026, disponible desde el 5 de diciembre.</p>
+<div id="ukiArchivoControlAdmin" role="status" aria-live="polite"></div>
+<div id="ukiArchivoMesesAdmin"></div>
+</details>
+<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios, sucursales y costos de sus productos.</p><div id="businessList"></div>
 <details><summary>＋ Agregar negocio</summary><label>Nombre</label><input id="newBizName" placeholder="Ej.: Crepe Pop"><label>Razón social de referencia (opcional)</label><input id="newBizReason"><p class="hint">Para el control contable, registra y vincula la razón social desde Facturas.</p><button class="primary" id="newBiz">Crear negocio</button></details>
 <details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></div>
 <div class="card"><details id="costManualBox"><summary><b>Costeo manual sin receta (opcional)</b></summary><h2>Costos manuales por producto</h2>
@@ -619,6 +639,12 @@ nav button{font-size:10px;min-width:0}
 </section>
 
 <section class="view" id="v-recetas" hidden>
+<details class="card" id="ukiCosteoResumen">
+<summary>📊 Rentabilidad de productos por local</summary>
+<p class="hint">Consulta separada del resultado de caja. Solo se consideran pedidos con consumo y costo registrados; no se vuelven a descontar las compras ni los gastos. Usa las fechas de arriba y muestra los tres locales, independientemente del filtro de negocio o razón social.</p>
+<button class="soft" type="button" id="ukiCosteoConsultar">Consultar rentabilidad</button>
+<div id="ukiCosteoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
+</details>
  <div class="card rx-simple" id="rxComparador">
   <h2>🍣 Costos y ganancias</h2>
   <p class="hint">Selecciona el local y el producto. El precio aparece automáticamente; los costos que falten estarán marcados como estimados.</p>
@@ -719,7 +745,7 @@ nav button{font-size:10px;min-width:0}
  </details>
 </section>
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
-</main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="ventas"><i>＄</i>Ventas</button><button data-tab="gastos"><i>▣</i>Gastos</button><button data-tab="facturas"><i>▥</i>Compras</button><button data-tab="negocios"><i>◫</i>Negocios</button><button data-tab="recetas"><i>🍣</i>Recetas</button></nav>
+</main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="ventas"><i>＄</i>Ventas</button><button data-tab="gastos"><i>▣</i>Gastos</button><button data-tab="facturas"><i>▥</i>Compras</button><button data-tab="negocios"><i>◫</i>Más</button><button data-tab="recetas"><i>🍣</i>Costos</button></nav>
 <script src="/uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2"></script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
@@ -760,6 +786,7 @@ function mostrarVentasFinancieras(){
    .sort((a,b)=>b.fecha.localeCompare(a.fecha)||String(b.id).localeCompare(String(a.id))),
   cierresConfirmados:vistaUki.cierresConfirmados+romoVista.incluidos,
   romoCierresIncluidos:romoVista.incluidos,
+  romoMotivo:romoVista.motivo,
   romoDeliveryPorPagar:romoVista.deliveryPorPagar
  };
  const linea=(texto,clase='hint')=>{
@@ -857,6 +884,12 @@ function pintarResumenPorNegocio(data,cierresSumables){
   if(esGastoOperativo(t)){
    if(t.estado==='pendiente')row.pendientes+=amt;else row.gastos+=amt;
   }
+ }
+ for(const k of ownerLocalKeys){
+  const row=result.get(ownerSalesKeys[k]);
+  const sinCierres=k==='romo'?!romoCierresConsultaValidaQA||Boolean(data.romoMotivo):Boolean(errorConsultaCierresUki);
+  $('ownerSale-'+k).textContent=row&&(row.venta||row.cierres)?pesos(row.venta)+(sinCierres?' · parcial':''):
+   sinCierres?'Ventas no verificadas':'Sin ventas registradas';
  }
  const entries=[...result.values()].filter(x=>x.venta||x.gastos||x.pendientes||x.cierres);
  if(!entries.length){
@@ -1156,13 +1189,13 @@ const ROMO_CIERRES_PRIVADOS_URL=
  'https://romos-sushi-panel.vercel.app/api/romo-cierres-duenos-consulta-qa';
 let romoCierresPrivadosSecuencia=0;
 let cierresConfirmadosRomoQA=[],romoCierresConsultaValidaQA=false;
-async function cargarCierresRomoQA(desde,hasta){
+async function cargarCierresRomoQA(desde,hasta,mostrar=true){
  const estado=$('romoCierresEstadoQA'),host=$('romoCierresFilasQA');
  if(!estado||!host)return;
  if(!session||!auth.currentUser){
   cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
   estado.textContent='Inicia sesión Google y PIN de Mi Administración para ver Romo.';
-  host.replaceChildren();mostrarVentasFinancieras();return;
+  host.replaceChildren();if(mostrar)mostrarVentasFinancieras();return;
  }
  const n=++romoCierresPrivadosSecuencia;
  const sesionConsulta=session;
@@ -1170,7 +1203,7 @@ async function cargarCierresRomoQA(desde,hasta){
  $('romoAutoSerena').textContent='Consultando cierres…';
  estado.textContent='Consultando cierres confirmados de Romo…';
  host.replaceChildren();
- mostrarVentasFinancieras();
+ if(mostrar)mostrarVentasFinancieras();
  try{
   const token=await auth.currentUser.getIdToken();
   const response=await fetch(ROMO_CIERRES_PRIVADOS_URL,{
@@ -1207,9 +1240,9 @@ async function cargarCierresRomoQA(desde,hasta){
    seen.add(c.source_key);return c;
   });
   cierresConfirmadosRomoQA=rows;romoCierresConsultaValidaQA=true;
-  mostrarVentasFinancieras();
+  if(mostrar)mostrarVentasFinancieras();
   const sum=rows.reduce((total,c)=>total+Number(c.venta_total),0);
-  $('romoAutoSerena').textContent=rows.length?pesos(sum)+' · '+rows.length+' cierre(s) confirmado(s)':'Sin cierres confirmados en el período';
+  $('romoAutoSerena').textContent=rows.length?(rows.length===1?'Cierre confirmado':rows.length+' cierres confirmados'):'Sin cierres confirmados en el período';
   estado.textContent=rows.length?
    rows.length+' cierre(s) Romo confirmados · '+pesos(sum)+
    ' · conciliación automática en resumen privado, sin duplicar movimientos':
@@ -1231,7 +1264,7 @@ async function cargarCierresRomoQA(desde,hasta){
   if(n!==romoCierresPrivadosSecuencia||session!==sesionConsulta)return;
   $('romoAutoSerena').textContent='No se pudo consultar Romo';
   cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
-  host.replaceChildren();mostrarVentasFinancieras();
+  host.replaceChildren();if(mostrar)mostrarVentasFinancieras();
   estado.textContent='No se pudo verificar Romo: '+String(error?.message||'Consulta no disponible.');
  }
 }
@@ -1239,7 +1272,7 @@ $('romoCierresActualizarQA').onclick=()=>void refresh();
 const UKI_DUENOS_CIERRES_URL='https://uki-sushi-inventario.vercel.app/api/mi-administracion-live';
 let ukiCierresQAConsulta=0;
 async function cargarCierresUki(desde,hasta){
- const consultaRomo=session&&auth.currentUser?cargarCierresRomoQA(desde,hasta):Promise.resolve();
+ const consultaRomo=session&&auth.currentUser?cargarCierresRomoQA(desde,hasta,false):Promise.resolve();
  const seq=++ukiCierresQAConsulta,arica=$('ukiAutoArica'),serena=$('ukiAutoSerena');
  if(!session||!auth.currentUser)return;
  arica.textContent=serena.textContent='Consultando cierres…';
@@ -1261,13 +1294,12 @@ async function cargarCierresUki(desde,hasta){
   });
   for(const [branch,el] of [['arica',arica],['serena',serena]]){
    const rows=cierresConfirmadosUki.filter(c=>c.branch===branch);
-   const total=rows.reduce((n,c)=>n+Number(c.venta_total||0),0);
-   el.textContent=rows.length?pesos(total)+' · '+rows.length+' cierre(s) confirmado(s)':
+   el.textContent=rows.length?(rows.length===1?'Cierre confirmado':rows.length+' cierres confirmados'):
     'Sin cierres confirmados en el período';
   }
  }catch(e){
   if(seq!==ukiCierresQAConsulta)return;
-  arica.textContent=serena.textContent='Sin cierres confirmados en estas fechas';
+  arica.textContent=serena.textContent='No se pudieron consultar los cierres';
   errorConsultaCierresUki='Los cierres automáticos no están disponibles. Consulta después.';
   cierresConfirmadosUki=[];
  }
@@ -1506,7 +1538,8 @@ function switchTab(name){
  tab=name;
  if(name==='recetas')void window.ukiRecetarioAdmin?.refresh();
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
- $('filterCard').hidden=!['resumen','negocios','gastos'].includes(name);
+ $('filterCard').hidden=!['ventas','negocios','gastos','recetas'].includes(name);
+ if(name==='ventas')$('ownerSaleForm').hidden=true;
  for(const btn of document.querySelectorAll('[data-tab]'))btn.classList.toggle('active',btn.dataset.tab===name);
  syncSelectedBusiness(name);
  window.scrollTo({top:0,behavior:'smooth'});
@@ -1515,39 +1548,50 @@ function switchTab(name){
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchTab(b.dataset.go));
-$('ukiIrNuevoGasto').onclick=()=>{
- switchTab('gastos');
- $('ukiFormularioGasto').open=true;
- $('ukiFormularioGasto').scrollIntoView({behavior:'smooth',block:'start'});
-};
 $('showPurchaseForm').onclick=()=>vistaCompras('registrar');
 $('showPurchaseHistory').onclick=()=>vistaCompras('historial');
-$('ukiGoTodasVentas').onclick=()=>{
- $('scopeBusiness').value='';
- chooseBranch('scopeBranch','','Todas las sucursales');
- $('scopeRazon').value='todos';
- const details=$('ukiOwnerListadoVentas');details.open=true;
- void refresh();
- details.scrollIntoView({behavior:'smooth',block:'start'});
-};
-for(const btn of document.querySelectorAll('[data-owner-branch]'))btn.onclick=()=>{
- const target=btn.dataset.ownerBranch;
- const uki=businesses.find(b=>target==='romo'?/\bromo(?:[’']?s)?\b/i.test(String(b.nombre||'')):/\buki\b/i.test(String(b.nombre||'')));
- const branch=branches.find(b=>String(b.negocio_id)===String(uki?.id)&&
+const ownerLocalKeys=['arica','serena','romo'];
+const ownerSalesKeys={arica:'uki-arica',serena:'uki-serena',romo:'romo-serena'};
+function ownerLocalBinding(target){
+ const business=businesses.find(b=>target==='romo'?/\bromo(?:[’']?s)?\b/i.test(String(b.nombre||'')):/\buki\b/i.test(String(b.nombre||'')));
+ const branch=business&&branches.find(b=>String(b.negocio_id)===String(business.id)&&
   (target==='arica'?/arica|regimiento/i.test(b.nombre):/la serena|serena/i.test(b.nombre)));
- if(!uki||!branch){
-  notify('Primero vincula este local en Mis negocios.','error');return;
+ return branch?{business,branch}:null;
+}
+function syncOwnerLocalView(){
+ const selected=ownerLocalKeys.find(k=>String(ownerLocalBinding(k)?.branch.id||'')===currentBranch()&&currentBranch());
+ const global=!currentBiz()&&!currentBranch()&&['','todos'].includes(value('scopeRazon'));
+ $('ownerHomeLocal').value=global?'':selected&&value('scopeRazon')==='todos'?selected:'custom';
+ for(const btn of document.querySelectorAll('[data-owner-branch]')){
+  const binding=ownerLocalBinding(btn.dataset.ownerBranch);
+  btn.hidden=selected?btn.dataset.ownerBranch!==selected:
+   Boolean((currentBiz()&&String(binding?.business.id||'')!==currentBiz())||currentBranch());
  }
- $('scopeBusiness').value=String(uki.id);
- chooseBranch('scopeBranch',String(uki.id),'Todas las sucursales');
- $('scopeBranch').value=String(branch.id);
+ $('ownerBranchTitle').hidden=!document.querySelector('[data-owner-branch]:not([hidden])');
+}
+function cambiarLocalDueños(target){
+ const binding=target?ownerLocalBinding(target):null;
+ if(target&&!binding){
+  syncOwnerLocalView();notify('Este local aún no está vinculado en Más → Mis negocios y locales.','error');return false;
+ }
+ $('scopeBusiness').value=String(binding?.business.id||'');
+ chooseBranch('scopeBranch',currentBiz(),'Todas las sucursales');
+ $('scopeBranch').value=String(binding?.branch.id||'');
  $('scopeRazon').value='todos';
- $('ukiOwnerListadoVentas').open=true;
- void refresh();
- $('ukiOwnerListadoVentas').scrollIntoView({behavior:'smooth',block:'start'});
+ void refresh();return true;
+}
+$('ownerHomeLocal').onchange=()=>{const key=value('ownerHomeLocal');if(key!=='custom')cambiarLocalDueños(key);};
+$('ukiGoTodasVentas').onclick=()=>switchTab('ventas');
+for(const btn of document.querySelectorAll('[data-owner-branch]'))btn.onclick=()=>{
+ if(cambiarLocalDueños(btn.dataset.ownerBranch))switchTab('ventas');
 };
-$('goRecentMovements').onclick=()=>{
- $('movimientosGeneral').scrollIntoView({behavior:'smooth',block:'start'});
+$('ownerAddSale').onclick=()=>{
+ $('ownerSaleForm').hidden=false;
+ $('ownerSaleForm').scrollIntoView({behavior:'smooth',block:'start'});
+};
+$('ownerCloseSale').onclick=()=>{
+ $('ownerSaleForm').hidden=true;
+ $('ukiOwnerListadoVentas').scrollIntoView({behavior:'smooth',block:'start'});
 };
 function moneyRows(m){return Object.entries(m).filter(([k,v])=>Number(v)>0).map(([k,v])=>'<div class="line row"><span>'+esc(k)+'</span><b>'+pesos(v)+'</b></div>').join('')}
 
@@ -1698,12 +1742,16 @@ function pintarPendientes(items,limitado){
   card.append(abrir,form);host.append(card);
  }
 }
+let secuenciaPendientesDueños=0;
 async function cargarCuentasPendientes(){
+ const n=++secuenciaPendientesDueños,revision=refreshFinSeq,privada=session;
+ const vigente=()=>n===secuenciaPendientesDueños&&revision===refreshFinSeq&&privada===session;
  try{
   const data=await api('listar_pendientes',{
    negocio_id:currentBiz()||null,sucursal_id:currentBranch()||null,
    razon_social_id:value('scopeRazon')||'todos'
   });
+  if(!vigente())return;
   cuentasPendientesActuales=data.pendientes||[];
   cuentasPendientesLimitadas=!!data.limitado;
   $('m-pendientes').textContent=pesos(data.total||0);
@@ -1711,6 +1759,7 @@ async function cargarCuentasPendientes(){
   pintarAlertaPagosInicio(cuentasPendientesActuales,Number(data.total||0),Number(data.cantidad||0),!!data.limitado);
   pintarPendientes(cuentasPendientesActuales,!!data.limitado);
  }catch(e){
+  if(!vigente())return;
   cuentasPendientesActuales=[];cuentasPendientesLimitadas=false;
   $('m-pendientes').textContent='Sin verificar';
   $('ukiPendientesResumen').replaceChildren();
@@ -1957,6 +2006,13 @@ let refreshFinSeq=0;
 async function refresh(){
  if(!session)return;
  limpiarCosteoResumen();
+ syncOwnerLocalView();marcarPeriodoSeleccionado();
+ for(const k of ownerLocalKeys)$('ownerSale-'+k).textContent='Consultando…';
+ for(const id of ['ukiAutoArica','ukiAutoSerena','romoAutoSerena'])$(id).textContent='Consultando cierres…';
+ $('ukiOwnerResumenDiario').replaceChildren();
+ $('ukiOwnerFinancierasLista').textContent='Consultando ventas…';
+ const pendientes=$('ukiAlertaPagos');
+ pendientes.textContent='Verificando vencimientos…';
  const seq=++refreshFinSeq,privateSession=session;
  // Invalida consultas anteriores antes de cambiar filtros.
  ++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;
@@ -1994,6 +2050,10 @@ async function refresh(){
   if(!vigente())return;
   movimientosFinancierosCargadosQA=false;
   cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
+  for(const k of ownerLocalKeys)$('ownerSale-'+k).textContent='Ventas no disponibles';
+  for(const id of ['ukiAutoArica','ukiAutoSerena','romoAutoSerena'])$(id).textContent='No se pudieron consultar los cierres';
+  $('ukiOwnerFinancierasLista').textContent='No se pudieron consultar las ventas.';
+  pendientes.textContent='No se pudieron consultar las cuentas pendientes.';
   notify(e.message,'error');if(/código privado|sesión|Introduce el código/.test(e.message))lock();
  }
 }
@@ -2745,11 +2805,21 @@ document.querySelectorAll('[data-owner-period]').forEach(btn=>btn.onclick=()=>{
  void refresh();
 });
 $('ukiAbrirFechas').onclick=()=>{
- switchTab('resumen');$('globalAdvanced').open=true;$('dateFilters').open=true;
+ if(tab==='resumen')switchTab('ventas');$('globalAdvanced').open=true;$('dateFilters').open=true;
  $('filterCard').scrollIntoView({behavior:'smooth',block:'start'});
 };
+$('ownerBackToday').onclick=()=>{ $('from').value=$('to').value=today();void refresh(); };
 function marcarPeriodoSeleccionado(){
  const desde=value('from'),hasta=value('to'),hoy=today();
+ const esHoy=desde===hoy&&hasta===hoy;
+ const fecha=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s;
+ const periodo=desde===hasta?fecha(desde):fecha(desde)+' al '+fecha(hasta);
+ $('ownerHomeTitle').textContent=esHoy?'Hoy':'Resumen del período';
+ $('ownerHomePeriod').textContent=periodo;
+ const negocio=currentBiz()?businessName(currentBiz()):'';
+ const local=currentBranch()?[negocio,branchName(currentBranch())].filter(Boolean).join(' · '):negocio||'Todos los locales';
+ $('ownerSalesPeriod').textContent=periodo+' · '+local;
+ $('ownerBackToday').hidden=esHoy;
  for(const boton of document.querySelectorAll('[data-owner-period]')){
   const p=boton.dataset.ownerPeriod,primero=p==='hoy'?hoy:
    p==='semana'?periodoHaceDias(6):hoy.slice(0,7)+'-01';
@@ -2799,7 +2869,7 @@ if(setupLink){
  $('loginhelp').textContent='Enlace de instalación recibido. Configura tu PIN privado después de entrar con Google.';
 }
 ['saleDate','expenseDate','docDate','to','histTo'].forEach(id=>$(id).value=today());
-$('from').value=today().slice(0,7)+'-01';
+$('from').value=today();
 $('histFrom').value=today().slice(0,7)+'-01';
 /* Archivo privado permanente, independiente de movimientos contables del panel. */
 async function archivoMensualApi(action,rest={}){
