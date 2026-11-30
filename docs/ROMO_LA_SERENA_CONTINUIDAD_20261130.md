@@ -1,0 +1,16 @@
+# Continuidad de La Serena · 30 de noviembre de 2026
+
+- Referencia de operaciones Uki: `main` en `ea245a96` y `firebase/uki-sushi-local.html`. La última carta Uki es otro proyecto y no sustituye la referencia de panel.
+- Punto de partida Romo: producción Vercel en `d86f5560`, con interfaz en `public/romo-panel-qa/index.html`. No modificar la operación de Uki ni Regimiento Arica.
+- El ensayo privado anterior (`dpl_9UUraLLag2MDorCNtCm7zcF9GUNU`) contiene las funciones de Nota rápida pero omitió el script que expone `UkiRetiroRapido`. La pestaña de Nuevo oculta el botón si falta ese script. Las dos vistas del ensayo deben empaquetar el archivo de su propia marca y usar un catálogo ficticio separado. Conservar la política `connect-src 'none'` y el selector que no vuelve a cargar los marcos al alternar. El ensayo no consulta cartas ni cajas reales.
+- En el candidato, la Nota rápida de Romo conserva cliente, clásicas, promo de retiro, salsas incluidas y adicionales, tiempo editable y comanda. La promo de retiro de $6.000 es solo pollo o kanicama. No se confirma un pago en la Nota: se guarda pendiente y se cobra desde el mismo pedido. No se cambia el formulario normal, la edición ni la revisión bancaria.
+- El atajo existente de Uki es para retiro. El ingreso de delivery continúa por Manual/WhatsApp. Si se requiere delivery directamente en Nota rápida, se debe comprobar como caso aparte, con la promo solo de retiro excluida.
+- Las pruebas con datos ficticios cubren el formulario, el guardado una vez, hora de ingreso y sugerida, y el cobro posterior sin duplicar folio ni efectivo. La revisión de Neon en solo lectura devolvió HTTP 402 por cuota. No se verificó un turno real y esta rama no despliega.
+- La bodega física de La Serena puede ser compartida. La proyección actual de consumo no descuenta existencias; la confirmación de conteo inicial tampoco activa el descuento. No marcar listo el descuento automático: falta verificar la asignación producto → receta → insumo, y que un evento duplicado o una edición no generen otro descuento, sin cambiar el stock confirmado ni Regimiento Arica.
+
+## Antes de sustituir el panel del equipo
+
+1. Probar la carta de cada marca entrando a una sola bandeja, con identidad y folio de origen, y exactamente una aceptación por pedido. Probar también rechazar, pendiente, editar, comanda modificada, entrega, transferencia, timbre obligatorio sin duplicados, avisos de carta y aviso al iPhone fuera del panel.
+2. Recorrer Nota rápida, Manual y Pegar WhatsApp con caja abierta. Revisar cobro simple, mixto, propina, delivery repartidor, cambio de delivery a retiro, cancelación con motivo, fondo aparte, Historial y cierre/corrección. Romo y Uki deben mantener caja, movimientos, cierres y totales separados. Usar pedidos controlados y nunca enviar WhatsApp a terceros desde el ensayo.
+3. Verificar que las dos marcas consumen de la misma bodega de La Serena una sola vez por pedido válido y no mezclan saldos con Regimiento Arica. Validar también inventario manual, recepciones, traspasos, colación, exportaciones y Mi Administración.
+4. Comparar con las pruebas de paridad de la base. `npm run test:release` ya tenía 11 fallos con `d86f5560`; el resultado local de esta corrección no equivale a aprobación del panel completo.

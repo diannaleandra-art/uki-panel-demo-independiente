@@ -178,6 +178,8 @@ function quote(p,det,romo=false,ctx=null){
   const w=spec.match(/^(?:envuelt[oa]s?(?: en)?|envoltura(?: de)?)\s+(.+)$/);
   const e=spec.match(/^extra\s+(?:de\s+)?(.+)$/);
   const name=(w||e)?.[1]||spec;
+  if(romo&&p.sku==='retiro:24'&&!w&&pBasic.includes(name)&&!['pollo','kanicama'].includes(name))
+   return {...ask('La promo de $6.000 es solo de pollo o kanicama. Para otra proteína, elige 24 piezas clásicas.'),invalid:true};
   if(e?.[1]==='queso'||(!w&&!e&&name==='queso'))
    return ask('¿El queso es una envoltura o un agregado aparte? Escribe «1 envoltura queso» o confirma el precio del agregado.');
   if(!n||!pos(n,p.rolls))return ask('Indica cuántos rolls llevan «'+name+'» o confirma el precio acordado.');
