@@ -215,6 +215,17 @@ module.exports=async(req,res)=>{
     return fail(res,known?err.status:503,known?err.message:'No se pudo confirmar la configuración de avisos.');
    }
   }
+  if(action==='hoy_operacion' || action==='recepciones_equipo'){
+   const ops=require('../lib/mi-administracion-operacion-v1.cjs');
+   const url=require('../lib/uki-inventario-db-live.cjs').url();
+   const shared=process.env.UKI_BODEGA_SERENA_COMPARTIDA==='true';
+   const inventory=url?require('@neondatabase/serverless').neon(url):null;
+   if(action==='hoy_operacion')return ok(res,await ops.today(sql,inventory,shared));
+   let params;
+   try{params=ops.receptionParams(body);}catch(error){return fail(res,400,error.message);}
+   if(!inventory)return fail(res,503,'La bodega no está disponible para consultar. Los registros existentes no se han modificado.');
+   return ok(res,{...await ops.receipts(inventory,params),compartida:shared});
+  }
   if(action==='guardar_rendimiento_consumo'){
    if(process.env.UKI_CONSUMO_VENTAS_LIVE_ENABLED!=='true')return fail(res,404,'Control de consumo todavía no habilitado.');
    if(!['uki:arica','uki:serena','romo:serena'].includes(body.store))return fail(res,400,'Local inválido.');
