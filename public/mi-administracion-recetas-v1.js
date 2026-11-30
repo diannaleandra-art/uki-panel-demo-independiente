@@ -288,9 +288,11 @@
   function init(){
     if(!$('rxRecipes'))return;
     renderRecipes();
-    window.ukiRecetarioAdmin={refresh:()=>{void refresh();void loadPrices();},reset:()=>{
+    window.ukiRecetarioAdmin={consultarRecetas:refresh,consultarPrecios:loadPrices,reset:()=>{
       ++readEpoch;++priceSeq;recipes=[];prices=[];chosenProduct=null;closeEdit();renderRecipes();showAllProducts();renderComparison();
     }};
+    $('rxRecipeLibrary').addEventListener('toggle',()=>{if($('rxRecipeLibrary').open&&!$('ownerRecipeGramsView').hidden&& !$('v-recetas').hidden)void refresh();});
+    $('ownerRecipeSimulator').addEventListener('toggle',()=>{if($('ownerRecipeSimulator').open&&!$('ownerRecipeToolsView').hidden&& !$('v-recetas').hidden)void loadPrices();});
     $('rxScope').addEventListener('change',()=>void refresh());
     $('rxRefresh').addEventListener('click',()=>void refresh());
     $('rxAddLine').addEventListener('click',()=>makeLine());
@@ -303,6 +305,7 @@
     for(const id of ['rxExtraEstimate','rxSaleExpense'])$(id).addEventListener('input',renderComparison);
     $('rxTax').addEventListener('change',renderComparison);
     const goCosts=()=>{
+      document.dispatchEvent(new Event('uki-owner-recetas-herramientas'));
       $('ownerRecipeAdvanced').open=true;
       const ingredients=$('costInsumosPanel');
       if(ingredients){ingredients.open=true;ingredients.scrollIntoView({behavior:'smooth',block:'start'});}
