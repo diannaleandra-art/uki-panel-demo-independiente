@@ -307,6 +307,15 @@ nav button{font-size:10px;min-width:0}
 #v-recepciones h3{margin:4px 0;font-size:1rem}
 #ownerOpsStatus,#ownerReceiptsStatus{min-height:1.25em}
 #ownerReceiptInvoices summary{overflow-wrap:anywhere}
+.owner-ops-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+.owner-ops-metrics div{min-width:0;border-radius:8px;background:#f8f2eb;padding:6px;text-align:center}
+.owner-ops-metrics dt{font-size:.73rem}
+.owner-ops-metrics dd{margin:2px 0 0;font-size:.95rem;font-weight:750}
+.owner-ops-previous{color:#7a421a}
+.owner-receipt-purchase{margin-top:9px}
+.owner-receipt-purchase button{width:auto;max-width:100%;justify-self:start}
+.owner-receipt-purchase .hint{margin:6px 0}
+@media(max-width:350px){.owner-ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.owner-ops-grid{grid-template-columns:1fr}}
 .owner-full-action{width:100%;margin-bottom:12px}
 .owner-gastos-nav{margin-bottom:12px}
@@ -318,7 +327,6 @@ nav button{font-size:10px;min-width:0}
 #filterCard input[type="date"]{display:block;min-width:0}
 #v-informes #refresh{display:none}
 #v-informes #filterCard{margin-bottom:10px}
-#ownerTeamForm button{margin-top:5px}
 .owner-finance-choices #ownerLedgerTools{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
 </style></head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
@@ -362,7 +370,7 @@ nav button{font-size:10px;min-width:0}
 </div>
 <p id="ownerOpsStatus" class="hint" role="status"></p>
 <div id="ownerOpsStores" class="owner-ops-grid"></div>
-<p class="hint">El envío de pedidos para el reporte de inventario no representa todos los pedidos ni los cobros de caja.</p>
+<p class="hint">Cada caja se muestra por separado. Los pedidos y cobros se actualizan cuando el local confirma el guardado. No incluyen solicitudes de carta sin aceptar. “Cobrado” es lo registrado en el turno, no un saldo bancario.</p>
 <div class="owner-ops-actions" aria-label="Ir al detalle de los locales">
  <button type="button" class="soft" data-go="locales">Ventas, cierres e inventario</button>
  <button type="button" class="soft" data-go="recepciones">Mercadería recibida</button>
@@ -692,29 +700,12 @@ nav button{font-size:10px;min-width:0}
 </section>
 <details class="card" open>
  <summary>Recepciones con folio de factura</summary>
- <p class="hint">Muestra el avance de las líneas que el equipo registró con ese folio, no necesariamente toda la factura. Estas cantidades ya están en los movimientos de inventario y no se suman otra vez. El estado de pago se consulta en Compras.</p>
+ <p class="hint">Muestra el avance de las líneas que el equipo registró con ese folio, no necesariamente toda la factura. Estas cantidades ya están en los movimientos de inventario y no se suman otra vez. Si ya registraste la factura en Finanzas, vincúlala aquí para consultar su estado de pago sin volver a ingresarla.</p>
  <div id="ownerReceiptInvoices"></div>
 </details>
 </section>
 <section class="view" id="v-negocios" hidden>
 <div class="welcome owner-welcome"><h2>Equipo y organización</h2><p class="hint">Consulta los registros del equipo y organiza tus negocios y locales.</p></div>
-<p id="ownerTeamUnavailable" class="hint" role="status" hidden>La asignación de responsables aún no está habilitada.</p>
-<section class="card" id="ownerTeamPanel" aria-labelledby="ownerTeamTitle" hidden>
-<h2 id="ownerTeamTitle">Responsabilidades por local</h2>
-<label for="ownerTeamSite">Elige el local</label><select id="ownerTeamSite"><option value="">Seleccionar local</option></select>
-<p id="ownerTeamStatus" class="hint" role="status">Selecciona el local para ver y asignar responsables.</p>
-<button class="soft" type="button" id="ownerTeamReload" hidden>Recargar responsables</button>
-<form id="ownerTeamForm" hidden>
-<div class="grid2">
-<div><label for="ownerTeamPedidos">Pedidos</label><input id="ownerTeamPedidos" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
-<div><label for="ownerTeamCaja">Caja y cierre</label><input id="ownerTeamCaja" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
-<div><label for="ownerTeamRecepcion">Recepción de mercadería</label><input id="ownerTeamRecepcion" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
-<div><label for="ownerTeamInventario">Cierre de inventario</label><input id="ownerTeamInventario" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
-</div>
-<p class="hint">Escribe el nombre de la persona a cargo. Esto no le cambia los permisos ni el acceso al panel.</p>
-<button class="primary" id="ownerTeamSave" type="submit">Guardar responsables</button>
-</form>
-</section>
 <div class="owner-ops-actions">
  <button class="soft" type="button" data-go="recepciones">Ver quién recibió mercadería</button>
  <button class="soft" type="button" data-go="locales">Ver cierres e inventario</button>
@@ -961,8 +952,7 @@ import {crearControlCompras} from "./mi-administracion-compras.js?v=general-v5";
 import {unirVentasDuenos} from "./uki-duenos-ventas-unificadas-qa.mjs";
 import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261122";
 import {construirInforme,generarXLSX,generarPDF,compartirWhatsApp} from "./mi-administracion-informes.js?v=duenos-reporte-v1";
-import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs";
-import {crearVistaEquipo} from "./mi-administracion-equipo-v1.mjs";
+import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs?v=2";
 const app=initializeApp({apiKey:"AIzaSyCS05MCZdbCwN-PPg7eOSd43JIG-uWYIeA",authDomain:"uki-panel-f4909.firebaseapp.com",projectId:"uki-panel-f4909",appId:"1:1070481165758:web:b8f0f9ff40caf5b8ac7def"});
 const auth=getAuth(app),$=id=>document.getElementById(id);
 let cierresConfirmadosUki=[],errorConsultaCierresUki='';
@@ -1567,7 +1557,6 @@ const vistaOperacion=crearVistaOperacion({$,
    'uki:serena':errorConsultaCierresUki?null:count(cierresConfirmadosUki.filter(x=>x.branch==='serena')),
    'romo:serena':romoCierresConsultaValidaQA?count(cierresConfirmadosRomoQA):null};
  }});
-const vistaEquipo=crearVistaEquipo({$,api,getSession:()=>session});
 window.ukiRecetasPrivadas={
  consultar:ambito=>api('recetas_estandar_listar',{ambito}),
  guardar:payload=>api('recetas_estandar_guardar',payload),
@@ -1830,8 +1819,6 @@ function switchTab(name){
 
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
  if(name==='gastos')mostrarSeccionGasto('pagos');else colocarFiltros();
- if(name==='negocios')void vistaEquipo.open(branches.map(b=>({id:b.id,nombre:businessName(b.negocio_id)+' · '+b.nombre})));
- else vistaEquipo.clear();
  if(name==='ventas')$('ownerSaleForm').hidden=true;
  const principal=({ventas:'estadisticas',locales:'estadisticas',recetas:'admin',informes:'estadisticas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
  for(const btn of document.querySelectorAll('[data-tab]')){
@@ -3314,7 +3301,7 @@ function marcarPeriodoSeleccionado(){
   boton.setAttribute('aria-pressed',String(desde===primero&&hasta===ultimo));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();vistaEquipo.clear();avisosDuenos?.clear?.();}}
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();avisosDuenos?.clear?.();}}
 function lock(){session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;

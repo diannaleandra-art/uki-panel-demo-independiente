@@ -7225,6 +7225,18 @@ function vHistorial(){
   }).join("");
 }
 
+// Reusar la caja oficial sobre una copia del estado ya confirmado. Sin eventos ni guardados.
+window.ukiProyectarTurnoConfirmado=saved=>{
+ if(!saved?.suc||!Array.isArray(saved.pedidos))return null;
+ const previous=S;
+ const cajas=Object.fromEntries(Object.entries(saved.cajasDiarias||{}).map(([k,v])=>[k,v?{...v}:v]));
+ try{
+  S={...saved,cajasDiarias:cajas};
+  const fecha_operativa=fechaOperativaActual(), t=totales();
+  const en_curso=delSucHoy(S.pedidos).filter(p=>p.estado!=="Cancelado"&&p.estado!=="Entregado").length;
+  return {fecha_operativa,en_curso,por_cobrar:t.pendientesN,cobrado:t.totalMedios};
+ }finally{ S=previous; }
+};
 window.ukiQAGet=()=>S.suc?{suc:S.suc,estado:datosSoloSucursal()}:null;
 window.ukiSolicitudPruebaRetirada=(id,folio='')=>S.suc==='Uki Regimiento Arica'&&!!id&&
  Array.isArray(S.pedidosPruebaRetirados)&&S.pedidosPruebaRetirados.some(p=>
@@ -7271,7 +7283,8 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-tarjeta-cliente.js?v=imagen-en-pedido-v2" defer></script>
 <script src="./uki-cierre-detallado.js" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261127-push-v1" defer></script>
-<script src="./uki-inventario-admin-embebido.js?v=20261129-atajos" defer></script>
+<script src="./uki-resumen-turno-live.js?v=1" defer></script>
+<script src="./uki-inventario-admin-embebido.js?v=20261130-resumen-turno" defer></script>
 <script src="./uki-disponibilidad-admin.js" defer></script>
 <script src="./uki-carta-precios-admin.js?v=20261127-agenda-recepcion-v1" defer></script>
 <script src="./uki-armado-ingredientes-admin.js?v=uki-tres-vistas-qa-20261109" defer></script>

@@ -7,11 +7,12 @@ const timezone='America/Santiago';
 const full=new Intl.DateTimeFormat('es-CL',{timeZone:timezone,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const hour=new Intl.DateTimeFormat('es-CL',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const number=new Intl.NumberFormat('es-CL',{maximumFractionDigits:3});
+const pesos=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
 const formatted=(d,fmt=full)=>Number.isFinite(Date.parse(d))?fmt.format(new Date(d)):'';
 const pretty=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?s.split('-').reverse().join('/'):'';
 const quantity=(qty,unit)=>qty!=null&&Number.isFinite(Number(qty))?number.format(qty)+(unit?' '+unit:' · unidad no registrada'):'Cantidad no verificable';
 
-export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true,getClosures=()=>({}),onManualToday=()=>{},doc=document}){
+export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true,getClosures=()=>({}),onManualToday=()=>{},doc=document,confirmar=message=>globalThis.confirm(message)}){
  let hoySeq=0,receiptsSeq=0,timer,last=null;
  const add=(parent,tag,msg,cls='')=>{
   const el=doc.createElement(tag);el.textContent=msg;if(cls)el.className=cls;parent.append(el);return el;
@@ -31,8 +32,19 @@ export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true
    const row=add(parent,'div','','owner-ops-line');
    add(row,'strong',label(key));
    add(row,'small',n==null?'Cierre de hoy sin verificar':n===0?'Sin cierre confirmado hoy':n===1?'Cierre de hoy confirmado':n+' cierres de hoy confirmados');
-   const t=formatted(status?.reportado);
-   add(row,'small',status?.fuente!=='consulta'?'Envío de pedidos no disponible':t?'Último envío para inventario · '+t:'Sin envíos para el reporte de inventario');
+   const r=status?.resumen;
+   if(r&&formatted(r.confirmado)&&pretty(r.fecha)){
+    if(r.fecha!==data.dia)add(row,'small','Datos del día operativo '+pretty(r.fecha),'owner-ops-previous');
+    const metrics=add(row,'dl','','owner-ops-metrics');
+    for(const [name,value] of [['En curso',number.format(r.en_curso)],['Por cobrar',number.format(r.por_cobrar)],['Cobrado',pesos.format(r.cobrado)]]){
+     const item=add(metrics,'div','');
+     add(item,'dt',name);add(item,'dd',value);
+    }
+    add(row,'small','Último registro confirmado · '+formatted(r.confirmado));
+   }else{
+    const msg={sin_activar:'Resumen de caja sin activar',sin_datos:'El local todavía no ha enviado un resumen',no_disponible:'No se pudo consultar el resumen de caja'};
+    add(row,'small',msg[status?.actividad]||'Sin resumen de caja confirmado');
+   }
   };
   const arica=add(host,'article','','card'),serena=add(host,'article','','card');
   add(arica,'h3','Regimiento Arica');local(arica,'uki:arica');
@@ -69,6 +81,55 @@ export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true
    if(doc.visibilityState!=='hidden'&&isTodayView()&&!$('ownerOpsReload').disabled)void cargarHoy();
   },30000);
  }
+ function comprasParaRecepcion(box,f,bodega,valid){
+  const panel=add(box,'div','','owner-receipt-purchase');
+  const btn=add(panel,'button','Ver compra y pago','soft');btn.type='button';
+  const body=add(panel,'div','');body.hidden=true;
+  const key={bodega,rut_emisor:f.rut_emisor,tipo_doc:f.tipo_doc,folio:f.folio};
+  let busy=false;
+  const pago=p=>({pagado:'Pagada',pendiente:'Por pagar',anulado:'Anulada'})[p.estado]||'Pago sin verificar';
+  const description=p=>[p.proveedor||'Proveedor sin nombre',pretty(p.fecha),pesos.format(p.monto),p.negocio,p.local].filter(Boolean).join(' · ');
+  async function cargar(action='consulta_compra_recepcion',compra=null){
+   if(busy||!valid())return;
+   busy=true;
+   btn.textContent='Ocultar compra y pago';btn.disabled=true;body.hidden=false;
+   body.replaceChildren();
+   add(body,'p',compra?'Confirmando el vínculo…':'Buscando la compra…','hint').setAttribute('role','status');
+   try{
+    if(compra)await api(action,{...key,compra_id:compra.id,confirmado:true});
+    if(!valid())return;
+    const data=await api('consulta_compra_recepcion',key);
+    if(!valid())return;
+    body.replaceChildren();
+    if(data.compra){
+     const p=data.compra;
+     add(body,'strong','Compra vinculada · '+pago(p));
+     add(body,'p',description(p),'hint');
+     const unlink=add(body,'button','Quitar vínculo','soft');unlink.type='button';
+     unlink.onclick=()=>{if(valid()&&confirmar('¿Quitar el vínculo? La compra, el pago y la mercadería quedarán tal como están.'))return cargar('desvincular_compra_recepcion',p);};
+    }else if(Array.isArray(data.candidatas)&&data.candidatas.length){
+     add(body,'p','Revisa que el proveedor corresponda al RUT '+f.rut_emisor+' antes de vincular. Compartir folio no basta.','hint');
+     for(const p of data.candidatas){
+      const item=add(body,'div','','owner-ops-line');
+      add(item,'strong',p.referencia||'Factura');
+      add(item,'small',description(p)+' · '+pago(p));
+      const link=add(item,'button','Vincular esta compra','soft');link.type='button';
+      link.onclick=()=>{if(valid()&&confirmar('¿Vincular la recepción con '+(p.proveedor||'este proveedor')+' · '+(p.referencia||'esta factura')+'? No cambia el pago ni el inventario.'))return cargar('vincular_compra_recepcion',p);};
+     }
+     if(data.limitado)add(body,'p','Se muestran solo las 30 compras más recientes con ese folio.','hint');
+    }else add(body,'p','No hay una factura con este folio disponible para vincular. Revisa Compras y facturas.','hint');
+   }catch(error){
+    if(!valid())return;
+    body.replaceChildren();
+    add(body,'p',error.message||'No se pudo consultar la compra.','hint').setAttribute('role','status');
+    const retry=add(body,'button','Consultar de nuevo','soft');retry.type='button';retry.onclick=()=>cargar();
+   }finally{busy=false;if(valid())btn.disabled=false;}
+  }
+  btn.onclick=()=>{
+   if(!body.hidden){body.hidden=true;btn.textContent='Ver compra y pago';return;}
+   return cargar();
+  };
+ }
  async function cargarRecepciones(){
   const activa=getSession();if(!activa)return;
   const seq=++receiptsSeq,valid=()=>seq===receiptsSeq&&activa===getSession();
@@ -102,6 +163,7 @@ export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true
      add(line,'strong',a.nombre);
      add(line,'small','Facturado '+quantity(a.facturado,a.unidad)+' · Recibido '+quantity(a.recibido,a.unidad)+' · Por recibir '+quantity(a.pendiente,a.unidad));
     }
+    comprasParaRecepcion(box,f,bodega,valid);
    }
    if(facturas.limitado)add(invoices,'p','Se muestran los últimos 50 folios. Acota las fechas para consultar otros.','hint');
   }catch(error){if(valid())status.textContent=error.message||'No se pudieron consultar las entradas.';}

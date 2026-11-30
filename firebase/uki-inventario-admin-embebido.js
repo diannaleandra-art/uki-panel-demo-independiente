@@ -440,6 +440,7 @@ async function ukiConsumoDrain(store){
  }finally{ukiConsumoSyncBusy.delete(store);}
 }
 window.ukiPublicarConsumoLive=async function(state,suc,revision){
+ void window.ukiEnviarResumenTurnoLive?.(state,suc,revision);
  const store={'Uki Regimiento Arica':'uki:arica','Uki La Serena':'uki:serena','Romo’s Sushi La Serena':'romo:serena'}[suc];
  if(!store||!Number.isSafeInteger(revision)||revision<1||!Array.isArray(state?.pedidos)||(ukiConsumoSyncRev.get(store)||0)>=revision)return;
  const pending=ukiConsumoPending.get(store);

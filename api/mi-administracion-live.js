@@ -215,16 +215,18 @@ module.exports=async(req,res)=>{
     return fail(res,known?err.status:503,known?err.message:'No se pudo confirmar la configuración de avisos.');
    }
   }
-  if(action==='responsables_disponibilidad'){
-   const [row]=await sql.query("SELECT COALESCE((SELECT relrowsecurity AND has_table_privilege(c.oid,'SELECT') AND has_table_privilege(c.oid,'INSERT') AND has_table_privilege(c.oid,'UPDATE') FROM pg_class c WHERE c.oid=to_regclass('public.fin_responsables_local_v1')),false) AS habilitado");
-   return ok(res,{habilitado:row?.habilitado===true});
-  }
-  if(action==='responsables_local'||action==='guardar_responsables_local'){
+  if(['consulta_compra_recepcion','vincular_compra_recepcion','desvincular_compra_recepcion'].includes(action)){
+   const url=require('../lib/uki-inventario-db-live.cjs').url();
+   if(!url)return fail(res,503,'La bodega no está disponible para verificar la recepción.');
+   const modos={consulta_compra_recepcion:'consulta',vincular_compra_recepcion:'vincular',desvincular_compra_recepcion:'desvincular'};
    try{
-    return ok(res,await require('../lib/mi-administracion-responsables-v1.cjs').manage(sql,who.uid,body,action==='guardar_responsables_local'));
+    const datos=await require('../lib/mi-administracion-recepcion-compra-v1.cjs').manage(
+     sql,require('@neondatabase/serverless').neon(url),body,process.env.UKI_BODEGA_SERENA_COMPARTIDA==='true',
+     {action:modos[action],uid:who.uid});
+    return ok(res,datos);
    }catch(error){
     if([400,404,409].includes(error.status))return fail(res,error.status,error.message);
-    if(error.code==='42P01')return fail(res,503,'Aún no está disponible el registro compartido de responsables.');
+    if(error.code==='42P01')return fail(res,503,'La conexión entre compras y recepciones todavía no está disponible.');
     throw error;
    }
   }
@@ -233,7 +235,7 @@ module.exports=async(req,res)=>{
    const url=require('../lib/uki-inventario-db-live.cjs').url();
    const shared=process.env.UKI_BODEGA_SERENA_COMPARTIDA==='true';
    const inventory=url?require('@neondatabase/serverless').neon(url):null;
-   if(action==='hoy_operacion')return ok(res,await ops.today(sql,inventory,shared));
+   if(action==='hoy_operacion')return ok(res,await ops.today(sql,inventory,shared,new Date(),process.env.UKI_RESUMEN_TURNO_DUENOS_ENABLED==='true'));
    let params;
    try{params=ops.receptionParams(body);}catch(error){return fail(res,400,error.message);}
    if(!inventory)return fail(res,503,'La bodega no está disponible para consultar. Los registros existentes no se han modificado.');
