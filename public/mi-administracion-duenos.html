@@ -282,6 +282,32 @@ nav button{font-size:10px;min-width:0}
 #ownerRecipeTable button{min-height:44px;min-width:44px;text-align:left;margin:0;padding:5px;color:var(--dark);font-size:inherit}
 #ownerRecipeTable .recipe-pending{color:#74522b;min-width:60px}
 #ownerRecipeEdit{scroll-margin-top:120px}
+</style>
+<style>
+#tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tabs button{font-size:clamp(10px,3vw,13px)}
+#tabs button:focus-visible,.owner-ops-line:focus-visible{outline:2px solid #764a2c;outline-offset:2px}
+.owner-ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.owner-ops-grid .card{margin:0;min-width:0}
+.owner-ops-grid h3{margin:0 0 7px;font-size:1rem}
+.owner-ops-line{border-bottom:1px solid var(--line);padding:10px 0;display:grid;gap:3px;overflow-wrap:anywhere}
+.owner-ops-line:last-child{border-bottom:0}
+.owner-ops-line strong{color:var(--dark)}
+.owner-ops-line p,.owner-ops-line small{margin:0;font-size:.83rem}
+.owner-ops-stock{background:#eff5f0;border-radius:8px;padding:9px;color:#23483a;font-size:.82rem;margin:7px 0 0}
+.owner-ops-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.owner-ops-actions button{margin:0;flex:1 1 135px}
+.owner-ops-heading{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.owner-ops-heading h2{margin:0}
+#v-resumen .owner-today{margin-bottom:5px}
+#v-resumen .owner-ops-grid .card{padding:13px 14px}
+#v-resumen .owner-ops-line{padding:7px 0}
+#v-resumen .owner-ops-heading{margin-top:3px}
+#ownerOpsStatus{margin:0 0 7px}
+#v-recepciones h3{margin:4px 0;font-size:1rem}
+#ownerOpsStatus,#ownerReceiptsStatus{min-height:1.25em}
+#ownerReceiptInvoices summary{overflow-wrap:anywhere}
+@media(max-width:600px){.owner-ops-grid{grid-template-columns:1fr}}
 </style></head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
 <main><p id="notice" role="status" aria-live="polite">Conectando acceso privado…</p>
@@ -291,7 +317,7 @@ nav button{font-size:10px;min-width:0}
 <div class="grid2"><div><label>Nuevo PIN de 6 números</label><input id="newpin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="new-password" maxlength="6"></div><div><label>Repite el PIN</label><input id="againpin" type="password" inputmode="numeric" maxlength="6"></div></div><button class="primary" id="configure">Crear acceso privado</button></section>
 <section id="unlock" class="card" hidden><h2>Tu código privado</h2><label>PIN de 6 números</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" maxlength="6"><button class="primary" id="enter">Abrir Mi Administración</button><p class="hint">La sesión privada caduca después de 30 minutos. No afecta el acceso normal de Uki.</p></section>
 <section id="app" hidden>
-<details class="card" id="avisosDuenos" hidden><summary>🔔 Avisos de cierres e inventario</summary><p class="hint" data-aviso-estado role="status">Preparando avisos…</p><div class="row"><button class="soft" type="button" data-aviso-activar disabled>Activar en este equipo</button><button class="soft" type="button" data-aviso-prueba disabled>Enviar prueba</button><button class="soft" type="button" data-aviso-desactivar disabled>Desactivar</button></div></details>
+
 <section id="filterCard" class="card">
 <div class="row"><strong>🏢 Todos nuestros negocios</strong><span class="pill">Solo dueños</span></div>
 <p class="hint">Vista general compartida por los dueños. Los filtros son opcionales y no necesitas cambiar de acceso para ver otros locales.</p>
@@ -304,12 +330,20 @@ nav button{font-size:10px;min-width:0}
 <div class="grid2"><div><label>Desde</label><input id="from" type="date"></div><div><label>Hasta</label><input id="to" type="date"></div></div></details>
 <button class="soft" id="refresh">Actualizar resultados</button></details></section>
 <section class="view" id="v-resumen">
-
 <div class="welcome owner-welcome owner-today">
  <span class="owner-eyebrow">MI ADMINISTRACIÓN</span>
- <h2 id="ownerHomeTitle">Hoy</h2>
- <p id="ownerHomePeriod" class="hint"></p>
- <button id="ownerBackToday" class="soft" type="button" hidden>Volver a hoy</button>
+ <h2>Hoy en mis locales</h2>
+</div>
+<div class="owner-ops-heading">
+ <p id="ownerOpsDate" class="hint"></p>
+ <button class="soft" id="ownerOpsReload" type="button">Actualizar hoy</button>
+</div>
+<p id="ownerOpsStatus" class="hint" role="status"></p>
+<div id="ownerOpsStores" class="owner-ops-grid"></div>
+<p class="hint">El envío de pedidos para el reporte de inventario no representa todos los pedidos ni los cobros de caja.</p>
+<div class="owner-ops-actions" aria-label="Ir al detalle de los locales">
+ <button type="button" class="soft" data-go="locales">Ventas, cierres e inventario</button>
+ <button type="button" class="soft" data-go="recepciones">Mercadería recibida</button>
 </div>
 <section class="card" id="ukiVencimientosInicio" aria-label="Control de cuentas pendientes">
 <h2 style="font-size:18px;margin:0 0 6px">Pendientes</h2>
@@ -317,6 +351,16 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiAlertaPagos" role="status" aria-live="polite"><p class="hint">Verificando vencimientos…</p></div>
 <button type="button" class="soft" data-go="gastos">Ver cuentas por pagar</button>
 </section>
+<details class="card" id="avisosDuenos" hidden><summary>🔔 Avisos de cierres e inventario</summary><p class="hint" data-aviso-estado role="status">Preparando avisos…</p><div class="row"><button class="soft" type="button" data-aviso-activar disabled>Activar en este equipo</button><button class="soft" type="button" data-aviso-prueba disabled>Enviar prueba</button><button class="soft" type="button" data-aviso-desactivar disabled>Desactivar</button></div></details>
+</section>
+<section class="view" id="v-estadisticas" hidden>
+<div class="welcome owner-welcome owner-today">
+ <span class="owner-eyebrow">RESULTADOS DEL NEGOCIO</span>
+ <h2>Estadísticas</h2>
+ <p id="ownerHomeTitle" class="hint"></p>
+ <p id="ownerHomePeriod" class="hint"></p>
+ <button id="ownerBackToday" class="soft" type="button" hidden>Volver a hoy</button>
+</div>
 <details class="card owner-finance-card" open><summary>Totales juntos</summary>
 <details class="owner-hint-collapsible"><summary>ℹ️ Acerca de estos totales</summary><p>Incluyen cierres finales y movimientos manuales. Los registros heredados de pruebas deben verificarse antes de tratarlos como operaciones reales. Si una compra ya figura como gasto de caja, hay que conciliarla para evitar contarla dos veces. Los retiros personales no se consideran gastos operativos.</p></details>
 <p id="ownerCombinedScope" class="hint"></p><p class="hint" id="ukiPeriodoResumen">Período seleccionado</p>
@@ -338,11 +382,14 @@ nav button{font-size:10px;min-width:0}
 <p class="hint">Estos movimientos no se mezclan con los gastos operativos ni con las ventas. Las inversiones pendientes se muestran como obligaciones por pagar.</p>
 </details>
 <p class="hint">Resultado preliminar del período: <b id="m-resultado">—</b>. No es utilidad ni saldo de caja.</p></details>
-<button id="ukiGoTodasVentas" type="button" class="soft owner-sales-link">Revisar locales</button>
+<div class="owner-ops-actions" aria-label="Herramientas de estadísticas">
+ <button id="ukiGoTodasVentas" type="button" class="soft">Comparar los locales</button>
+ <button type="button" class="soft" data-go="recetas">Recetas y costos</button><button type="button" class="soft" data-go="informes">Informes y respaldos</button>
+</div>
 </section>
 <section class="view" id="v-admin" hidden>
-<div class="welcome owner-welcome"><h2>Administración</h2><p class="hint">Una sola planilla de gastos y facturas. Los generales no se asignan a un local.</p></div>
-<div class="card" id="ownerLedgerTools"><button class="primary" type="button" data-owner-entry="gasto">Agregar gasto</button><button class="soft" type="button" data-owner-entry="factura">Subir factura</button><button class="soft" type="button" data-owner-entry="historial">Historial de facturas</button><button class="soft" type="button" data-owner-entry="pagos">Ver todos los vencimientos</button></div>
+<div class="welcome owner-welcome"><h2>Finanzas</h2><p class="hint">Compras, facturas, gastos y pagos en un solo lugar. Los gastos generales quedan separados de los locales.</p></div>
+<div class="card" id="ownerLedgerTools"><button class="primary" type="button" data-owner-entry="gasto">Agregar gasto</button><button class="soft" type="button" data-owner-entry="factura">Subir factura</button><button class="soft" type="button" data-owner-entry="historial">Compras y facturas</button><button class="soft" type="button" data-go="recepciones">Entradas del equipo</button><button class="soft" type="button" data-owner-entry="pagos">Ver todos los vencimientos</button></div>
 <section class="card" aria-labelledby="ownerLedgerTitle">
 <h2 id="ownerLedgerTitle">Gastos y facturas</h2>
 <div class="grid2"><div><label for="ownerLedgerScope">Corresponde a</label><select id="ownerLedgerScope"><option value="">Todos los locales</option><option value="general">Solo gastos generales</option></select></div>
@@ -422,7 +469,7 @@ nav button{font-size:10px;min-width:0}
 <div id="recent"></div>
 </details>
 </section>
-<section class="view" id="v-gastos" hidden><button class="soft owner-return" type="button" data-go="admin">Volver a Administración</button>
+<section class="view" id="v-gastos" hidden><button class="soft owner-return" type="button" data-go="admin">Volver a Finanzas</button>
 <section class="card" id="ukiCuentasPorPagar">
 <div class="eyebrow">CONTROL DE PAGOS PENDIENTES</div>
 <h2>📅 Cuentas por pagar</h2>
@@ -478,14 +525,14 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiPatrimonioDetalle"></div>
 </details>
 </div></section>
-<section class="view" id="v-facturas" hidden><button class="soft owner-return" type="button" data-go="admin">Volver a Administración</button>
+<section class="view" id="v-facturas" hidden><button class="soft owner-return" type="button" data-go="admin">Volver a Finanzas</button>
 <div class="card" id="purchaseNavigation">
 <div class="eyebrow">ADMINISTRACIÓN GENERAL DE COMPRAS</div>
-<h2>Compras de todos los negocios</h2>
+<h2>Compras y facturas</h2>
 <p class="hint">Primero verás el historial completo. Registra una nueva compra solo cuando lo necesites.</p>
 <div class="row" style="gap:8px;flex-wrap:wrap">
 <button class="primary" id="showPurchaseHistory" type="button">📖 Ver historial</button>
-<button class="soft" id="showPurchaseForm" type="button">＋ Registrar compra</button></div>
+<button class="soft" id="showPurchaseForm" type="button">＋ Registrar compra</button><button class="soft" type="button" data-go="recepciones">Entradas del equipo</button></div>
 </div>
 <div class="card" id="purchaseEntry" hidden>
 <div class="eyebrow">CONTROL POR RAZÓN SOCIAL</div><h2>🧾 Registrar una factura de compra</h2>
@@ -582,7 +629,43 @@ nav button{font-size:10px;min-width:0}
 <details open><summary>📖 Todas las facturas registradas</summary><div id="invoicePurchaseList"></div></details>
 <details><summary>📎 Fotografías y documentos guardados</summary><div id="docList"></div></details>
 </div></section>
-<section class="view" id="v-negocios" hidden><h2 class="owner-tools-title">Herramientas de administración</h2>
+<section class="view" id="v-recepciones" hidden>
+<button class="soft owner-return" type="button" data-go="admin">Volver a Finanzas</button>
+<div class="welcome owner-welcome"><h2>Entradas del equipo</h2><p class="hint">Movimientos ya guardados en inventario. Consultarlos no agrega stock ni registra un gasto.</p></div>
+<section class="card">
+ <label for="ownerReceiptBranch">Bodega</label><select id="ownerReceiptBranch">
+  <option value="serena">La Serena</option>
+  <option value="arica">Uki · Regimiento Arica</option>
+ </select>
+ <div class="grid2"><div><label for="ownerReceiptFrom">Desde</label><input id="ownerReceiptFrom" type="date"></div>
+ <div><label for="ownerReceiptTo">Hasta</label><input id="ownerReceiptTo" type="date"></div></div>
+ <button class="primary" type="button" id="ownerReceiptReload">Consultar entradas</button>
+ <p class="hint" id="ownerReceiptsStatus" role="status"></p>
+</section>
+<section class="card">
+ <h3>Mercadería recibida</h3><div id="ownerReceiptRows"></div>
+</section>
+<details class="card" open>
+ <summary>Recepciones con folio de factura</summary>
+ <p class="hint">Muestra el avance de las líneas que el equipo registró con ese folio, no necesariamente toda la factura. Estas cantidades ya están en los movimientos de inventario y no se suman otra vez. El estado de pago se consulta en Compras.</p>
+ <div id="ownerReceiptInvoices"></div>
+</details>
+</section>
+<section class="view" id="v-negocios" hidden>
+<div class="welcome owner-welcome"><h2>Equipo y organización</h2><p class="hint">Consulta registros del equipo y organiza tus negocios y sucursales.</p></div>
+<div class="owner-ops-actions">
+ <button class="soft" type="button" data-go="recepciones">Ver quién recibió mercadería</button>
+ <button class="soft" type="button" data-go="locales">Ver cierres e inventario</button>
+ <button class="soft" type="button" id="ownerTeamNotices" hidden>Avisos en mi teléfono</button>
+</div>
+
+<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios y sucursales.</p><div id="businessList"></div>
+<details><summary>＋ Agregar negocio</summary><label>Nombre</label><input id="newBizName" placeholder="Ej.: Crepe Pop"><label>Razón social de referencia (opcional)</label><input id="newBizReason"><p class="hint">Para el control contable, registra y vincula la razón social desde Facturas.</p><button class="primary" id="newBiz">Crear negocio</button></details>
+<details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></div>
+</section>
+<section class="view" id="v-informes" hidden>
+<button class="soft owner-return" type="button" data-go="estadisticas">Volver a Estadísticas</button>
+
 <details class="card" id="ukiInformesDuenos">
 <summary>📄 Informes privados · PDF, Excel y WhatsApp</summary>
 <p class="hint">Usa las fechas y el negocio seleccionados arriba. Los pagos pendientes se incluyen de todas las fechas. Los informes se generan solo al solicitarlos y no se guardan en el servidor.</p>
@@ -603,9 +686,6 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiArchivoControlAdmin" role="status" aria-live="polite"></div>
 <div id="ukiArchivoMesesAdmin"></div>
 </details>
-<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios y sucursales.</p><div id="businessList"></div>
-<details><summary>＋ Agregar negocio</summary><label>Nombre</label><input id="newBizName" placeholder="Ej.: Crepe Pop"><label>Razón social de referencia (opcional)</label><input id="newBizReason"><p class="hint">Para el control contable, registra y vincula la razón social desde Facturas.</p><button class="primary" id="newBiz">Crear negocio</button></details>
-<details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></div>
 </section>
 
 <section class="view" id="v-recetas" hidden>
@@ -792,7 +872,7 @@ nav button{font-size:10px;min-width:0}
 </details></details>
 </section>
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
-</main><nav id="tabs" hidden><button data-tab="resumen" class="active"><i>⌂</i>Inicio</button><button data-tab="admin"><i>▣</i>Administración</button><button data-tab="locales"><i>⌖</i>Locales</button><button data-tab="recetas"><i>▤</i>Recetas y costos</button><button data-tab="negocios"><i>◫</i>Más</button></nav>
+</main><nav id="tabs" aria-label="Mi Administración" hidden><button data-tab="resumen" class="active" aria-current="page"><i aria-hidden="true">⌂</i>Hoy</button><button data-tab="admin"><i aria-hidden="true">▣</i>Finanzas</button><button data-tab="estadisticas"><i aria-hidden="true">▥</i>Estadísticas</button><button data-tab="negocios"><i aria-hidden="true">◫</i>Equipo</button></nav>
 <script src="/uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2"></script>
 <script src="/mi-administracion-avisos.js?v=20261129"></script>
 <script type="module">
@@ -802,6 +882,7 @@ import {crearControlCompras} from "./mi-administracion-compras.js?v=general-v5";
 import {unirVentasDuenos} from "./uki-duenos-ventas-unificadas-qa.mjs";
 import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261122";
 import {construirInforme,generarXLSX,generarPDF,compartirWhatsApp} from "./mi-administracion-informes.js?v=duenos-reporte-v1";
+import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs";
 const app=initializeApp({apiKey:"AIzaSyCS05MCZdbCwN-PPg7eOSd43JIG-uWYIeA",authDomain:"uki-panel-f4909.firebaseapp.com",projectId:"uki-panel-f4909",appId:"1:1070481165758:web:b8f0f9ff40caf5b8ac7def"});
 const auth=getAuth(app),$=id=>document.getElementById(id);
 let cierresConfirmadosUki=[],errorConsultaCierresUki='';
@@ -1320,7 +1401,7 @@ async function cargarCierresRomoQA(desde,hasta,mostrar=true){
 }
 $('romoCierresActualizarQA').onclick=()=>void refresh();
 const UKI_DUENOS_CIERRES_URL='https://uki-sushi-inventario.vercel.app/api/mi-administracion-live';
-let ukiCierresQAConsulta=0;
+let ukiCierresQAConsulta=0,ownerClosurePeriod=null;
 async function cargarCierresUki(desde,hasta){
  const consultaRomo=session&&auth.currentUser?cargarCierresRomoQA(desde,hasta,false):Promise.resolve();
  const seq=++ukiCierresQAConsulta,arica=$('ukiAutoArica'),serena=$('ukiAutoSerena');
@@ -1354,7 +1435,11 @@ async function cargarCierresUki(desde,hasta){
   cierresConfirmadosUki=[];
  }
  await consultaRomo;
- if(seq===ukiCierresQAConsulta&&session)mostrarVentasFinancieras();
+ if(seq===ukiCierresQAConsulta&&session){
+  ownerClosurePeriod={desde,hasta,session};
+  mostrarVentasFinancieras();
+  vistaOperacion.mostrarCierres();
+ }
 }
 
 let session="",businesses=[],branches=[],razones=[],vinculos=[],transactions=[],docs=[],tab='resumen';
@@ -1367,12 +1452,16 @@ const avisosDuenos=location.origin==='https://uki-sushi-inventario.vercel.app'&&
  root:$('avisosDuenos'),call:(operacion,fields={})=>api('avisos_duenos',{...fields,operacion}),
  openSection:section=>{
   if($('app').hidden)return;
-  if(section==='inventario')$('ownerGoStock').click();
+  if(section==='inventario'){switchTab('locales');$('ownerGoStock').click();}
   else if(section==='cierres')document.querySelector('[data-go="ventas"]')?.click();
   else switchTab('resumen');
  }
 });
-if(avisosDuenos)$('avisosDuenos').hidden=false;
+if(avisosDuenos){
+ $('avisosDuenos').hidden=false;
+ $('ownerTeamNotices').hidden=false;
+ $('ownerTeamNotices').onclick=()=>{switchTab('resumen');$('avisosDuenos').open=true;$('avisosDuenos').scrollIntoView({behavior:'smooth',block:'start'});};
+}
 const notify=(msg,type='')=>{$('notice').textContent=msg;$('notice').className=type;};
 async function api(action,fields={}){
  if(!auth.currentUser)throw Error('Primero inicia Google.');
@@ -1384,6 +1473,20 @@ async function api(action,fields={}){
  if(!response.ok||!data.ok)throw Error(data.error||'No se pudo completar.');
  return data;
 }
+const vistaOperacion=crearVistaOperacion({$,
+ api:async(action,data)=>{
+  const active=session;
+  try{return await api(action,data);}
+  catch(error){if(active&&session===active&&/Introduce el código privado/.test(error.message))lock();throw error;}
+ },getSession:()=>session,today,isTodayView:()=>tab==='resumen'&&!$('app').hidden,
+ onManualToday:()=>{const dia=today();if(value('from')<=dia&&value('to')>=dia)void refresh();},
+ getClosures:dia=>{
+  if(!ownerClosurePeriod||ownerClosurePeriod.session!==session||dia<ownerClosurePeriod.desde||dia>ownerClosurePeriod.hasta)return {};
+  const count=list=>list.filter(x=>x.fecha_operativa===dia).length;
+  return {'uki:arica':errorConsultaCierresUki?null:count(cierresConfirmadosUki.filter(x=>x.branch==='arica')),
+   'uki:serena':errorConsultaCierresUki?null:count(cierresConfirmadosUki.filter(x=>x.branch==='serena')),
+   'romo:serena':romoCierresConsultaValidaQA?count(cierresConfirmadosRomoQA):null};
+ }});
 window.ukiRecetasPrivadas={
  consultar:ambito=>api('recetas_estandar_listar',{ambito}),
  guardar:payload=>api('recetas_estandar_guardar',payload),
@@ -1604,18 +1707,25 @@ function vistaCompras(modo,desplazar=true){
 }
 function switchTab(name){
  entradaPlanilla='';
+ if(name!=='resumen')vistaOperacion.cerrarHoy();
  tab=name;
 
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
- $('filterCard').hidden=!['ventas','negocios','gastos'].includes(name)&&!(name==='recetas'&&$('ukiCosteoResumen').open);
+ $('filterCard').hidden=!['ventas','informes','gastos','estadisticas'].includes(name)&&!(name==='recetas'&&$('ukiCosteoResumen').open);
  if(name==='ventas')$('ownerSaleForm').hidden=true;
- const principal=({ventas:'locales',gastos:'admin',facturas:'admin'})[name]||name;
- for(const btn of document.querySelectorAll('[data-tab]'))btn.classList.toggle('active',btn.dataset.tab===principal);
+ const principal=({ventas:'estadisticas',locales:'estadisticas',recetas:'estadisticas',informes:'estadisticas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
+ for(const btn of document.querySelectorAll('[data-tab]')){
+  const active=btn.dataset.tab===principal;
+  btn.classList.toggle('active',active);
+  if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
+ }
  syncSelectedBusiness(name);
  window.scrollTo({top:0,behavior:'smooth'});
  if(name==='facturas'){vistaCompras('historial',false);void loadDocs();}
  if(name==='recetas')abrirPlanillaRecetas();
  if(name==='admin')void cargarPlanillaDueños();
+ if(name==='resumen')vistaOperacion.abrirHoy();
+ if(name==='recepciones')vistaOperacion.abrirRecepciones();
 }
 $('ukiCosteoResumen').addEventListener('toggle',()=>{
  if(tab==='recetas')$('filterCard').hidden=!$('ukiCosteoResumen').open;
@@ -1646,7 +1756,7 @@ function syncOwnerLocalView(){
 function cambiarLocalDueños(target){
  const binding=target?ownerLocalBinding(target):null;
  if(target&&!binding){
-  syncOwnerLocalView();notify('Este local aún no está vinculado en Más → Mis negocios y locales.','error');return false;
+  syncOwnerLocalView();notify('Este local aún no está vinculado en Equipo → Mis negocios y locales.','error');return false;
  }
  $('scopeBusiness').value=String(binding?.business.id||'');
  chooseBranch('scopeBranch',currentBiz(),'Todas las sucursales');
@@ -2173,8 +2283,8 @@ async function refresh(){
  pendientes.textContent='Verificando vencimientos…';
  const seq=++refreshFinSeq,privateSession=session;
  // Invalida consultas anteriores antes de cambiar filtros.
- ++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;
- limpiarInformes();
+ ++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;ownerClosurePeriod=null;
+ vistaOperacion.mostrarCierres();limpiarInformes();
  movimientosFinancierosCargadosQA=false;romoMovimientosConciliacion=[];
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  const params={negocio_id:currentBiz()||null,sucursal_id:currentBranch()||null,razon_social_id:value('scopeRazon')||'todos',desde:value('from'),hasta:value('to')};
@@ -3046,7 +3156,7 @@ document.querySelectorAll('[data-owner-period]').forEach(btn=>btn.onclick=()=>{
  void refresh();
 });
 $('ukiAbrirFechas').onclick=()=>{
- if(tab==='resumen')switchTab('ventas');$('globalAdvanced').open=true;$('dateFilters').open=true;
+ $('globalAdvanced').open=true;$('dateFilters').open=true;
  $('filterCard').scrollIntoView({behavior:'smooth',block:'start'});
 };
 $('ownerBackToday').onclick=()=>{ $('from').value=$('to').value=today();void refresh(); };
@@ -3068,8 +3178,8 @@ function marcarPeriodoSeleccionado(){
   boton.setAttribute('aria-pressed',String(desde===primero&&hasta===hoy));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else avisosDuenos?.clear?.();}
-function lock(){session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();avisosDuenos?.clear?.();}}
+function lock(){session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
  if($('romoCierresFilasQA'))$('romoCierresFilasQA').replaceChildren();
@@ -3100,7 +3210,7 @@ $('enter').onclick=()=>safe('enter',async()=>{
 });
 $('exit').onclick=async()=>{
  if(session)try{await api('salir')}catch{}
- session='';limpiarPlanillaRecetas();limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
+ session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
 };
 // El fragmento nunca viaja al servidor y se conserva mientras Google completa
 // su inicio de sesión (Safari puede recargar la página durante ese proceso).
