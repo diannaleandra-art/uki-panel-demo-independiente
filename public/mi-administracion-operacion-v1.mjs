@@ -12,7 +12,7 @@ const formatted=(d,fmt=full)=>Number.isFinite(Date.parse(d))?fmt.format(new Date
 const pretty=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?s.split('-').reverse().join('/'):'';
 const quantity=(qty,unit)=>qty!=null&&Number.isFinite(Number(qty))?number.format(qty)+(unit?' '+unit:' · unidad no registrada'):'Cantidad no verificable';
 
-export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true,getClosures=()=>({}),onManualToday=()=>{},doc=document,confirmar=message=>globalThis.confirm(message)}){
+export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true,getClosures=()=>({}),onManualToday=()=>{},onConsultarHoy=()=>{},doc=document,confirmar=message=>globalThis.confirm(message)}){
  let hoySeq=0,receiptsSeq=0,timer,last=null;
  const add=(parent,tag,msg,cls='')=>{
   const el=doc.createElement(tag);el.textContent=msg;if(cls)el.className=cls;parent.append(el);return el;
@@ -58,6 +58,7 @@ export function crearVistaOperacion({$,api,getSession,today,isTodayView=()=>true
   const seq=++hoySeq,valid=()=>seq===hoySeq&&activa===getSession()&&isTodayView();
   const btn=$('ownerOpsReload'),status=$('ownerOpsStatus');
   btn.disabled=true;if(!last||manual)status.textContent='Consultando los locales…';
+  onConsultarHoy({manual});
   try{
    const data=await api('hoy_operacion');
    if(!valid())return;

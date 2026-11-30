@@ -59,11 +59,12 @@ test('se conserva el acceso de dueños y las funciones anteriores quedan en ruta
  const api=fs.readFileSync('api/mi-administracion-live.js','utf8');
  assert.ok(api.indexOf("if(!await authorized")<api.indexOf("if(action==='hoy_operacion'"));
  const html=fs.readFileSync('public/mi-administracion-duenos.html','utf8');
- for(const [id,nav] of [['resumen','Hoy'],['admin','Finanzas'],['estadisticas','Estadísticas'],['negocios','Equipo']]){
+ for(const [id,nav] of [['resumen','Hoy'],['admin','Finanzas'],['ventas','Ventas'],['negocios','Equipo']]){
   assert.match(html,new RegExp('id="v-'+id+'"'));
   assert.match(html,new RegExp('data-tab="'+id+'"[^>]*><i[^>]*>[^<]+</i>'+nav));
  }
- for(const route of ['recetas','informes','recepciones','locales','gastos'])assert.match(html,new RegExp('data-go="'+route+'"'));
+ assert.match(html,/data-tab="locales" aria-label="Operación locales"/);
+ for(const route of ['recetas','informes','recepciones','locales','gastos','estadisticas'])assert.match(html,new RegExp('data-go="'+route+'"'));
  assert.match(html,/data-owner-entry="factura"/);
  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);

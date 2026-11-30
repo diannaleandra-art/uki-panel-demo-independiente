@@ -15,12 +15,16 @@ test('calendarios únicos siempre a mano, los informes validan fechas y el equip
  assert.doesNotThrow(()=>new vm.Script(html.split('<script type="module">')[1].split('</script>')[0].replace(/^import[^\n]*\n/gm,'')));
  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
 });
-test('recetas se abre desde Finanzas y separa el trabajo diario de las herramientas',()=>{
+test('recetas se abre desde Operación locales y separa el trabajo diario de las herramientas',()=>{
  const html=fs.readFileSync('public/mi-administracion-duenos.html','utf8');
  const stats=html.slice(html.indexOf('id="v-estadisticas"'),html.indexOf('id="v-admin"'));
  const finance=html.slice(html.indexOf('id="v-admin"'),html.indexOf('id="v-locales"'));
  assert.doesNotMatch(stats,/data-go="recetas"/);
- assert.match(finance,/data-go="recetas"/);
+ assert.doesNotMatch(finance,/data-go="recetas"/);
+ const locales=html.slice(html.indexOf('id="v-locales"'),html.indexOf('id="v-ventas"'));
+ assert.match(locales,/<h2>Operación locales<\/h2>/);
+ assert.match(locales,/data-go="recetas"/);
+ assert.match(html,/<button type="button" class="soft owner-return" data-go="locales">Volver a Operación locales<\/button>/);
  assert.match(html,/id="ownerRecipeCostView">/);
  assert.match(html,/id="ownerRecipeGramsView" hidden>/);
  assert.match(html,/id="ownerRecipeToolsView" hidden>/);

@@ -45,6 +45,7 @@ test('consolidado, tres locales, parte asignada y pago sobre la misma fila',asyn
  assert.equal(cells().filter(x=>x.tag==='tbody')[0].items.length,1);
  assert.ok(cells().some(x=>x.textContent==='$9000'));
  assert.deepEqual($('ownerLedgerScope').options.map(o=>o.value),['','general','arica','serena','romo']);
+ assert.equal($('ownerLedgerScope').options[0].name,'Todos, incluye generales');
  $('ownerLedgerScope').value='romo';
  await run('cargarPlanillaDueños()');
  assert.ok(cells().some(x=>x.textContent==='$3000'));

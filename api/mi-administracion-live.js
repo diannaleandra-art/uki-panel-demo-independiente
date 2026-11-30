@@ -230,6 +230,16 @@ module.exports=async(req,res)=>{
     throw error;
    }
   }
+  if(action==='actividad_locales_duenos'){
+   if(!['actividad','caja'].includes(body.vista))return fail(res,400,'Vista de locales inválida.');
+   const url=require('../lib/uki-inventario-db-live.cjs').url();
+   const inventory=url?require('@neondatabase/serverless').neon(url):null;
+   const datos=await require('../lib/mi-administracion-actividad-v1.cjs').actividadLocales(inventory,{
+    shared:process.env.UKI_BODEGA_SERENA_COMPARTIDA==='true',authorization:req.headers.authorization,
+    includeStock:body.vista==='actividad'
+   });
+   return ok(res,datos);
+  }
   if(action==='hoy_operacion' || action==='recepciones_equipo'){
    const ops=require('../lib/mi-administracion-operacion-v1.cjs');
    const url=require('../lib/uki-inventario-db-live.cjs').url();

@@ -284,8 +284,37 @@ nav button{font-size:10px;min-width:0}
 #ownerRecipeEdit{scroll-margin-top:120px}
 </style>
 <style>
-#tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
-#tabs button{font-size:clamp(10px,3vw,13px)}
+#tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+#tabs button{font-size:clamp(10px,2.9vw,13px);padding-inline:2px;line-height:1.1;min-width:0}
+#tabs [data-tab="locales"] span{display:block}
+.owner-activity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 15px}
+.owner-activity-card{display:grid;align-content:start;gap:5px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fffcf8;min-width:0}
+.owner-activity-card h4{margin:0;font-size:14px}
+.owner-activity-card p{margin:2px 0}
+.owner-cash-value{font-size:19px}
+.owner-activity-detail{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.owner-activity-detail summary,.owner-activity-empty{font-size:13px}
+.owner-activity-empty{color:#664c39}
+.owner-activity-list{list-style:none;margin:5px 0;padding:0}
+.owner-activity-list li{display:grid;gap:1px;padding:5px 0}
+.owner-activity-list small{color:#624c3a;line-height:1.45}
+.owner-sales-daily{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px;margin:7px 0 10px}
+.owner-sales-daily th,.owner-sales-daily td{padding:9px 5px;border-bottom:1px solid var(--line);text-align:right}
+.owner-sales-daily th:first-child,.owner-sales-daily td:first-child{text-align:left}
+.owner-sale-row summary{line-height:1.5}
+.owner-sale-row summary small{margin-inline:4px;color:#614b38}
+.owner-sales-links{margin:0 0 12px}
+.owner-today-links{margin:7px 0 10px}
+#ownerTodayCashTitle,#ownerSalesCashTitle{scroll-margin-top:90px}
+@media(max-width:380px){
+ .owner-sales-heading{align-items:flex-start;flex-direction:column;gap:4px}
+ .owner-sales-daily{table-layout:fixed;font-size:11px}
+ .owner-sales-daily th,.owner-sales-daily td{padding-inline:3px;overflow-wrap:anywhere}
+ .owner-sales-daily th:nth-child(1){width:24%}
+ .owner-sales-daily th:nth-child(2){width:27%}
+ .owner-sales-daily th:nth-child(3){width:16%}
+}
+@media(max-width:620px){.owner-activity-grid{grid-template-columns:1fr}}
 #tabs button:focus-visible,.owner-ops-line:focus-visible{outline:2px solid #764a2c;outline-offset:2px}
 .owner-ops-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .owner-ops-grid .card{margin:0;min-width:0}
@@ -369,12 +398,20 @@ nav button{font-size:10px;min-width:0}
  <button class="soft" id="ownerOpsReload" type="button">Actualizar hoy</button>
 </div>
 <p id="ownerOpsStatus" class="hint" role="status"></p>
+<div class="owner-today-links"><button type="button" class="soft" id="ownerTodayCashJump" aria-controls="ownerTodayActivity">Ver caja y mercadería</button></div>
 <div id="ownerOpsStores" class="owner-ops-grid"></div>
 <p class="hint">Cada caja se muestra por separado. Los pedidos y cobros se actualizan cuando el local confirma el guardado. No incluyen solicitudes de carta sin aceptar. “Cobrado” es lo registrado en el turno, no un saldo bancario.</p>
 <div class="owner-ops-actions" aria-label="Ir al detalle de los locales">
- <button type="button" class="soft" data-go="locales">Ventas, cierres e inventario</button>
- <button type="button" class="soft" data-go="recepciones">Mercadería recibida</button>
+ <button type="button" class="soft" data-go="ventas">Ventas y cierres</button>
+ <button type="button" class="soft" data-go="locales">Operación locales</button>
 </div>
+<section class="card" aria-labelledby="ownerTodayCashTitle">
+ <h3 id="ownerTodayCashTitle" tabindex="-1">Efectivo acumulado y movimientos de hoy</h3>
+ <p class="hint">El saldo de efectivo puede incluir días anteriores. Los gastos, entradas y traspasos de efectivo son los registrados hoy en ese libro. Los gastos de cada cierre se consultan en Ventas.</p>
+ <p id="ownerTodayActivityStatus" class="hint" role="status"></p>
+ <div id="ownerTodayActivity"></div>
+ <div class="owner-ops-actions"><button type="button" class="soft" data-go="recepciones">Ver recepciones y facturas</button></div>
+</section>
 <section class="card" id="ukiVencimientosInicio" aria-label="Control de cuentas pendientes">
 <h2 style="font-size:18px;margin:0 0 6px">Pendientes</h2>
 <p class="hint">Cuentas por pagar de todas las fechas. Los totales de ventas y gastos tienen su propio período.</p>
@@ -413,7 +450,7 @@ nav button{font-size:10px;min-width:0}
 </div>
 </section>
 <section class="view" id="v-admin" hidden>
-<div class="welcome owner-welcome"><h2>Finanzas</h2><p class="hint">Compras, facturas, gastos y pagos en un solo lugar. Los gastos generales quedan separados de los locales.</p></div>
+<div class="welcome owner-welcome"><h2>Finanzas</h2><p class="hint">Compras, facturas, gastos y pagos. Al registrar un gasto, elige su sucursal o la opción General · sin sucursal.</p></div>
 <section class="card owner-finance-choices" aria-labelledby="ownerFinanzasGastosTitle">
 <h2 id="ownerFinanzasGastosTitle">Gastos y pagos</h2>
 <div id="ownerLedgerTools">
@@ -431,14 +468,9 @@ nav button{font-size:10px;min-width:0}
 <button class="soft" type="button" data-go="recepciones">Entradas del equipo</button>
 </div>
 </section>
-<section class="card owner-finance-choices" aria-labelledby="ownerFinanzasRecetasTitle">
-<h2 id="ownerFinanzasRecetasTitle">Costos de la carta</h2>
-<p class="hint">Para saber cuánto cuesta preparar un producto, consultar sus gramajes o probar un precio sin cambiar la carta.</p>
-<button type="button" class="soft" data-go="recetas">Recetas y costos</button>
-</section>
 <section class="card" aria-labelledby="ownerLedgerTitle">
 <h2 id="ownerLedgerTitle">Planilla mensual de gastos y facturas</h2>
-<div class="grid2"><div><label for="ownerLedgerScope">Corresponde a</label><select id="ownerLedgerScope"><option value="">Todos los locales</option><option value="general">Solo gastos generales</option></select></div>
+<div class="grid2"><div><label for="ownerLedgerScope">Corresponde a</label><select id="ownerLedgerScope"><option value="">Todos, incluye generales</option><option value="general">Solo gastos generales</option></select></div>
 <div><label for="ownerLedgerState">Estado</label><select id="ownerLedgerState"><option value="">Todos</option><option value="pendiente">Por pagar</option><option value="pagado">Pagados</option></select></div></div>
 <label for="ownerLedgerMonth">Mes de registro</label><input id="ownerLedgerMonth" type="month">
 <p id="ownerLedgerStatus" class="hint" role="status"></p>
@@ -446,7 +478,7 @@ nav button{font-size:10px;min-width:0}
 </section>
 </section>
 <section class="view" id="v-locales" hidden>
-<div class="welcome owner-welcome"><h2>Locales</h2><p class="hint">Elige una sucursal para consultar ventas, cierres e inventario.</p>
+<div class="welcome owner-welcome"><h2>Operación locales</h2><p class="hint">Recetas, costos, inventario y entradas de mercadería. También puedes ir a las ventas de un local.</p>
  <label for="ownerHomeLocal">Local</label>
  <select id="ownerHomeLocal">
   <option value="">Todos los locales</option>
@@ -456,6 +488,11 @@ nav button{font-size:10px;min-width:0}
   <option value="custom" hidden>Filtro avanzado activo</option>
  </select>
 </div>
+<section class="card" aria-labelledby="ownerOperacionRecetasTitle">
+ <h2 id="ownerOperacionRecetasTitle">Recetas y costos</h2>
+ <p class="hint">Consulta gramajes y costos de preparación o prueba un precio sin cambiar la carta.</p>
+ <div class="owner-ops-actions"><button type="button" class="soft" data-go="recetas">Abrir recetas y costos</button><button type="button" class="soft" data-go="recepciones">Entradas de mercadería</button></div>
+</section>
 <section class="owner-branches" aria-labelledby="ownerBranchTitle">
  <h2 id="ownerBranchTitle" class="owner-section-label">Ventas registradas y cierres</h2>
  <div class="owner-branch-grid">
@@ -475,15 +512,24 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiFisicoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
 </details>
 </section>
-<section class="view" id="v-ventas" hidden><button class="soft owner-return" type="button" data-go="locales">Volver a Locales</button>
+<section class="view" id="v-ventas" hidden>
+<div class="welcome owner-welcome"><h2>Ventas y cierres</h2><p class="hint">Revisa cuánto vendió cada local, sus cierres y el efectivo acumulado.</p></div>
+<div class="owner-ops-actions owner-sales-links" aria-label="Dentro de Ventas">
+ <button class="soft" type="button" id="ownerSalesCashJump" aria-controls="ownerSalesCash">Efectivo acumulado</button>
+ <button class="soft" type="button" data-go="informes">Informes</button>
+ <button class="soft" type="button" data-go="estadisticas">Estadísticas</button>
+</div>
 <div id="ownerVentasFilters"></div>
 <section class="card owner-sales-history" id="ukiOwnerListadoVentas">
-<div class="row owner-sales-heading" id="homeActions"><h2>Historial de ventas</h2>
+<div class="row owner-sales-heading" id="homeActions"><h2>Ventas del período</h2>
 <button class="soft" id="ownerAddSale" type="button">＋ Agregar venta manual</button></div>
 <p id="ownerSalesPeriod" class="hint"></p>
-<p class="hint">Cierres confirmados y ventas ingresadas manualmente. La consulta muestra hasta 250 movimientos.</p>
-<div id="ukiOwnerResumenDiario" style="margin:12px 0"></div><div id="ukiOwnerFinancierasLista"></div>
-
+<div class="metrics owner-sales-metrics">
+ <div class="metric"><small>Ventas registradas</small><b id="ownerVentaTotal">—</b></div>
+ <div class="metric"><small>Cierres incluidos</small><b id="ownerVentaCierres">—</b></div>
+</div>
+<div id="ukiOwnerResumenDiario"></div>
+<details class="owner-hint-collapsible" open><summary>Detalle de ventas y cierres</summary><div id="ukiOwnerFinancierasLista"></div></details>
 </section>
 <div class="card" id="ownerSaleForm" hidden>
 <button id="ownerCloseSale" class="soft" type="button">Volver al historial</button>
@@ -510,6 +556,13 @@ nav button{font-size:10px;min-width:0}
  <button class="soft" id="romoCierresActualizarQA" type="button">Actualizar cierres de Romo</button>
  <div class="owner-business-list" id="romoCierresFilasQA"></div>
 </details>
+<section class="card" id="ownerSalesCashPanel" aria-labelledby="ownerSalesCashTitle">
+ <h2 id="ownerSalesCashTitle" tabindex="-1">Efectivo acumulado</h2>
+ <p class="hint">Saldo actual del libro de efectivo por local. No es la venta del período seleccionado. Los movimientos que acompañan al saldo son de hoy.</p>
+ <button class="soft" type="button" id="ownerSalesCashReload">Actualizar efectivo</button>
+ <p id="ownerSalesCashStatus" class="hint" role="status"></p>
+ <div id="ownerSalesCash"></div>
+</section>
 <details class="card"><summary>💳 Ver ventas por medio de pago</summary><div id="mediosReport"><p class="muted">Aún sin datos.</p></div></details>
 <details class="card" id="movimientosGeneral"><summary>Últimos movimientos registrados</summary>
 <p class="hint">Aquí también aparecen las ventas manuales anteriores, aunque todavía no tengan razón social asignada.</p>
@@ -533,12 +586,11 @@ nav button{font-size:10px;min-width:0}
 <div id="ukiPendientesLista"><p class="hint">Consultando cuentas pendientes…</p></div>
 </section>
 <section class="card" id="ukiFormularioGasto" hidden>
-<div style="margin-top:14px"><div class="eyebrow">GASTOS Y COMPRAS</div><h2>💸 Registrar un gasto</h2><p class="steps">1. Elige el negocio y la sucursal. 2. Escribe el monto y el concepto. 3. Indica si está pagado o pendiente. Puedes adjuntar el comprobante.</p>
-<label>Negocio</label><select id="expenseBiz"></select>
-<label>Razón social que paga el gasto</label><select id="expenseRazon"><option value="">Selecciona razón social</option></select>
-<label for="expenseScope">¿A dónde corresponde el movimiento?</label>
-<select id="expenseScope"><option value="local">Gasto de un local</option><option value="general">Gasto general / sin sucursal</option></select>
-<div id="expenseBranchWrap"><label for="expenseBranch">Sucursal</label><select id="expenseBranch"></select></div>
+<div style="margin-top:14px"><div class="eyebrow">GASTOS Y COMPRAS</div><h2>💸 Registrar un gasto</h2><p class="steps">1. Elige el negocio y dónde corresponde el gasto. 2. Escribe el monto y el concepto. 3. Indica si está pagado o pendiente.</p>
+<label for="expenseBiz">Negocio</label><select id="expenseBiz"></select>
+<label for="expenseBranch">Sucursal o general</label><select id="expenseBranch" aria-describedby="expenseScopeHelp"><option value="">Elige una sucursal o General</option><option value="general">General · sin sucursal</option></select>
+<p class="hint" id="expenseScopeHelp">Usa General si el gasto corresponde al negocio y no a un local específico.</p>
+<label for="expenseRazon">Razón social que paga el gasto</label><select id="expenseRazon"><option value="">Selecciona razón social</option></select>
 <div class="grid2"><div><label for="expenseDate">Fecha</label><input type="date" id="expenseDate"></div><div><label>Monto ($)</label><input type="number" min="0" id="expenseAmount"></div></div>
 <label>Tipo</label><select id="expenseType"><option value="gasto">Gasto operativo</option><option value="compra">Compra de mercadería</option><option value="retiro">Retiro del dueño (separado de gastos)</option><option value="ingreso_extra">Ingreso extraordinario (no es venta)</option></select>
 <label>Categoría</label><select id="expenseCategory">
@@ -717,15 +769,21 @@ nav button{font-size:10px;min-width:0}
 <details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></details>
 </section>
 <section class="view" id="v-informes" hidden>
-<button class="soft owner-return" type="button" data-go="estadisticas">Volver a Estadísticas</button>
+<button class="soft owner-return" type="button" data-go="ventas">Volver a Ventas</button>
 
-<div class="welcome owner-welcome"><h2>Informes</h2><p class="hint">Elige las fechas y el local. Después prepara el informe y elige PDF, Excel o WhatsApp.</p></div>
+<div class="welcome owner-welcome"><h2>Informes de ventas y gastos</h2><p class="hint">Elige el período y el local. Revisa la vista previa antes de descargar o compartir.</p></div>
 <div id="ownerReportFilters"></div>
 <section class="card" id="ukiInformesDuenos" aria-labelledby="ownerReportDownload">
 <h2 id="ownerReportDownload">Descargar o compartir</h2>
-<p class="hint">Las cuentas por pagar se muestran aparte, aunque sean anteriores al período. Los cierres automáticos que exporta este informe son de Uki. Para Romo incluye los movimientos registrados en Finanzas.</p>
+<details class="owner-hint-collapsible"><summary>¿Qué incluye el archivo?</summary><p class="hint">El informe exporta los cierres automáticos de Uki y los movimientos de Finanzas. Los cierres automáticos de Romo se consultan en Ventas y no forman parte de este archivo. Las cuentas por pagar se muestran aparte, aunque sean anteriores al período.</p></details>
 <button type="button" class="primary owner-full-action" id="ukiPrepararInformes">Preparar informe</button>
 <p id="ukiInformeEstado" role="status" aria-live="polite" class="hint">Primero prepara los datos para habilitar las descargas.</p>
+<div id="ownerReportPreview" hidden>
+ <h3>Vista previa del archivo</h3>
+ <p id="ownerReportPreviewScope" class="hint"></p>
+ <div id="ownerReportPreviewTotals" class="metrics"></div>
+ <p class="hint">El resultado es preliminar. No representa utilidad contable ni saldo de efectivo. Los cierres automáticos de Romo se consultan en Ventas y no se incluyen en este archivo.</p>
+</div>
 <div class="owner-reports-actions">
 <button type="button" id="ukiExportarPDF" disabled>📕 PDF</button>
 <button type="button" id="ukiExportarExcel" disabled>📗 Excel</button>
@@ -744,7 +802,7 @@ nav button{font-size:10px;min-width:0}
 </section>
 
 <section class="view" id="v-recetas" hidden>
-<button type="button" class="soft owner-return" data-go="admin">Volver a Finanzas</button>
+<button type="button" class="soft owner-return" data-go="locales">Volver a Operación locales</button>
 <div class="welcome owner-welcome"><h2>Recetas y costos</h2><p class="hint">Consulta lo que cuesta preparar cada producto y las cantidades que usas. Esto no cambia la carta, los pedidos ni el inventario.</p></div>
 <div class="owner-ops-actions owner-recipe-nav" role="group" aria-label="Qué quieres consultar">
  <button type="button" class="soft" data-receta-seccion="costos" aria-pressed="true">Costos por producto</button>
@@ -942,7 +1000,7 @@ nav button{font-size:10px;min-width:0}
 </div>
 </section>
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
-</main><nav id="tabs" aria-label="Mi Administración" hidden><button data-tab="resumen" class="active" aria-current="page"><i aria-hidden="true">⌂</i>Hoy</button><button data-tab="admin"><i aria-hidden="true">▣</i>Finanzas</button><button data-tab="estadisticas"><i aria-hidden="true">▥</i>Estadísticas</button><button data-tab="negocios"><i aria-hidden="true">◫</i>Equipo</button></nav>
+</main><nav id="tabs" aria-label="Mi Administración" hidden><button data-tab="resumen" class="active" aria-current="page"><i aria-hidden="true">⌂</i>Hoy</button><button data-tab="ventas"><i aria-hidden="true">▥</i>Ventas</button><button data-tab="admin"><i aria-hidden="true">▣</i>Finanzas</button><button data-tab="locales" aria-label="Operación locales"><i aria-hidden="true">▤</i><span>Operación</span><span>locales</span></button><button data-tab="negocios"><i aria-hidden="true">◫</i>Equipo</button></nav>
 <script src="/uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2"></script>
 <script src="/mi-administracion-avisos.js?v=20261129"></script>
 <script type="module">
@@ -952,7 +1010,8 @@ import {crearControlCompras} from "./mi-administracion-compras.js?v=general-v5";
 import {unirVentasDuenos} from "./uki-duenos-ventas-unificadas-qa.mjs";
 import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261122";
 import {construirInforme,generarXLSX,generarPDF,compartirWhatsApp} from "./mi-administracion-informes.js?v=duenos-reporte-v1";
-import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs?v=2";
+import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs?v=3";
+import {crearVistaActividad} from "./mi-administracion-actividad-v1.mjs?v=1";
 const app=initializeApp({apiKey:"AIzaSyCS05MCZdbCwN-PPg7eOSd43JIG-uWYIeA",authDomain:"uki-panel-f4909.firebaseapp.com",projectId:"uki-panel-f4909",appId:"1:1070481165758:web:b8f0f9ff40caf5b8ac7def"});
 const auth=getAuth(app),$=id=>document.getElementById(id);
 let cierresConfirmadosUki=[],errorConsultaCierresUki='';
@@ -994,19 +1053,21 @@ function mostrarVentasFinancieras(){
  linea(data.manuales+' ventas registradas · '+vistaUki.cierresConfirmados+
   ' cierres Uki · '+romoVista.incluidos+
   ' cierres Romo conciliados · '+data.coincidencias+' coincidencias verificadas.');
- linea('Los cierres Romo confirmados se incorporan al resumen privado sin duplicar ventas manuales ni crear otro movimiento.');
+ if(data.coincidencias)linea('Los registros que coinciden con un cierre no se suman dos veces.');
  if(romoVista.motivo&&session&&auth.currentUser)linea(romoVista.motivo);
  if(romoVista.deliveryPorPagar)linea('Pagos a repartidores Romo incluidos en los gastos: '+pesos(romoVista.deliveryPorPagar));
  if(data.conflictos)linea(data.conflictos+' referencia(s) con importes distintos. Revisar conciliación.');
  if(errorConsultaCierresUki)linea(errorConsultaCierresUki+' Las ventas manuales siguen disponibles.');
  if(!data.items.length)linea('Sin ventas para estas fechas y filtros.');
  for(const item of data.items.slice(0,250)){
-  const box=document.createElement('div');box.className='line';
-  const head=document.createElement('strong');
-  head.textContent=item.fecha+' · '+pesos(item.importe)+' · '+item.origen;
+  const box=document.createElement('details');box.className='line owner-sale-row';
+  const head=document.createElement('summary');
+  const total=document.createElement('strong');total.textContent=pesos(item.importe);
+  const label=document.createElement('small');
+  label.textContent=[item.fecha.split('-').reverse().join('/'),item.sucursal,item.origen].filter(Boolean).join(' · ');
   const desc=document.createElement('p');desc.className='hint';
   desc.textContent=item.nombre+' · '+item.sucursal+(item.tipo==='manual'&&item.ref?' · Ref. '+item.ref:'');
-  box.append(head,desc);
+  head.append(total,label);box.append(head,desc);
   if(item.tipo==='manual')pintarAccionesManual(box,transactions.find(t=>String(t.id)===String(item.id)));
   if(item.tipo==='cierre'){
    const detalles=document.createElement('p');detalles.className='hint';
@@ -1148,6 +1209,8 @@ function actualizarResumenConCierres(data){
  const repartosPagados=total(cierresSumables,'delivery');
  const ventas=ventaManual+ventaAuto,gastos=gastoManual+gastosCierre+repartosPagados;
  $('m-ventas').textContent=pesos(ventas);
+ $('ownerVentaTotal').textContent=pesos(ventas);
+ $('ownerVentaCierres').textContent=cierresSumables.length.toLocaleString('es-CL');
  $('m-gastos').textContent=pesos(gastos);
  $('m-gastos-periodo').textContent=pesos(gastos+pendiente);
  $('m-pendiente-periodo').textContent=pesos(pendiente);
@@ -1189,13 +1252,18 @@ function actualizarResumenConCierres(data){
  pintarPatrimonio();
  const diario=$('ukiOwnerResumenDiario');diario.replaceChildren();
  if(dias.size){
-  const h=document.createElement('strong');h.textContent='📅 Ventas y gastos por fecha';diario.append(h);
-  for(const [fecha,v] of [...dias].sort((a,b)=>b[0].localeCompare(a[0]))){
-   const line=document.createElement('div');line.className='line';
-   line.textContent=fecha+' · Ventas: '+pesos(v.ventas)+' · Gastos y repartos: '+
-    pesos(v.gastos)+' · Resultado: '+pesos(v.ventas-v.gastos);
-   diario.append(line);
+  const table=document.createElement('table');table.className='owner-sales-daily';
+  table.setAttribute('aria-label','Ventas, cierres y gastos por día');
+  const head=table.createTHead().insertRow();
+  for(const label of ['Fecha','Ventas','Cierres','Gastos y repartos']){
+   const cell=document.createElement('th');cell.scope='col';cell.textContent=label;head.append(cell);
   }
+  const body=table.createTBody();
+  for(const [fecha,v] of [...dias].sort((a,b)=>b[0].localeCompare(a[0]))){
+   const tr=body.insertRow();
+   for(const text of [fecha.split('-').reverse().join('/'),pesos(v.ventas),String(v.detalle),pesos(v.gastos)])tr.insertCell().textContent=text;
+  }
+  diario.append(table);
  }
 
  // El reporte se obtiene de las mismas cifras conciliadas, sin insertar gastos duplicados.
@@ -1543,12 +1611,16 @@ async function api(action,fields={}){
  if(!response.ok||!data.ok)throw Error(data.error||'No se pudo completar.');
  return data;
 }
+async function apiOperacion(action,data){
+ const active=session;
+ try{return await api(action,data);}
+ catch(error){if(active&&session===active&&/Introduce el código privado/.test(error.message))lock();throw error;}
+}
+const vistaActividad=crearVistaActividad({$,api:apiOperacion,getSession:()=>session,
+ esVisible:modo=>!$('app').hidden&&(modo==='actividad'?tab==='resumen':tab==='ventas')});
 const vistaOperacion=crearVistaOperacion({$,
- api:async(action,data)=>{
-  const active=session;
-  try{return await api(action,data);}
-  catch(error){if(active&&session===active&&/Introduce el código privado/.test(error.message))lock();throw error;}
- },getSession:()=>session,today,isTodayView:()=>tab==='resumen'&&!$('app').hidden,
+ api:apiOperacion,getSession:()=>session,today,isTodayView:()=>tab==='resumen'&&!$('app').hidden,
+ onConsultarHoy:params=>void vistaActividad.consultar('actividad',params),
  onManualToday:()=>{const dia=today();if(value('from')<=dia&&value('to')>=dia)void refresh();},
  getClosures:dia=>{
   if(!ownerClosurePeriod||ownerClosurePeriod.session!==session||dia<ownerClosurePeriod.desde||dia>ownerClosurePeriod.hasta)return {};
@@ -1565,7 +1637,11 @@ window.ukiRecetasPrivadas={
 const value=id=>$(id).value,amount=id=>{const n=Number(value(id)||0);if(!Number.isSafeInteger(n)||n<0||n>1000000000)throw Error('Importe inválido.');return n;};
 const selected=(id,label,arr)=>{const t=$(id);t.replaceChildren(new Option(label,''));arr.forEach(x=>t.add(new Option(x.nombre,x.id)));};
 function branchesFor(b){return branches.filter(x=>x.negocio_id===b);}
-function chooseBranch(id,b,label='Sin sucursal específica'){selected(id,label,branchesFor(b));}
+function chooseBranch(id,b,label='Sin sucursal específica'){
+ if(id==='expenseBranch'){
+  selected(id,'Elige una sucursal o General',[...branchesFor(b),{nombre:'General · sin sucursal',id:'general'}]);
+ }else selected(id,label,branchesFor(b));
+}
 function businessName(id){return businesses.find(b=>b.id===id)?.nombre||'Negocio';}
 function reasonName(id){return razones.find(r=>r.id===id)?.nombre||'Sin clasificar';}
 function optionsForReason(id,biz){
@@ -1602,7 +1678,7 @@ function options(){
  $(id).onchange=()=>{
   chooseBranch(branchId,value(id));
   if(id==='saleBiz')optionsForReason('saleRazon',value(id));
-  if(id==='expenseBiz')optionsForReason('expenseRazon',value(id));
+  if(id==='expenseBiz'){optionsForReason('expenseRazon',value(id));actualizarAlcanceGasto();}
  };
 });
  $('scopeBusiness').onchange=()=>{chooseBranch('scopeBranch',currentBiz(),'Todas las sucursales');void refresh();};
@@ -1731,16 +1807,16 @@ async function upload(file,b,s,kind,fecha,linked,proveedor){
  return api('guardar_documento',{...data,negocio_id:b,sucursal_id:s||null,tipo:kind,fecha_documento:fecha,movimiento_id:linked||null,proveedor:proveedor||''});
 }
 function actualizarAlcanceGasto(){
- const general=$('expenseScope').value==='general';
- $('expenseBranchWrap').hidden=general;
- if(general)$('expenseBranch').value='';
+ $('expenseScopeHelp').textContent=value('expenseBranch')==='general'?
+  'Se guardará para el negocio seleccionado, sin asignarlo a una sucursal.':
+  'Usa General si el gasto corresponde al negocio y no a un local específico.';
  const tipo=$('expenseType').value;
  $('ukiAyudaCategoria').textContent=
   tipo==='retiro'?'Los retiros se conservan en el historial, pero no se descuentan como gasto operativo.':
   tipo==='ingreso_extra'?'Este ingreso extraordinario se registra por separado: no es una venta.':
   'Si tienes factura, utiliza Compras; no registres la misma compra dos veces.';
 }
-$('expenseScope').onchange=actualizarAlcanceGasto;
+$('expenseBranch').onchange=actualizarAlcanceGasto;
 $('expenseType').onchange=actualizarAlcanceGasto;
 $('expensePending').onchange=()=>{
  const pending=$('expensePending').checked;
@@ -1820,7 +1896,7 @@ function switchTab(name){
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
  if(name==='gastos')mostrarSeccionGasto('pagos');else colocarFiltros();
  if(name==='ventas')$('ownerSaleForm').hidden=true;
- const principal=({ventas:'estadisticas',locales:'estadisticas',recetas:'admin',informes:'estadisticas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
+ const principal=({recetas:'locales',informes:'ventas',estadisticas:'ventas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
  for(const btn of document.querySelectorAll('[data-tab]')){
   const active=btn.dataset.tab===principal;
   btn.classList.toggle('active',active);
@@ -1833,6 +1909,7 @@ function switchTab(name){
  if(name==='admin')void cargarPlanillaDueños();
  if(name==='resumen')vistaOperacion.abrirHoy();
  if(name==='recepciones')vistaOperacion.abrirRecepciones();
+ if(name==='ventas')void vistaActividad.consultar('caja');
 }
 $('ukiCosteoResumen').addEventListener('toggle',()=>{
  if(tab==='recetas')colocarFiltros();
@@ -1873,6 +1950,15 @@ function cambiarLocalDueños(target){
 }
 $('ownerHomeLocal').onchange=()=>{const key=value('ownerHomeLocal');if(key!=='custom')cambiarLocalDueños(key);};
 $('ukiGoTodasVentas').onclick=()=>switchTab('locales');
+function irASeccionDueños(id){
+ const sectionTitle=$(id);
+ const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ sectionTitle.focus({preventScroll:true});
+ sectionTitle.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
+}
+$('ownerSalesCashJump').onclick=()=>irASeccionDueños('ownerSalesCashTitle');
+$('ownerTodayCashJump').onclick=()=>irASeccionDueños('ownerTodayCashTitle');
+$('ownerSalesCashReload').onclick=()=>void vistaActividad.consultar('caja',{manual:true});
 $('ownerGoStock').onclick=()=>{
  const panel=$('ukiControlConsumoFisico');panel.open=true;
  panel.scrollIntoView({behavior:'smooth',block:'start'});
@@ -1913,7 +1999,7 @@ async function cargarPlanillaDueños(){
  if(!session)return;
  const seq=++ownerLedgerRequest,privada=session;
  const select=$('ownerLedgerScope'),old=select.value;
- select.replaceChildren(new Option('Todos los locales',''),new Option('Solo gastos generales','general'));
+ select.replaceChildren(new Option('Todos, incluye generales',''),new Option('Solo gastos generales','general'));
  for(const l of branches)select.add(new Option(businessName(l.negocio_id)+' · '+l.nombre,l.id));
  if([...select.options].some(o=>o.value===old))select.value=old;
  const host=$('ownerLedgerRows'),status=$('ownerLedgerStatus'),mes=value('ownerLedgerMonth');
@@ -2378,6 +2464,9 @@ function renderPayments(rows){
  $('mediosReport').innerHTML=moneyRows(pagos)||'<p class="muted">No se ha registrado el desglose.</p>';
 }
 let refreshFinSeq=0;
+function limpiarVentasIndicadores(){
+ for(const id of ['ownerVentaTotal','ownerVentaCierres'])$(id).textContent='—';
+}
 async function refresh(){
  if(!session||!fechasDuenosValidas())return;
  limpiarCosteoResumen();
@@ -2385,6 +2474,7 @@ async function refresh(){
  for(const id of ['m-ventas','m-gastos','m-gastos-periodo','m-pendiente-periodo','m-resultado','m-pendientes'])$(id).textContent='—';
  for(const k of ownerLocalKeys)$('ownerSale-'+k).textContent='Consultando…';
  for(const id of ['ukiAutoArica','ukiAutoSerena','romoAutoSerena'])$(id).textContent='Consultando cierres…';
+ limpiarVentasIndicadores();
  $('ukiOwnerResumenDiario').replaceChildren();
  $('ukiOwnerFinancierasLista').textContent='Consultando ventas…';
  const pendientes=$('ukiAlertaPagos');
@@ -3120,8 +3210,8 @@ $('saveExpense').onclick=()=>safe('saveExpense',async()=>{
  const desdePlanilla=entradaPlanilla==='gasto';
  const b=value('expenseBiz'),fecha=value('expenseDate'),monto=amount('expenseAmount'),
   tipo=value('expenseType'),razon_social_id=value('expenseRazon');
- const general=value('expenseScope')==='general',
-  s=general?null:(value('expenseBranch')||null);
+ const destino=value('expenseBranch'),general=destino==='general',
+  s=general?null:(destino||null);
  if(!b||!monto)throw Error('Elige el negocio y el importe.');
  if(!general&&!s)throw Error('Selecciona el local o marca Gasto general.');
  if(!razon_social_id)throw Error('Selecciona la razón social que paga este movimiento.');
@@ -3176,6 +3266,7 @@ function limpiarInformes(){
  informeDuenos=null;claveInformeDuenos='';
  for(const id of ['ukiExportarPDF','ukiExportarExcel','ukiCompartirInforme'])$(id).disabled=true;
  $('ukiInformeEstado').textContent='Prepara los informes para las fechas y filtros seleccionados.';
+ $('ownerReportPreview').hidden=true;$('ownerReportPreviewTotals').replaceChildren();$('ownerReportPreviewScope').textContent='';
 }
 $('ukiPrepararInformes').onclick=async()=>{
  const boton=$('ukiPrepararInformes'),privateSession=session;
@@ -3193,10 +3284,21 @@ $('ukiPrepararInformes').onclick=async()=>{
   if(privateSession!==session)return;
   if(clave!==claveInforme())throw Error('Los filtros cambiaron; vuelve a preparar los informes.');
   informeDuenos=construirInforme(respuesta);claveInformeDuenos=clave;
-  $('ukiInformeEstado').textContent='Listos: '+informeDuenos.totales.cierres+
-   ' cierres conciliados, '+informeDuenos.totales.facturas+
-   ' asignaciones de facturas y cuentas pendientes de todas las fechas. '+
-   'Resultado preliminar, no utilidad contable.';
+  const t=informeDuenos.totales;
+  const razon=value('scopeRazon'),filtroRazon=razon==='sin_clasificar'?' · Sin razón social':
+   razon&&razon!=='todos'?' · '+reasonName(razon):'';
+  $('ownerReportPreviewScope').textContent=$('ownerSalesPeriod').textContent+filtroRazon+
+   ' · '+t.cierres+' cierres incluidos · '+t.facturas+' asignaciones de factura.';
+  const cards=$('ownerReportPreviewTotals');
+  for(const [label,n] of [['Ventas',t.ventas],['Gastos y compras pagados',t.gastosPagados+t.gastosCierre],
+    ['Por pagar · todas las fechas',t.pendiente],['Resultado preliminar',t.resultado]]){
+   const box=document.createElement('div');box.className='metric';
+   const key=document.createElement('small');key.textContent=label;
+   const number=document.createElement('b');number.textContent=pesos(n);box.append(key,number);cards.append(box);
+  }
+  $('ownerReportPreview').hidden=false;
+  $('ukiInformeEstado').textContent='Informe listo. Revisa el resumen y elige cómo quieres compartirlo.'+
+   (t.conflictos?' Hay '+t.conflictos+' cierre(s) con diferencias para revisar.':'');
   for(const id of ['ukiExportarPDF','ukiExportarExcel','ukiCompartirInforme'])$(id).disabled=false;
  }catch(e){
   if(privateSession===session)$('ukiInformeEstado').textContent='No se pudieron preparar los informes: '+e.message;
@@ -3301,8 +3403,8 @@ function marcarPeriodoSeleccionado(){
   boton.setAttribute('aria-pressed',String(desde===primero&&hasta===ultimo));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();avisosDuenos?.clear?.();}}
-function lock(){session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();vistaActividad.limpiar();avisosDuenos?.clear?.();}}
+function lock(){session='';limpiarVentasIndicadores();vistaActividad.limpiar();vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
  if($('romoCierresFilasQA'))$('romoCierresFilasQA').replaceChildren();
@@ -3333,7 +3435,7 @@ $('enter').onclick=()=>safe('enter',async()=>{
 });
 $('exit').onclick=async()=>{
  if(session)try{await api('salir')}catch{}
- session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
+ session='';limpiarVentasIndicadores();vistaActividad.limpiar();vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();++romoCierresPrivadosSecuencia;++ukiCierresQAConsulta;++refreshFinSeq;cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;movimientosFinancierosCargadosQA=false;$('ukiArchivoControlAdmin').replaceChildren();$('ukiArchivoMesesAdmin').replaceChildren();limpiarInformes();await signOut(auth);show('login');notify('Acceso privado cerrado.','success');
 };
 // El fragmento nunca viaja al servidor y se conserva mientras Google completa
 // su inicio de sesión (Safari puede recargar la página durante ese proceso).
