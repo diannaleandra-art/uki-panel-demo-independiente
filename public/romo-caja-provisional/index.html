@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es-CL">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Romo’s Sushi · Caja provisional</title>
+<link rel="stylesheet" href="./caja.css">
+<header><div><small>ROMO’S SUSHI · LA SERENA</small><h1>Caja provisional</h1></div><button id="salir" hidden>Salir</button></header>
+<main>
+  <p><a href="/romo-panel-qa/index.html">Volver al selector de locales</a></p>
+  <p id="estado" role="status">Comprobando la conexión…</p>
+  <section id="acceso" hidden>
+    <h2>Acceso del equipo</h2><p>Usa tu cuenta de trabajo autorizada para Romo.</p>
+    <button id="entrar" class="principal">Entrar con Google</button>
+  </section>
+  <section id="operacion" hidden>
+    <h2>Ventas desde el corte</h2>
+    <p id="turno"></p>
+    <div class="totales">
+      <div>Ventas registradas<strong id="ventas">—</strong></div>
+      <div>Por cobrar<strong id="pendiente">—</strong></div>
+      <div>Cobrado<strong id="cobrado">—</strong></div>
+      <div>Efectivo ingresado aquí<strong id="efectivo">—</strong></div>
+    </div>
+    <p class="nota">Efectivo anterior pendiente de confirmar. Estos montos no incluyen pedidos previos, gastos ni el cierre de Uki.</p>
+    <p class="nota">Los pedidos de carta no llegan solos a esta caja. Registra aquí solo los pedidos que atiendas a partir del corte.</p>
+    <aside class="bodega" aria-label="Inventario La Serena">
+      <strong>Inventario compartido · La Serena</strong>
+      <p class="nota">Sigue con la bodega de Uki y Romo. Elige La Serena y usa el acceso de inventario ya autorizado. Los cobros de esta caja no descuentan ingredientes.</p>
+      <a href="https://uki-sushi-inventario.vercel.app/" target="_blank" rel="noopener noreferrer">Abrir inventario de La Serena</a>
+    </aside>
+    <form id="nuevo">
+      <h2>Registrar venta</h2>
+      <label>Folio único<input name="folio" placeholder="WA-001 o CARTA-125" maxlength="29" autocapitalize="characters" required></label>
+      <label>Modalidad<select name="modalidad"><option value="retiro">Retiro</option><option value="delivery">Delivery</option><option value="local">Consumo local</option></select></label>
+      <label>Total en pesos<input name="monto" type="number" min="1" max="1000000" step="1" inputmode="numeric" required></label>
+      <button type="submit" class="principal" disabled>Guardar por cobrar</button>
+    </form>
+    <div class="lista-cabecera"><h2>Pedidos registrados</h2><button id="exportar" disabled>Descargar registro</button></div>
+    <div id="lista"><p>Esperando confirmación de Firebase…</p></div>
+  </section>
+</main>
+<dialog id="cobro">
+  <form id="formCobro">
+    <h2>Registrar cobro</h2><p id="cobroTitulo"></p>
+    <div id="rapidos" class="rapidos"><button type="button" data-metodo="efectivo">Todo efectivo</button><button type="button" data-metodo="transferencia">Todo transferencia</button><button type="button" data-metodo="tarjeta">Todo tarjeta</button></div>
+    <label>Efectivo<input name="efectivo" type="number" min="0" step="1" inputmode="numeric"></label>
+    <label>Transferencia<input name="transferencia" type="number" min="0" step="1" inputmode="numeric"></label>
+    <label>Tarjeta<input name="tarjeta" type="number" min="0" step="1" inputmode="numeric"></label>
+    <label class="check"><input name="verificada" type="checkbox"> Revisé la transferencia en la cuenta bancaria de Romo</label>
+    <p id="errorCobro" role="status"></p>
+    <button type="submit" class="principal">Confirmar cobro</button><button type="button" id="cerrarCobro">Volver</button>
+  </form>
+</dialog>
+<script type="module" src="./caja.mjs"></script>
+</html>
