@@ -308,6 +308,18 @@ nav button{font-size:10px;min-width:0}
 #ownerOpsStatus,#ownerReceiptsStatus{min-height:1.25em}
 #ownerReceiptInvoices summary{overflow-wrap:anywhere}
 @media(max-width:600px){.owner-ops-grid{grid-template-columns:1fr}}
+.owner-full-action{width:100%;margin-bottom:12px}
+.owner-gastos-nav{margin-bottom:12px}
+.owner-gastos-nav button[aria-pressed="true"],.owner-recipe-nav button[aria-pressed="true"]{border-color:#a45920;color:#6d350e;font-weight:750}
+.owner-recipe-nav{margin-bottom:12px}
+#ownerCosteoFilters #filterCard{border:0;box-shadow:none;padding:0;margin:9px 0}
+#ownerCosteoFilters #refresh,#ownerCosteoFilters #ownerScopeFilters{display:none}
+#filterCard .owner-period-actions{margin:9px 0 0}
+#filterCard input[type="date"]{display:block;min-width:0}
+#v-informes #refresh{display:none}
+#v-informes #filterCard{margin-bottom:10px}
+#ownerTeamForm button{margin-top:5px}
+.owner-finance-choices #ownerLedgerTools{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
 </style></head><body>
 <header><div><h1>🔒 Mi Administración</h1><small>Acceso de dueños · Solo personal autorizado</small></div><button id="exit" hidden>Salir</button></header>
 <main><p id="notice" role="status" aria-live="polite">Conectando acceso privado…</p>
@@ -318,17 +330,27 @@ nav button{font-size:10px;min-width:0}
 <section id="unlock" class="card" hidden><h2>Tu código privado</h2><label>PIN de 6 números</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" maxlength="6"><button class="primary" id="enter">Abrir Mi Administración</button><p class="hint">La sesión privada caduca después de 30 minutos. No afecta el acceso normal de Uki.</p></section>
 <section id="app" hidden>
 
-<section id="filterCard" class="card">
-<div class="row"><strong>🏢 Todos nuestros negocios</strong><span class="pill">Solo dueños</span></div>
-<p class="hint">Vista general compartida por los dueños. Los filtros son opcionales y no necesitas cambiar de acceso para ver otros locales.</p>
-<details id="globalAdvanced"><summary>Filtrar por empresa o local (opcional)</summary>
-<label for="scopeRazon">Razón social (empresa legal)</label><select id="scopeRazon"><option value="todos">Todas las razones sociales</option></select>
-<label for="scopeBusiness">¿Qué negocio quieres revisar?</label><select id="scopeBusiness" aria-label="Filtrar por negocio"><option value="">Todos mis negocios</option></select>
-<label for="scopeBranch">Sucursal</label><select id="scopeBranch"><option value="">Todas las sucursales</option></select>
-<details id="dateFilters"><summary>📅 Fechas del informe · Ver o cambiar</summary>
-<p class="hint">Elige las fechas que quieres consultar.</p>
-<div class="grid2"><div><label>Desde</label><input id="from" type="date"></div><div><label>Hasta</label><input id="to" type="date"></div></div></details>
-<button class="soft" id="refresh">Actualizar resultados</button></details></section>
+<div id="ownerFiltersHome" hidden>
+<section id="filterCard" class="card" aria-labelledby="ownerFiltersTitle">
+<h2 id="ownerFiltersTitle">Período y local</h2>
+<div class="grid2" id="dateFilters"><div><label for="from">Desde</label><input id="from" type="date" required></div><div><label for="to">Hasta</label><input id="to" type="date" required></div></div>
+<div class="owner-period-actions" role="group" aria-label="Fechas rápidas">
+<button type="button" data-owner-period="hoy">Hoy</button>
+<button type="button" data-owner-period="semana">Últimos 7 días</button>
+<button type="button" data-owner-period="mes">Este mes</button>
+<button type="button" data-owner-period="mes-anterior">Mes anterior</button>
+</div>
+<div id="ownerScopeFilters">
+<div class="grid2">
+<div><label for="scopeBusiness">Negocio</label><select id="scopeBusiness" aria-label="Filtrar por negocio"><option value="">Todos mis negocios</option></select></div>
+<div><label for="scopeBranch">Sucursal</label><select id="scopeBranch"><option value="">Todas las sucursales</option></select></div>
+</div>
+<details id="globalAdvanced"><summary>Filtrar también por razón social</summary>
+<label for="scopeRazon">Razón social</label><select id="scopeRazon"><option value="todos">Todas las razones sociales</option></select></details>
+</div>
+<p id="ownerDateError" class="hint" role="status" hidden></p>
+<button class="soft" id="refresh" type="button">Actualizar resultados</button>
+</section></div>
 <section class="view" id="v-resumen">
 <div class="welcome owner-welcome owner-today">
  <span class="owner-eyebrow">MI ADMINISTRACIÓN</span>
@@ -357,41 +379,57 @@ nav button{font-size:10px;min-width:0}
 <div class="welcome owner-welcome owner-today">
  <span class="owner-eyebrow">RESULTADOS DEL NEGOCIO</span>
  <h2>Estadísticas</h2>
- <p id="ownerHomeTitle" class="hint"></p>
- <p id="ownerHomePeriod" class="hint"></p>
  <button id="ownerBackToday" class="soft" type="button" hidden>Volver a hoy</button>
 </div>
-<details class="card owner-finance-card" open><summary>Totales juntos</summary>
+<button type="button" class="primary owner-full-action" data-go="informes">Preparar y descargar informes</button>
+<div id="ownerStatsFilters"></div>
+<section class="card owner-finance-card">
+<h2>Resumen de ventas y gastos</h2>
 <details class="owner-hint-collapsible"><summary>ℹ️ Acerca de estos totales</summary><p>Incluyen cierres finales y movimientos manuales. Los registros heredados de pruebas deben verificarse antes de tratarlos como operaciones reales. Si una compra ya figura como gasto de caja, hay que conciliarla para evitar contarla dos veces. Los retiros personales no se consideran gastos operativos.</p></details>
 <p id="ownerCombinedScope" class="hint"></p><p class="hint" id="ukiPeriodoResumen">Período seleccionado</p>
-<div class="owner-period-actions" role="group" aria-label="Período del resumen">
-<button type="button" data-owner-period="hoy">Hoy</button>
-<button type="button" data-owner-period="semana">Últimos 7 días</button>
-<button type="button" data-owner-period="mes">Este mes</button>
-<button type="button" id="ukiAbrirFechas">Elegir fechas</button></div>
-
-<div class="metrics"><div class="metric"><small>Ventas (manuales + cierres)</small><b id="m-ventas">—</b></div>
-<div class="metric"><small>Gastos y repartos pagados</small><b id="m-gastos">—</b></div>
-<div class="metric"><small>Gastos operativos del período (pagados y pendientes)</small><b id="m-gastos-periodo">—</b></div>
-<div class="metric"><small>Gastos operativos por pagar del período</small><b id="m-pendiente-periodo">—</b></div></div>
-<p class="hint">Cuentas pendientes de todas las fechas: <b id="m-pendientes">—</b>.</p>
+<div class="metrics"><div class="metric"><small>Ventas registradas</small><b id="m-ventas">—</b></div>
+<div class="metric"><small>Gastos ya pagados</small><b id="m-gastos">—</b></div>
+<div class="metric"><small>Gastos del período en total</small><b id="m-gastos-periodo">—</b></div>
+<div class="metric"><small>Gastos del período por pagar</small><b id="m-pendiente-periodo">—</b></div></div>
+<p class="hint">Por pagar de todas las fechas: <b id="m-pendientes">—</b>.</p>
 <p class="owner-kpi-detail" id="ukiDesgloseGastos">Gastos de caja · Repartos · Gastos y compras manuales</p>
+<button type="button" class="soft" data-owner-entry="gasto-historial">Ver detalle de gastos</button>
 <details class="owner-hint-collapsible">
 <summary>💼 Inversiones, retiros y otros ingresos · Ver por separado</summary>
 <div id="ukiResumenPatrimonial" class="owner-finance-mini"><p class="hint">Consultando movimientos…</p></div>
 <p class="hint">Estos movimientos no se mezclan con los gastos operativos ni con las ventas. Las inversiones pendientes se muestran como obligaciones por pagar.</p>
 </details>
-<p class="hint">Resultado preliminar del período: <b id="m-resultado">—</b>. No es utilidad ni saldo de caja.</p></details>
+<p class="hint">Resultado preliminar del período: <b id="m-resultado">—</b>. No es utilidad ni saldo de caja.</p></section>
 <div class="owner-ops-actions" aria-label="Herramientas de estadísticas">
  <button id="ukiGoTodasVentas" type="button" class="soft">Comparar los locales</button>
- <button type="button" class="soft" data-go="recetas">Recetas y costos</button><button type="button" class="soft" data-go="informes">Informes y respaldos</button>
 </div>
 </section>
 <section class="view" id="v-admin" hidden>
 <div class="welcome owner-welcome"><h2>Finanzas</h2><p class="hint">Compras, facturas, gastos y pagos en un solo lugar. Los gastos generales quedan separados de los locales.</p></div>
-<div class="card" id="ownerLedgerTools"><button class="primary" type="button" data-owner-entry="gasto">Agregar gasto</button><button class="soft" type="button" data-owner-entry="factura">Subir factura</button><button class="soft" type="button" data-owner-entry="historial">Compras y facturas</button><button class="soft" type="button" data-go="recepciones">Entradas del equipo</button><button class="soft" type="button" data-owner-entry="pagos">Ver todos los vencimientos</button></div>
+<section class="card owner-finance-choices" aria-labelledby="ownerFinanzasGastosTitle">
+<h2 id="ownerFinanzasGastosTitle">Gastos y pagos</h2>
+<div id="ownerLedgerTools">
+<button class="primary" type="button" data-owner-entry="gasto">Registrar gasto</button>
+<button class="soft" type="button" data-owner-entry="gasto-historial">Historial de gastos</button>
+<button class="soft" type="button" data-owner-entry="pagos">Cuentas por pagar</button>
+</div>
+<p class="hint">Usa Registrar gasto para arriendo, servicios y otros gastos, ya estén pagados o pendientes. Si la compra tiene factura, súbela en Compras y mercadería sin volver a registrarla aquí.</p>
+</section>
+<section class="card owner-finance-choices" aria-labelledby="ownerFinanzasComprasTitle">
+<h2 id="ownerFinanzasComprasTitle">Compras y mercadería</h2>
+<div class="owner-ops-actions">
+<button class="soft" type="button" data-owner-entry="factura">Subir factura</button>
+<button class="soft" type="button" data-owner-entry="historial">Compras y facturas</button>
+<button class="soft" type="button" data-go="recepciones">Entradas del equipo</button>
+</div>
+</section>
+<section class="card owner-finance-choices" aria-labelledby="ownerFinanzasRecetasTitle">
+<h2 id="ownerFinanzasRecetasTitle">Costos de la carta</h2>
+<p class="hint">Para saber cuánto cuesta preparar un producto, consultar sus gramajes o probar un precio sin cambiar la carta.</p>
+<button type="button" class="soft" data-go="recetas">Recetas y costos</button>
+</section>
 <section class="card" aria-labelledby="ownerLedgerTitle">
-<h2 id="ownerLedgerTitle">Gastos y facturas</h2>
+<h2 id="ownerLedgerTitle">Planilla mensual de gastos y facturas</h2>
 <div class="grid2"><div><label for="ownerLedgerScope">Corresponde a</label><select id="ownerLedgerScope"><option value="">Todos los locales</option><option value="general">Solo gastos generales</option></select></div>
 <div><label for="ownerLedgerState">Estado</label><select id="ownerLedgerState"><option value="">Todos</option><option value="pendiente">Por pagar</option><option value="pagado">Pagados</option></select></div></div>
 <label for="ownerLedgerMonth">Mes de registro</label><input id="ownerLedgerMonth" type="month">
@@ -430,6 +468,7 @@ nav button{font-size:10px;min-width:0}
 </details>
 </section>
 <section class="view" id="v-ventas" hidden><button class="soft owner-return" type="button" data-go="locales">Volver a Locales</button>
+<div id="ownerVentasFilters"></div>
 <section class="card owner-sales-history" id="ukiOwnerListadoVentas">
 <div class="row owner-sales-heading" id="homeActions"><h2>Historial de ventas</h2>
 <button class="soft" id="ownerAddSale" type="button">＋ Agregar venta manual</button></div>
@@ -470,6 +509,12 @@ nav button{font-size:10px;min-width:0}
 </details>
 </section>
 <section class="view" id="v-gastos" hidden><button class="soft owner-return" type="button" data-go="admin">Volver a Finanzas</button>
+<div class="owner-ops-actions owner-gastos-nav" role="group" aria-label="Gastos y pagos">
+<button type="button" class="soft" data-gasto-seccion="registro">Registrar gasto</button>
+<button type="button" class="soft" data-gasto-seccion="historial">Historial</button>
+<button type="button" class="soft" data-gasto-seccion="pagos">Por pagar</button>
+</div>
+<div id="ownerGastosFilters"></div>
 <section class="card" id="ukiCuentasPorPagar">
 <div class="eyebrow">CONTROL DE PAGOS PENDIENTES</div>
 <h2>📅 Cuentas por pagar</h2>
@@ -479,14 +524,14 @@ nav button{font-size:10px;min-width:0}
 <input id="ukiBuscarCuenta" type="search" placeholder="Proveedor, factura, concepto…">
 <div id="ukiPendientesLista"><p class="hint">Consultando cuentas pendientes…</p></div>
 </section>
-<details class="card" id="ukiFormularioGasto"><summary style="cursor:pointer;font-weight:700">＋ Registrar gasto, compra u otro movimiento</summary>
-<div style="margin-top:14px"><div class="eyebrow">GASTOS Y COMPRAS</div><h2>💸 Registrar un gasto</h2><p class="steps">Elige la razón social y el negocio que paga el gasto. Puedes adjuntar su factura aquí mismo.</p>
+<section class="card" id="ukiFormularioGasto" hidden>
+<div style="margin-top:14px"><div class="eyebrow">GASTOS Y COMPRAS</div><h2>💸 Registrar un gasto</h2><p class="steps">1. Elige el negocio y la sucursal. 2. Escribe el monto y el concepto. 3. Indica si está pagado o pendiente. Puedes adjuntar el comprobante.</p>
 <label>Negocio</label><select id="expenseBiz"></select>
 <label>Razón social que paga el gasto</label><select id="expenseRazon"><option value="">Selecciona razón social</option></select>
 <label for="expenseScope">¿A dónde corresponde el movimiento?</label>
 <select id="expenseScope"><option value="local">Gasto de un local</option><option value="general">Gasto general / sin sucursal</option></select>
 <div id="expenseBranchWrap"><label for="expenseBranch">Sucursal</label><select id="expenseBranch"></select></div>
-<div class="grid2"><div><label>Fecha</label><input type="date" id="expenseDate"></div><div><label>Monto ($)</label><input type="number" min="0" id="expenseAmount"></div></div>
+<div class="grid2"><div><label for="expenseDate">Fecha</label><input type="date" id="expenseDate"></div><div><label>Monto ($)</label><input type="number" min="0" id="expenseAmount"></div></div>
 <label>Tipo</label><select id="expenseType"><option value="gasto">Gasto operativo</option><option value="compra">Compra de mercadería</option><option value="retiro">Retiro del dueño (separado de gastos)</option><option value="ingreso_extra">Ingreso extraordinario (no es venta)</option></select>
 <label>Categoría</label><select id="expenseCategory">
 <optgroup label="Mercadería y operación">
@@ -503,7 +548,7 @@ nav button{font-size:10px;min-width:0}
 <select id="expensePayMethod"><option value="">No indicado</option></select>
 <label>Vencimiento (si aún está pendiente)</label><input id="expenseDue" type="date"><label>Adjuntar factura o comprobante (opcional)</label><input id="expensePhoto" type="file" accept="image/*,application/pdf">
 <p class="owner-expense-alert">Antes de guardar, comprueba que no sea el mismo gasto registrado en un cierre de Uki o en Compras. Los retiros personales se registran aparte del resultado operativo.</p>
-<button class="primary" id="saveExpense">Guardar gasto o compra</button></div></details>
+<button class="primary" id="saveExpense">Guardar movimiento</button></div></section>
 <details class="card" id="ukiAnalisisGastos">
 <summary>¿En qué se gastó?</summary>
 <p class="hint">Importes pagados por categoría. Los gastos del cierre sin detalle se muestran juntos; no inventamos su concepto.</p>
@@ -652,24 +697,43 @@ nav button{font-size:10px;min-width:0}
 </details>
 </section>
 <section class="view" id="v-negocios" hidden>
-<div class="welcome owner-welcome"><h2>Equipo y organización</h2><p class="hint">Consulta registros del equipo y organiza tus negocios y sucursales.</p></div>
+<div class="welcome owner-welcome"><h2>Equipo y organización</h2><p class="hint">Consulta los registros del equipo y organiza tus negocios y locales.</p></div>
+<p id="ownerTeamUnavailable" class="hint" role="status" hidden>La asignación de responsables aún no está habilitada.</p>
+<section class="card" id="ownerTeamPanel" aria-labelledby="ownerTeamTitle" hidden>
+<h2 id="ownerTeamTitle">Responsabilidades por local</h2>
+<label for="ownerTeamSite">Elige el local</label><select id="ownerTeamSite"><option value="">Seleccionar local</option></select>
+<p id="ownerTeamStatus" class="hint" role="status">Selecciona el local para ver y asignar responsables.</p>
+<button class="soft" type="button" id="ownerTeamReload" hidden>Recargar responsables</button>
+<form id="ownerTeamForm" hidden>
+<div class="grid2">
+<div><label for="ownerTeamPedidos">Pedidos</label><input id="ownerTeamPedidos" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
+<div><label for="ownerTeamCaja">Caja y cierre</label><input id="ownerTeamCaja" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
+<div><label for="ownerTeamRecepcion">Recepción de mercadería</label><input id="ownerTeamRecepcion" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
+<div><label for="ownerTeamInventario">Cierre de inventario</label><input id="ownerTeamInventario" maxlength="80" placeholder="Sin asignar" autocomplete="off"></div>
+</div>
+<p class="hint">Escribe el nombre de la persona a cargo. Esto no le cambia los permisos ni el acceso al panel.</p>
+<button class="primary" id="ownerTeamSave" type="submit">Guardar responsables</button>
+</form>
+</section>
 <div class="owner-ops-actions">
  <button class="soft" type="button" data-go="recepciones">Ver quién recibió mercadería</button>
  <button class="soft" type="button" data-go="locales">Ver cierres e inventario</button>
  <button class="soft" type="button" id="ownerTeamNotices" hidden>Avisos en mi teléfono</button>
 </div>
 
-<div class="card"><div class="eyebrow">ORGANIZACIÓN</div><h2>🏪 Mis negocios y locales</h2><p class="steps">Aquí puedes agregar más negocios y sucursales.</p><div id="businessList"></div>
+<details class="card"><summary>Mis negocios y locales</summary><p class="steps">Aquí puedes agregar más negocios y sucursales.</p><div id="businessList"></div>
 <details><summary>＋ Agregar negocio</summary><label>Nombre</label><input id="newBizName" placeholder="Ej.: Crepe Pop"><label>Razón social de referencia (opcional)</label><input id="newBizReason"><p class="hint">Para el control contable, registra y vincula la razón social desde Facturas.</p><button class="primary" id="newBiz">Crear negocio</button></details>
-<details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></div>
+<details><summary>＋ Agregar sucursal</summary><label>Negocio</label><select id="newBranchBiz"></select><label>Nombre de sucursal</label><input id="newBranchName" placeholder="Ej.: La Serena"><button class="primary" id="newBranch">Crear sucursal</button></details></details>
 </section>
 <section class="view" id="v-informes" hidden>
 <button class="soft owner-return" type="button" data-go="estadisticas">Volver a Estadísticas</button>
 
-<details class="card" id="ukiInformesDuenos">
-<summary>📄 Informes privados · PDF, Excel y WhatsApp</summary>
-<p class="hint">Usa las fechas y el negocio seleccionados arriba. Los pagos pendientes se incluyen de todas las fechas. Los informes se generan solo al solicitarlos y no se guardan en el servidor.</p>
-<button type="button" class="primary" id="ukiPrepararInformes" style="width:100%">Preparar informes con estas fechas</button>
+<div class="welcome owner-welcome"><h2>Informes</h2><p class="hint">Elige las fechas y el local. Después prepara el informe y elige PDF, Excel o WhatsApp.</p></div>
+<div id="ownerReportFilters"></div>
+<section class="card" id="ukiInformesDuenos" aria-labelledby="ownerReportDownload">
+<h2 id="ownerReportDownload">Descargar o compartir</h2>
+<p class="hint">Las cuentas por pagar se muestran aparte, aunque sean anteriores al período. Los cierres automáticos que exporta este informe son de Uki. Para Romo incluye los movimientos registrados en Finanzas.</p>
+<button type="button" class="primary owner-full-action" id="ukiPrepararInformes">Preparar informe</button>
 <p id="ukiInformeEstado" role="status" aria-live="polite" class="hint">Primero prepara los datos para habilitar las descargas.</p>
 <div class="owner-reports-actions">
 <button type="button" id="ukiExportarPDF" disabled>📕 PDF</button>
@@ -677,7 +741,7 @@ nav button{font-size:10px;min-width:0}
 <button type="button" id="ukiCompartirInforme" disabled>💬 WhatsApp</button>
 </div>
 <p class="hint">En iPhone podrás compartir el PDF desde la hoja de compartir y elegir WhatsApp. Si el dispositivo no admite archivos, se abrirá un resumen en WhatsApp. El envío requiere tu confirmación.</p>
-</details>
+</section>
 <details class="card" id="ukiArchivoMensualPrivado">
 <summary>🗄️ Archivo mensual permanente · tres sucursales</summary>
 <p class="hint">Aquí se conservan los cierres, pedidos, ventas, WhatsApp, clientes y timbres de cada mes, separados por local. Este archivo no se limpia automáticamente ni duplica ventas contables.</p>
@@ -689,25 +753,72 @@ nav button{font-size:10px;min-width:0}
 </section>
 
 <section class="view" id="v-recetas" hidden>
-<div class="welcome owner-welcome"><h2>Recetas y costos</h2><p class="hint">Elige un local y toca un producto para revisar sus ingredientes o editar su receta.</p></div>
+<button type="button" class="soft owner-return" data-go="admin">Volver a Finanzas</button>
+<div class="welcome owner-welcome"><h2>Recetas y costos</h2><p class="hint">Consulta lo que cuesta preparar cada producto y las cantidades que usas. Esto no cambia la carta, los pedidos ni el inventario.</p></div>
+<div class="owner-ops-actions owner-recipe-nav" role="group" aria-label="Qué quieres consultar">
+ <button type="button" class="soft" data-receta-seccion="costos" aria-pressed="true">Costos por producto</button>
+ <button type="button" class="soft" data-receta-seccion="gramajes" aria-pressed="false">Recetas y gramajes</button>
+ <button type="button" class="soft" data-receta-seccion="herramientas" aria-pressed="false">Otras herramientas</button>
+</div>
+<div id="ownerRecipeCostView">
 <section class="card" aria-labelledby="ownerRecipeTitle">
-<h2 id="ownerRecipeTitle">Costo por producto</h2>
+<h2 id="ownerRecipeTitle">Cuánto cuesta preparar cada producto</h2>
+<p class="hint">Elige el local y toca un producto para ver sus ingredientes y los costos que faltan.</p>
 <div class="grid2"><div><label for="ownerRecipeStore">Local</label><select id="ownerRecipeStore"></select></div>
 <div><label for="ownerRecipeSearch">Buscar producto</label><input type="search" id="ownerRecipeSearch" placeholder="Ej. Gohan, handroll"></div></div>
 <p id="ownerRecipeStatus" class="hint" role="status"></p><div id="ownerRecipeTable"></div>
-<p class="hint">El costo corresponde a una unidad de venta, según el producto de la carta. El margen es bruto estimado y no incluye gastos del negocio ni impuestos.</p>
+<p class="hint">El costo es por unidad vendida (por ejemplo, un gohan o una promoción completa). El margen indica qué porcentaje del precio queda después de restar ese costo, antes de gastos e impuestos.</p>
 </section>
 <section id="ownerRecipeEdit" class="card" hidden aria-label="Detalle del producto"></section>
+</div>
+<div id="ownerRecipeGramsView" hidden>
+ <details class="card rx-recipes-library" id="rxRecipeLibrary">
+  <summary>Recetas de referencia</summary>
+  <p>Usa esta guía para ver cuántos gramos lleva cada preparación, qué se ha confirmado y qué falta revisar.</p>
+  <p class="hint">Una receta de referencia no es un cálculo de costo. Para calcular el costo, vincula los ingredientes y sus precios de compra al producto.</p>
+  <label for="rxScope">Revisar recetas de</label>
+  <select id="rxScope">
+   <option value="todos">Los tres locales (receta general)</option>
+   <option value="uki:arica">Uki Regimiento Arica</option>
+   <option value="uki:serena">Uki La Serena</option>
+   <option value="romo:serena">Romo Sushi La Serena</option>
+  </select>
+  <p class="hint">Si cambias la receta general, será la base de los tres locales. Si cambias solo una sucursal, esa sucursal conservará su propia versión.</p>
+  <p id="rxLoadStatus" class="hint" role="status">Entra con Google y tu PIN para consultar las recetas guardadas.</p>
+  <button id="rxRefresh" class="soft" type="button" style="width:100%">Actualizar recetas guardadas</button>
+  <div id="rxRecipes" aria-label="Recetas que estamos revisando"></div>
+  <details id="rxEditBox" class="rx-recipe" hidden>
+   <summary><strong id="rxEditName">Modificar receta</strong></summary>
+   <p class="hint">Los gramos que guardes se conservarán para futuras revisiones. No se aplican a la carta pública ni a los pedidos.</p>
+   <label for="rxEditStatus">Estado de revisión</label>
+   <select id="rxEditStatus"><option value="confirmada">Confirmada</option><option value="parcial">Faltan cosas por confirmar</option><option value="pendiente">Pendiente</option></select>
+   <div id="rxEditLines"></div>
+   <button class="soft" id="rxAddLine" type="button">＋ Agregar ingrediente</button>
+   <label for="rxEditNotes">Observaciones de la receta</label>
+   <textarea id="rxEditNotes" rows="3" maxlength="500"></textarea>
+   <div class="row" style="margin-top:12px">
+    <button class="primary" id="rxSave" type="button">Guardar cambios</button>
+    <button class="soft" id="rxCancel" type="button">Cancelar</button>
+   </div>
+   <p id="rxEditNotice" class="hint" role="status"></p>
+  </details>
+  <details class="rx-recipe"><summary>🕘 Últimos cambios de gramajes</summary><div id="rxHistory" class="hint">Sin cambios desde la carga inicial.</div></details>
+  <details class="rx-recipe"><summary>📋 Productos que todavía debemos revisar</summary><p class="hint">Gohan vegetariano; vegetal y apanizado del roll clásico; tempura del handroll; costos de proteínas y envolturas; promociones de 24, 36, 60 y 108 piezas; korokes, gyozas, papas, pollo furay, alitas y toppings; pizzas, jugos y postres de Regimiento Arica. Estos productos aún no tienen un costo completo confirmado.</p></details>
+  <button class="soft" id="rxGoCosts" type="button" style="width:100%;margin-top:12px">✏️ Revisar precios y rendimientos de ingredientes</button>
+ </details>
+</div>
+<div id="ownerRecipeToolsView" hidden>
+<p class="hint">Abre solo la herramienta que necesites. Ninguna cambia el precio de tu carta.</p>
 <details class="card" id="ukiCosteoResumen">
-<summary>📊 Rentabilidad de productos por local</summary>
-<p class="hint">Consulta separada del resultado de caja. Solo se consideran pedidos con consumo y costo registrados; no se vuelven a descontar las compras ni los gastos. Usa las fechas de arriba y muestra los tres locales, independientemente del filtro de negocio o razón social.</p>
-<button class="soft" type="button" id="ukiCosteoConsultar">Consultar rentabilidad</button>
+<summary>Resultados de pedidos con costo registrado</summary>
+<p class="hint">Compara ventas y costos de los pedidos que ya tienen un costo calculado. Es una vista de los tres locales y no incluye todos los pedidos ni la ganancia final del negocio.</p>
+<div id="ownerCosteoFilters"></div>
+<button class="soft" type="button" id="ukiCosteoConsultar">Consultar resultados del período</button>
 <div id="ukiCosteoResultado" role="status" aria-live="polite"><p class="hint">Sin consultar.</p></div>
 </details>
- <details class="card"><summary>Simular precios y otros gastos</summary>
+ <details class="card" id="ownerRecipeSimulator"><summary>Simular un precio de venta</summary>
  <div class="rx-simple" id="rxComparador">
-  <h2>🍣 Costos y ganancias</h2>
-  <p class="hint">Selecciona el local y el producto. El precio aparece automáticamente; los costos que falten estarán marcados como estimados.</p>
+  <p class="hint">Prueba cuánto te quedaría con distintos costos o comisiones. Los cambios aquí son solo de prueba y no se guardan.</p>
   <label for="rxBranch">1. Local</label>
   <select id="rxBranch">
    <option value="47278e71-42d5-4156-8d07-6d1d2101d50b">Uki Regimiento Arica</option>
@@ -767,45 +878,12 @@ nav button{font-size:10px;min-width:0}
    <button class="soft" id="rxGoPurchases" type="button" style="width:100%;margin-top:8px">Ver facturas guardadas</button>
   </details>
  </div></details>
- <details class="card rx-recipes-library" id="rxRecipeLibrary">
-  <summary>📒 Recetas y gramajes que hemos aprobado</summary>
-  <div class="eyebrow">CONTROL PRIVADO DE LOS TRES LOCALES</div>
-  <h2>🍣 Recetas, costos y ganancias</h2>
-  <p>Consulta aquí los gramajes que hemos aprobado y los productos que faltan por revisar. No cambia la carta de los clientes ni las preparaciones del personal.</p>
-  <p class="steps">Estas recetas son una <b>guía confirmada</b> para comparar y seguir estandarizando. Para calcular costos reales deben vincularse los ingredientes, sus presentaciones de compra y los envases.</p>
-  <label for="rxScope">Revisar recetas de</label>
-  <select id="rxScope">
-   <option value="todos">Los tres locales (receta general)</option>
-   <option value="uki:arica">Uki Regimiento Arica</option>
-   <option value="uki:serena">Uki La Serena</option>
-   <option value="romo:serena">Romo Sushi La Serena</option>
-  </select>
-  <p class="hint">Si cambias la receta general, será la base de los tres locales. Si cambias solo una sucursal, esa sucursal conservará su propia versión.</p>
-  <p id="rxLoadStatus" class="hint" role="status">Entra con Google y tu PIN para consultar las recetas guardadas.</p>
-  <button id="rxRefresh" class="soft" type="button" style="width:100%">Actualizar recetas guardadas</button>
-  <div id="rxRecipes" aria-label="Recetas que estamos revisando"></div>
-  <details id="rxEditBox" class="rx-recipe" hidden>
-   <summary><strong id="rxEditName">Modificar receta</strong></summary>
-   <p class="hint">Los gramos que guardes se conservarán para futuras revisiones. No se aplican a la carta pública ni a los pedidos.</p>
-   <label for="rxEditStatus">Estado de revisión</label>
-   <select id="rxEditStatus"><option value="confirmada">Confirmada</option><option value="parcial">Faltan cosas por confirmar</option><option value="pendiente">Pendiente</option></select>
-   <div id="rxEditLines"></div>
-   <button class="soft" id="rxAddLine" type="button">＋ Agregar ingrediente</button>
-   <label for="rxEditNotes">Observaciones de la receta</label>
-   <textarea id="rxEditNotes" rows="3" maxlength="500"></textarea>
-   <div class="row" style="margin-top:12px">
-    <button class="primary" id="rxSave" type="button">Guardar cambios</button>
-    <button class="soft" id="rxCancel" type="button">Cancelar</button>
-   </div>
-   <p id="rxEditNotice" class="hint" role="status"></p>
-  </details>
-  <details class="rx-recipe"><summary>🕘 Últimos cambios de gramajes</summary><div id="rxHistory" class="hint">Sin cambios desde la carga inicial.</div></details>
-  <details class="rx-recipe"><summary>📋 Productos que todavía debemos revisar</summary><p class="hint">Gohan vegetariano; vegetal y apanizado del roll clásico; tempura del handroll; costos de proteínas y envolturas; promociones de 24, 36, 60 y 108 piezas; korokes, gyozas, papas, pollo furay, alitas y toppings; pizzas, jugos y postres de Regimiento Arica. Estos productos aún no tienen un costo completo confirmado.</p></details>
-  <button class="soft" id="rxGoCosts" type="button" style="width:100%;margin-top:12px">✏️ Revisar precios y rendimientos de ingredientes</button>
- </details>
-<details class="card" id="ownerRecipeAdvanced"><summary>⚙️ Ingredientes, fichas y costeo manual</summary><label for="costBiz">Marca</label><select id="costBiz"></select>
+<details class="card" id="ownerRecipeAdvanced"><summary>Configurar ingredientes y costos</summary>
+<p class="hint">Entra aquí solo si necesitas completar o corregir los datos que usa el cálculo.</p>
+<label for="costBiz">Marca</label><select id="costBiz"></select>
 <label for="costBranch">Sucursal</label><select id="costBranch"><option value="">Selecciona la sucursal</option></select>
-<details id="costManualBox"><summary><b>Costeo manual sin receta (opcional)</b></summary><h2>Costos manuales por producto</h2>
+<details id="costManualBox"><summary><b>Anotar un costo estimado sin receta</b></summary>
+<p class="hint">Úsalo cuando ya sabes cuánto cuesta preparar el producto pero aún no tienes los ingredientes vinculados.</p>
 <p class="hint">Control privado de dueños. Los costos son exclusivos de cada sucursal. La ganancia mostrada es <b>bruta estimada por unidad</b>; no es utilidad neta ni se descuenta de caja o inventario.</p>
 <label for="costName">Producto o promoción</label><input id="costName" maxlength="100" placeholder="Ej.: 36 piezas clásicas">
 <div class="grid2"><div><label for="costPrice">Precio de venta ($)</label><input id="costPrice" type="number" min="1" max="1000000000" inputmode="numeric"></div>
@@ -816,7 +894,7 @@ nav button{font-size:10px;min-width:0}
 <p id="costStatus" class="hint" role="status">Selecciona uno de los tres locales antes de registrar costos.</p>
 <div id="costList"></div></details>
 <details id="costInsumosPanel" style="margin-top:15px">
- <summary><b>🥬 Ingredientes y precios desde facturas</b></summary>
+ <summary><b>Actualizar precios de ingredientes</b></summary>
  <p class="hint">Los artículos provienen de facturas que ya confirmaste por foto. Revisa el peso o contenido de cada envase: muchas facturas dicen «un» aunque sea una bolsa de 1 kg. Los precios se vinculan solo cuando tú los confirmes.</p>
  <button type="button" class="soft" id="costIngredientesRefresh">Actualizar precios y recetas</button>
  <p class="hint" id="costIngredientesEstado" role="status">Selecciona la marca y el local.</p>
@@ -847,7 +925,7 @@ nav button{font-size:10px;min-width:0}
  <h3>Ingredientes de este local</h3><div id="costIngList"></div>
 </details>
 <details id="costRecetasPanel" style="margin-top:15px">
- <summary><b>🍣 Recetas vinculadas y ganancias automáticas</b></summary>
+ <summary><b>Vincular ingredientes a un producto para calcular su costo</b></summary>
  <p class="hint">Define los ingredientes de cada roll o promoción. Al actualizar un precio de compra, se recalculan las recetas vinculadas de este local sin descontar inventario ni modificar ventas.</p>
  <label for="costRecProduct">Producto o promoción de la carta digital</label>
  <select id="costRecProduct"><option value="">Selecciona primero la sucursal</option></select>
@@ -870,6 +948,7 @@ nav button{font-size:10px;min-width:0}
   <button class="soft" type="button" id="costRecCancel">Limpiar receta</button></div>
  <h3>Costos de productos en este local</h3><div id="costRecList"></div>
 </details></details>
+</div>
 </section>
 <footer>Mi Administración · Acceso exclusivo de dueños</footer>
 </main><nav id="tabs" aria-label="Mi Administración" hidden><button data-tab="resumen" class="active" aria-current="page"><i aria-hidden="true">⌂</i>Hoy</button><button data-tab="admin"><i aria-hidden="true">▣</i>Finanzas</button><button data-tab="estadisticas"><i aria-hidden="true">▥</i>Estadísticas</button><button data-tab="negocios"><i aria-hidden="true">◫</i>Equipo</button></nav>
@@ -883,6 +962,7 @@ import {unirVentasDuenos} from "./uki-duenos-ventas-unificadas-qa.mjs";
 import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261122";
 import {construirInforme,generarXLSX,generarPDF,compartirWhatsApp} from "./mi-administracion-informes.js?v=duenos-reporte-v1";
 import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs";
+import {crearVistaEquipo} from "./mi-administracion-equipo-v1.mjs";
 const app=initializeApp({apiKey:"AIzaSyCS05MCZdbCwN-PPg7eOSd43JIG-uWYIeA",authDomain:"uki-panel-f4909.firebaseapp.com",projectId:"uki-panel-f4909",appId:"1:1070481165758:web:b8f0f9ff40caf5b8ac7def"});
 const auth=getAuth(app),$=id=>document.getElementById(id);
 let cierresConfirmadosUki=[],errorConsultaCierresUki='';
@@ -1487,6 +1567,7 @@ const vistaOperacion=crearVistaOperacion({$,
    'uki:serena':errorConsultaCierresUki?null:count(cierresConfirmadosUki.filter(x=>x.branch==='serena')),
    'romo:serena':romoCierresConsultaValidaQA?count(cierresConfirmadosRomoQA):null};
  }});
+const vistaEquipo=crearVistaEquipo({$,api,getSession:()=>session});
 window.ukiRecetasPrivadas={
  consultar:ambito=>api('recetas_estandar_listar',{ambito}),
  guardar:payload=>api('recetas_estandar_guardar',payload),
@@ -1705,30 +1786,69 @@ function vistaCompras(modo,desplazar=true){
  $('showPurchaseHistory').classList.toggle('primary',!form);
  if(desplazar)(form?$('purchaseEntry'):$('purchaseNavigation')).scrollIntoView({behavior:'smooth',block:'start'});
 }
+let seccionGasto='pagos',seccionReceta='costos';
+function mostrarSeccionReceta(name){
+ if(tab!=='recetas')return;
+ seccionReceta=name;
+ for(const [kind,id] of Object.entries({costos:'ownerRecipeCostView',gramajes:'ownerRecipeGramsView',herramientas:'ownerRecipeToolsView'}))
+  $(id).hidden=name!==kind;
+ for(const b of document.querySelectorAll('[data-receta-seccion]'))
+  b.setAttribute('aria-pressed',String(b.dataset.recetaSeccion===name));
+ if(name==='gramajes'){
+  if(!$('rxRecipeLibrary').open)$('rxRecipeLibrary').open=true;
+  else window.ukiRecetarioAdmin?.consultarRecetas?.();
+ }
+ if(name==='herramientas'&&$('ownerRecipeSimulator').open)window.ukiRecetarioAdmin?.consultarPrecios?.();
+ colocarFiltros();
+}
+for(const b of document.querySelectorAll('[data-receta-seccion]'))b.onclick=()=>mostrarSeccionReceta(b.dataset.recetaSeccion);
+document.addEventListener('uki-owner-recetas-herramientas',()=>mostrarSeccionReceta('herramientas'));
+function colocarFiltros(){
+ const destinos={estadisticas:'ownerStatsFilters',informes:'ownerReportFilters',ventas:'ownerVentasFilters'};
+ const id=destinos[tab]||(tab==='gastos'&&seccionGasto==='historial'?'ownerGastosFilters':
+  tab==='recetas'&&seccionReceta==='herramientas'&&$('ukiCosteoResumen').open?'ownerCosteoFilters':'ownerFiltersHome');
+ const destino=$(id),panel=$('filterCard');
+ if(panel.parentElement!==destino)destino.append(panel);
+}
+function mostrarSeccionGasto(name){
+ seccionGasto=name;
+ $('ukiFormularioGasto').hidden=name!=='registro';
+ $('ukiCuentasPorPagar').hidden=name!=='pagos';
+ for(const id of ['ukiAnalisisGastos','ukiGastosDeCierres'])$(id).hidden=name!=='historial';
+ for(const b of document.querySelectorAll('[data-gasto-seccion]'))
+  b.setAttribute('aria-pressed',String(b.dataset.gastoSeccion===name));
+ colocarFiltros();
+}
+for(const b of document.querySelectorAll('[data-gasto-seccion]'))b.onclick=()=>{
+ entradaPlanilla=b.dataset.gastoSeccion==='registro'?'gasto':'';
+ mostrarSeccionGasto(b.dataset.gastoSeccion);
+};
 function switchTab(name){
  entradaPlanilla='';
  if(name!=='resumen')vistaOperacion.cerrarHoy();
  tab=name;
 
  for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=='v-'+name;
- $('filterCard').hidden=!['ventas','informes','gastos','estadisticas'].includes(name)&&!(name==='recetas'&&$('ukiCosteoResumen').open);
+ if(name==='gastos')mostrarSeccionGasto('pagos');else colocarFiltros();
+ if(name==='negocios')void vistaEquipo.open(branches.map(b=>({id:b.id,nombre:businessName(b.negocio_id)+' · '+b.nombre})));
+ else vistaEquipo.clear();
  if(name==='ventas')$('ownerSaleForm').hidden=true;
- const principal=({ventas:'estadisticas',locales:'estadisticas',recetas:'estadisticas',informes:'estadisticas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
+ const principal=({ventas:'estadisticas',locales:'estadisticas',recetas:'admin',informes:'estadisticas',gastos:'admin',facturas:'admin',recepciones:'admin'})[name]||name;
  for(const btn of document.querySelectorAll('[data-tab]')){
   const active=btn.dataset.tab===principal;
   btn.classList.toggle('active',active);
   if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
  }
  syncSelectedBusiness(name);
- window.scrollTo({top:0,behavior:'smooth'});
+ window.scrollTo({top:0,behavior:'auto'});
  if(name==='facturas'){vistaCompras('historial',false);void loadDocs();}
- if(name==='recetas')abrirPlanillaRecetas();
+ if(name==='recetas'){mostrarSeccionReceta('costos');abrirPlanillaRecetas();}
  if(name==='admin')void cargarPlanillaDueños();
  if(name==='resumen')vistaOperacion.abrirHoy();
  if(name==='recepciones')vistaOperacion.abrirRecepciones();
 }
 $('ukiCosteoResumen').addEventListener('toggle',()=>{
- if(tab==='recetas')$('filterCard').hidden=!$('ukiCosteoResumen').open;
+ if(tab==='recetas')colocarFiltros();
 });
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>switchTab(b.dataset.go));
@@ -1777,7 +1897,8 @@ for(const b of document.querySelectorAll('[data-owner-entry]'))b.onclick=()=>{
   switchTab('facturas');if(action==='factura'){entradaPlanilla='factura';vistaCompras('registrar');}
  }else{
   switchTab('gastos');
-  if(action==='gasto'){entradaPlanilla='gasto';$('ukiFormularioGasto').open=true;$('ukiFormularioGasto').scrollIntoView({behavior:'smooth',block:'start'});}
+  if(action==='gasto'){entradaPlanilla='gasto';mostrarSeccionGasto('registro');}
+  if(action==='gasto-historial')mostrarSeccionGasto('historial');
  }
 };
 for(const btn of document.querySelectorAll('[data-owner-branch]'))btn.onclick=()=>{
@@ -2271,7 +2392,7 @@ function renderPayments(rows){
 }
 let refreshFinSeq=0;
 async function refresh(){
- if(!session)return;
+ if(!session||!fechasDuenosValidas())return;
  limpiarCosteoResumen();
  syncOwnerLocalView();marcarPeriodoSeleccionado();
  for(const id of ['m-ventas','m-gastos','m-gastos-periodo','m-pendiente-periodo','m-resultado','m-pendientes'])$(id).textContent='—';
@@ -2348,7 +2469,7 @@ function limpiarCosteoResumen(){
  $('ukiCosteoResultado').textContent='Consulta la rentabilidad para el período seleccionado.';
 }
 $('ukiCosteoConsultar').onclick=async()=>{
- if(!session)return;
+ if(!session||!fechasDuenosValidas())return;
  const seq=++costeoConsultaSeq,active=session,desde=value('from'),hasta=value('to');
  const result=$('ukiCosteoResultado'),button=$('ukiCosteoConsultar');
  const valid=()=>seq===costeoConsultaSeq&&session===active&&desde===value('from')&&hasta===value('to');
@@ -2824,7 +2945,8 @@ function seleccionarLocalRecetas(){
  if([...$('rxBranch').options].some(o=>o.value===key))$('rxBranch').value=key;
  const scopeKey=ownerLocalKeys.find(k=>ownerLocalBinding(k)?.branch.id===key);
  if(scopeKey)$('rxScope').value=({arica:'uki:arica',serena:'uki:serena',romo:'romo:serena'})[scopeKey];
- window.ukiRecetarioAdmin?.refresh();
+ if(seccionReceta==='gramajes')window.ukiRecetarioAdmin?.consultarRecetas?.();
+ if(seccionReceta==='herramientas'&&$('ownerRecipeSimulator').open)window.ukiRecetarioAdmin?.consultarPrecios?.();
 }
 $('ownerRecipeStore').onchange=seleccionarLocalRecetas;
 $('ownerRecipeSearch').oninput=()=>{if(costData.catalog.length)pintarPlanillaRecetas();};
@@ -2837,12 +2959,12 @@ function pintarPlanillaRecetas(){
  if(!products.length)return;
  const add=(root,tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;root.append(n);return n;};
  const table=add(host,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
- for(const t of ['Producto','Costo por unidad','Precio de venta','Margen bruto'])add(head,'th',t).scope='col';
+ for(const t of ['Producto','Costo por unidad','Precio en carta','Margen (%)'])add(head,'th',t).scope='col';
  for(const p of products){
   const f=costData.fichas.find(x=>x.catalog_sku===p.sku),r=f&&cRecipeCost(f),complete=f?.completa===true&&r!==null;
   const row=add(body,'tr'),name=add(row,'th');name.scope='row';
   const open=add(name,'button',p.name,'soft');open.type='button';open.onclick=()=>verDetalleReceta(p,f);
-  add(row,'td',r&&complete?cMoney(r.cost):'Incompleto',r&&complete?'recipe-number':'recipe-pending');
+  add(row,'td',r&&complete?cMoney(r.cost):'Falta costo',r&&complete?'recipe-number':'recipe-pending');
   add(row,'td',cMoney(p.price),'recipe-number');
   add(row,'td',r&&complete?(r.margin/r.precio*100).toLocaleString('es-CL',{maximumFractionDigits:1})+'%':'—','recipe-number');
  }
@@ -2861,13 +2983,14 @@ function verDetalleReceta(p,f){
   add('p',(ins?.nombre||'Ingrediente sin vincular')+' · '+l.cantidad+' '+l.unidad+
    (l.modo==='roll'?' por roll':' por producto')+' · '+(q!==null&&factor?cMoney(q*factor):'Costo pendiente'));
  }
- const edit=add('button',f?'Editar receta':'Vincular receta');edit.type='button';edit.className='primary';
+ const edit=add('button',f?'Editar ingredientes para el costo':'Completar el costo con ingredientes');edit.type='button';edit.className='primary';
  edit.disabled=p.rolls===null;edit.onclick=()=>editarFichaDesdePlanilla(p,f);
- if(edit.disabled)add('p','La carta aún no indica la cantidad de unidades necesaria para vincular una ficha. Puedes consultar las recetas de referencia más abajo.');
+ if(edit.disabled)add('p','La carta aún no indica la cantidad de unidades necesaria para vincular una ficha. Puedes consultar la pestaña Recetas y gramajes.');
  box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function editarFichaDesdePlanilla(carta,f){
  if(!carta)return;
+ mostrarSeccionReceta('herramientas');
  $('ownerRecipeAdvanced').open=true;$('costRecetasPanel').open=true;
  costData.recipeEdit=f?{id:f.id,version:f.actualizado_en}:null;
  $('costRecProduct').value=carta.sku;mostrarProductoCarta();
@@ -3068,7 +3191,9 @@ function limpiarInformes(){
  $('ukiInformeEstado').textContent='Prepara los informes para las fechas y filtros seleccionados.';
 }
 $('ukiPrepararInformes').onclick=async()=>{
- const boton=$('ukiPrepararInformes');boton.disabled=true;limpiarInformes();
+ const boton=$('ukiPrepararInformes'),privateSession=session;
+ if(!fechasDuenosValidas())return;
+ boton.disabled=true;limpiarInformes();
  $('ukiInformeEstado').textContent='Reuniendo ventas, gastos, compras, cierres y pendientes…';
  try{
   if(!session)throw Error('Introduce el PIN privado antes de preparar informes.');
@@ -3078,6 +3203,7 @@ $('ukiPrepararInformes').onclick=async()=>{
    negocio_id:currentBiz()||null,sucursal_id:currentBranch()||null,
    razon_social_id:value('scopeRazon')||'todos'
   });
+  if(privateSession!==session)return;
   if(clave!==claveInforme())throw Error('Los filtros cambiaron; vuelve a preparar los informes.');
   informeDuenos=construirInforme(respuesta);claveInformeDuenos=clave;
   $('ukiInformeEstado').textContent='Listos: '+informeDuenos.totales.cierres+
@@ -3086,7 +3212,7 @@ $('ukiPrepararInformes').onclick=async()=>{
    'Resultado preliminar, no utilidad contable.';
   for(const id of ['ukiExportarPDF','ukiExportarExcel','ukiCompartirInforme'])$(id).disabled=false;
  }catch(e){
-  $('ukiInformeEstado').textContent='No se pudieron preparar los informes: '+e.message;
+  if(privateSession===session)$('ukiInformeEstado').textContent='No se pudieron preparar los informes: '+e.message;
  }finally{boton.disabled=false}
 };
 function informeVigente(){
@@ -3141,44 +3267,54 @@ $('saveCost').onclick=async()=>{
  }catch(e){notify(e.message,'error');}
  finally{button.disabled=false;}
 };
-$('refresh').onclick=()=>void refresh();$('from').onchange=()=>void refresh();$('to').onchange=()=>void refresh();
-const periodoHasta=()=>today();
+function fechasDuenosValidas(){
+ const desde=$('from'),hasta=$('to'),estado=$('ownerDateError');
+ const problema=!desde.value||!hasta.value?'Elige las dos fechas del informe.':
+  desde.value>hasta.value?'La fecha Desde no puede ser posterior a Hasta.':'';
+ estado.textContent=problema;estado.hidden=!problema;
+ if(problema){limpiarInformes();return false;}
+ return true;
+}
+$('refresh').onclick=()=>{if(fechasDuenosValidas())void refresh();};
+for(const id of ['from','to']){
+ $(id).oninput=limpiarInformes;
+ $(id).onchange=()=>{if(fechasDuenosValidas())void refresh();};
+}
 const periodoHaceDias=n=>{
  const fecha=new Date(today()+'T12:00:00Z');
  fecha.setUTCDate(fecha.getUTCDate()-n);
  return fecha.toISOString().slice(0,10);
 };
+function fechasRapidas(elegido){
+ const hoy=today();
+ if(elegido==='mes-anterior'){
+  const fin=new Date(hoy.slice(0,7)+'-01T12:00:00Z');fin.setUTCDate(0);
+  const ultimo=fin.toISOString().slice(0,10);return [ultimo.slice(0,7)+'-01',ultimo];
+ }
+ return [elegido==='semana'?periodoHaceDias(6):elegido==='mes'?hoy.slice(0,7)+'-01':hoy,hoy];
+}
 document.querySelectorAll('[data-owner-period]').forEach(btn=>btn.onclick=()=>{
- const elegido=btn.dataset.ownerPeriod;
- $('to').value=periodoHasta();
- $('from').value=elegido==='hoy'?periodoHasta():
-  elegido==='semana'?periodoHaceDias(6):periodoHasta().slice(0,7)+'-01';
- void refresh();
+ const [desde,hasta]=fechasRapidas(btn.dataset.ownerPeriod);
+ $('from').value=desde;$('to').value=hasta;
+ if(fechasDuenosValidas())void refresh();
 });
-$('ukiAbrirFechas').onclick=()=>{
- $('globalAdvanced').open=true;$('dateFilters').open=true;
- $('filterCard').scrollIntoView({behavior:'smooth',block:'start'});
-};
-$('ownerBackToday').onclick=()=>{ $('from').value=$('to').value=today();void refresh(); };
+$('ownerBackToday').onclick=()=>{ $('from').value=$('to').value=today();if(fechasDuenosValidas())void refresh(); };
 function marcarPeriodoSeleccionado(){
  const desde=value('from'),hasta=value('to'),hoy=today();
  const esHoy=desde===hoy&&hasta===hoy;
  const fecha=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s;
  const periodo=desde===hasta?fecha(desde):fecha(desde)+' al '+fecha(hasta);
- $('ownerHomeTitle').textContent=esHoy?'Hoy':'Resumen del período';
- $('ownerHomePeriod').textContent=periodo;
  const negocio=currentBiz()?businessName(currentBiz()):'';
  const local=currentBranch()?[negocio,branchName(currentBranch())].filter(Boolean).join(' · '):negocio||'Todos los locales';
  $('ownerSalesPeriod').textContent=periodo+' · '+local;
  $('ownerCombinedScope').textContent='Alcance: '+local+(['','todos'].includes(value('scopeRazon'))?'':' · filtro de razón social activo');
  $('ownerBackToday').hidden=esHoy;
  for(const boton of document.querySelectorAll('[data-owner-period]')){
-  const p=boton.dataset.ownerPeriod,primero=p==='hoy'?hoy:
-   p==='semana'?periodoHaceDias(6):hoy.slice(0,7)+'-01';
-  boton.setAttribute('aria-pressed',String(desde===primero&&hasta===hoy));
+  const [primero,ultimo]=fechasRapidas(boton.dataset.ownerPeriod);
+  boton.setAttribute('aria-pressed',String(desde===primero&&hasta===ultimo));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();avisosDuenos?.clear?.();}}
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();vistaEquipo.clear();avisosDuenos?.clear?.();}}
 function lock(){session='';vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
@@ -3351,4 +3487,4 @@ onAuthStateChanged(auth,user=>{
  if(!user){session='';limpiarInformes();show('login');}
  if(!session)void checkState();
 });
-</script><script type="module" src="./mi-administracion-recetas-v1.js?v=20261129-seccion"></script></body></html>
+</script><script type="module" src="./mi-administracion-recetas-v1.js?v=20261130-rutas"></script></body></html>

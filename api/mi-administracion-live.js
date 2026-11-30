@@ -215,6 +215,19 @@ module.exports=async(req,res)=>{
     return fail(res,known?err.status:503,known?err.message:'No se pudo confirmar la configuración de avisos.');
    }
   }
+  if(action==='responsables_disponibilidad'){
+   const [row]=await sql.query("SELECT COALESCE((SELECT relrowsecurity AND has_table_privilege(c.oid,'SELECT') AND has_table_privilege(c.oid,'INSERT') AND has_table_privilege(c.oid,'UPDATE') FROM pg_class c WHERE c.oid=to_regclass('public.fin_responsables_local_v1')),false) AS habilitado");
+   return ok(res,{habilitado:row?.habilitado===true});
+  }
+  if(action==='responsables_local'||action==='guardar_responsables_local'){
+   try{
+    return ok(res,await require('../lib/mi-administracion-responsables-v1.cjs').manage(sql,who.uid,body,action==='guardar_responsables_local'));
+   }catch(error){
+    if([400,404,409].includes(error.status))return fail(res,error.status,error.message);
+    if(error.code==='42P01')return fail(res,503,'Aún no está disponible el registro compartido de responsables.');
+    throw error;
+   }
+  }
   if(action==='hoy_operacion' || action==='recepciones_equipo'){
    const ops=require('../lib/mi-administracion-operacion-v1.cjs');
    const url=require('../lib/uki-inventario-db-live.cjs').url();
