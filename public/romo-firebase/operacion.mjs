@@ -49,6 +49,19 @@ export function prepararPedido(input){
  return {cliente,telefono,detalle,modalidad,subtotal,envio,total:subtotal+envio,minutos,oferta,proteina:oferta?proteina:''};
 }
 
+// Shared cash writer plan. The ordinary Romo panel and the signed Uki relay
+// must allocate folios, pending counters and audit records identically.
+export function prepararAltaRomoPorCobrar({turno,info,actor,opId,ts}){
+ usuario(actor);
+ if(!idOk(opId)||!tOk(ts))fail('La operación no tiene una referencia válida.');
+ verificarTurno(turno);
+ const pedido={...info,id:opId,marca:MARCA,local:LOCAL,turnoId:turno.id,folio:turno.numero+1,creadoMs:ts,creadoPor:actor.uid,
+  cobrarMs:0,cobrado:false,entregado:false,timbre:false,cancelado:false,pendiente:true,ultimoEvento:opId};
+ return {pedido,turno:{...version(turno,opId),numero:pedido.folio,emitidos:turno.emitidos+1,
+  porCobrar:turno.porCobrar+1,porEntregar:turno.porEntregar+1},
+  evento:auditoria({opId,turno,pedidoId:opId,tipo:'pedido',actor,ts})};
+}
+
 export function calcularCobro(p,partes,transferenciaRevisada=false){
  if(!Array.isArray(partes)||!partes.length||partes.length>MEDIOS.length||new Set(partes.map(x=>x.medio)).size!==partes.length||
   partes.some(x=>!MEDIOS.includes(x.medio)||!monto(x.monto,1))||partes.reduce((n,pago)=>n+pago.monto,0)!==p.total)
@@ -90,13 +103,11 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    comprobarEvento(prev,{tipo:'pedido',pedidoId:opId});
    if(prev&&existente)return {...existente,repetido:true};
    if(prev||existente)fail('No se confirmó el estado de este pedido. Revisa la bandeja antes de repetir.');
-   const turno=verificarTurno(t);
-   const pedido={...info,id:opId,marca:MARCA,local:LOCAL,turnoId:turno.id,folio:turno.numero+1,creadoMs:ts,creadoPor:actor.uid,
-    cobrarMs:0,cobrado:false,entregado:false,timbre:false,cancelado:false,pendiente:true,ultimoEvento:opId};
-   tx.set(pedidoPath(opId),pedido);
-   tx.set(actualPath,{...version(turno,opId),numero:pedido.folio,emitidos:turno.emitidos+1,porCobrar:turno.porCobrar+1,porEntregar:turno.porEntregar+1});
-   tx.set(eventoPath(opId),auditoria({opId,turno,pedidoId:opId,tipo:'pedido',actor,ts}));
-   return pedido;
+   const alta=prepararAltaRomoPorCobrar({turno:t,info,actor,opId,ts});
+   tx.set(pedidoPath(opId),alta.pedido);
+   tx.set(actualPath,alta.turno);
+   tx.set(eventoPath(opId),alta.evento);
+   return alta.pedido;
   });
  }
  function mutar(tipo,{opId,id,partes,transferenciaRevisada=false,motivo=''}){

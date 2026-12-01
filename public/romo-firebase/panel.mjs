@@ -51,13 +51,15 @@ function renderCierres(){
    row('Por cobrar en el cierre',String(c.porCobrar)));return card;
  }):[text('p','Los cierres de este panel aparecerán aquí.','card muted')]));
 }
+const detalleComanda=p=>p.cartaSolicitudId===p.id&&typeof p.cartaComanda==='string'&&
+ p.cartaComanda.length<=12000&&p.cartaComanda.trim()?p.cartaComanda:p.detalle;
 function filas(){
  const list=(filtro==='pendientes'?activos:recientes).slice().sort((a,b)=>b.creadoMs-a.creadoMs);
  $('pedidos-lista').replaceChildren(...(list.length?list.map(p=>{
   const section=text('article','','card'),head=text('div','','summary'),actions=text('div','','actions');
   head.append(text('h3',`#${p.folio} · ${p.cliente}`),text('span',p.cancelado?'Cancelado':p.cobrado?'Cobrado':'Por cobrar','status'));
   section.append(head,text('p',`${p.modalidad} · ${clp(p.total)} · ${p.entregado?'Entregado':'No entregado'}`),
-   text('p',`Ingresó ${hora(p.creadoMs)} · Cocina ${hora(p.creadoMs+p.minutos*60000)}`,'muted'),text('p',p.detalle,'stack'));
+   text('p',`Ingresó ${hora(p.creadoMs)} · Cocina ${hora(p.creadoMs+p.minutos*60000)}`,'muted'),text('p',detalleComanda(p),'stack'));
   actions.append(button('Comanda',()=>imprimir(p)));
   if(!p.cancelado){
    if(p.telefono.replace(/\D/g,'').length>=8&&!p.timbre)actions.append(button('Enviar timbre',()=>abrirModal('timbre',p)));
@@ -72,7 +74,7 @@ for(const b of document.querySelectorAll('[data-filter]'))b.addEventListener('cl
  filtro=b.dataset.filter;for(const x of document.querySelectorAll('[data-filter]'))x.classList.toggle('selected',x===b);filas();
 });
 function imprimir(p){const node=$('comanda');node.textContent=['ROMO’S SUSHI · LA SERENA',`PEDIDO #${p.folio} · ${p.modalidad}`,p.cliente,
-  `Ingreso ${fecha(p.creadoMs)}`,`Cocina ${hora(p.creadoMs+p.minutos*60000)} · ${p.minutos} min`,'',p.detalle].join('\n');window.print();}
+  `Ingreso ${fecha(p.creadoMs)}`,`Cocina ${hora(p.creadoMs+p.minutos*60000)} · ${p.minutos} min`,'',detalleComanda(p)].join('\n');window.print();}
 function field(name,label,type,amount=0){const l=text('label',label),i=document.createElement('input');i.name=name;i.type=type;
  if(type==='number'){i.min='0';i.value=String(amount);}else if(type==='text'){i.maxLength=240;i.required=true;}l.append(i);return l;}
 function abrirModal(tipo,p){
