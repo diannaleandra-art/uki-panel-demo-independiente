@@ -71,7 +71,7 @@ function desvioRomoFirebaseHabilitado(req,env){
  // Una vez elegido el receptor, jamás volver al otro por un error o porque se
  // suspendió la admisión. El receptor Firebase valida sus propios requisitos.
  return env.ROMO_EN_UKI_RUTA==='true'&&
-  req.headers?.origin==='https://romos-sushi-serena.vercel.app'&&['GET','POST'].includes(req.method);
+  req.headers?.origin==='https://romos-sushi-serena.vercel.app'&&['GET','POST','OPTIONS'].includes(req.method);
 }
 module.exports=async function romoSolicitudesCartaQA(req,res){
  // El proxy de la carta conserva su URL. No alternar entre dos bases ante un error.
