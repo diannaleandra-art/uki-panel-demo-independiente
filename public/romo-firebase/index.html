@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#211318">
+<title>Romo’s Sushi · La Serena</title><link rel="stylesheet" href="./panel.css"></head>
+<body><header><div><small>PANEL INTERNO · LA SERENA</small><h1>Romo’s Sushi</h1></div><button id="salir" type="button" hidden>Salir</button></header>
+<main><div id="estado" class="banner" role="status" aria-live="polite">Abriendo Firebase…</div>
+<section class="card" id="login" hidden><h2>Entra con tu cuenta de trabajo</h2><p>Solo puede operar el equipo autorizado de Romo La Serena.</p><button id="google" class="primary" type="button">Entrar con Google</button><p id="identificador" class="muted"></p></section>
+<div id="operacion" hidden>
+<section id="vista-inicio" data-view="inicio"><div class="card"><p class="eyebrow">TU TURNO</p><h2 id="titulo-turno">Caja sin abrir</h2><p id="resumen-turno" class="muted"></p><div class="actions"><button type="button" class="primary" data-go="nuevo">Nuevo pedido</button><button type="button" data-go="caja">Ver caja</button></div></div><div class="tiles" id="resumen-pedidos"></div></section>
+<section id="vista-nuevo" data-view="nuevo" hidden><div class="card"><p class="eyebrow">NOTA RÁPIDA</p><h2>Nuevo pedido</h2><p class="muted">Se guarda por cobrar. El cobro se confirma desde el pedido.</p>
+<form id="pedido-form">
+<div class="fields"><label>Cliente<input name="cliente" autocomplete="off" maxlength="80" required></label><label>WhatsApp, opcional<input name="telefono" type="tel" maxlength="30" placeholder="+56 9…"></label></div>
+<div class="fields"><label>Modalidad<select name="modalidad"><option>Retiro</option><option>Delivery</option><option>Consumo en local</option></select></label><label>Minutos de cocina<input name="minutos" type="number" min="5" max="180" value="40" required></label></div>
+<div class="chips" aria-label="Atajos de productos"><button type="button" data-promo="24">24 piezas</button><button type="button" data-promo="36">36 piezas</button><button type="button" data-promo="60">60 piezas</button><button type="button" data-promo="108">108 piezas</button><button type="button" data-promo="retiro24">Retiro 24 · $6.000</button></div>
+<label id="proteina" hidden>Proteína de la promo<select name="proteina"><option>Pollo</option><option>Kanicama</option></select></label>
+<label>Detalle, salsas y extras<textarea name="detalle" rows="3" maxlength="1500" required></textarea></label>
+<div class="fields"><label>Subtotal productos<input name="subtotal" type="number" min="1" max="3000000" placeholder="Confirmado con cliente" required></label><label id="envio" hidden>Delivery<input name="envio" type="number" min="0" max="4000" value="0"></label></div>
+<button type="submit" class="primary">Guardar por cobrar</button></form></div></section>
+<section id="vista-pedidos" data-view="pedidos" hidden><div class="card compact"><p class="eyebrow">PEDIDOS · ROMO LA SERENA</p><h2>Bandeja</h2><div class="chips" id="filtros"><button data-filter="pendientes" type="button" class="selected">Pendientes</button><button data-filter="todos" type="button">Recientes</button></div></div><div id="pedidos-lista"></div></section>
+<section id="vista-caja" data-view="caja" hidden><div class="card"><p class="eyebrow">CAJA PROPIA · ROMO</p><h2>Caja del turno</h2><div id="caja-resumen"></div>
+<form id="abrir-form" hidden><label>Base de efectivo real<input name="base" type="number" min="0" max="10000000" required placeholder="Cuenta el efectivo del fondo"></label><button type="submit" class="primary">Abrir caja</button></form>
+<form id="ajuste-form" hidden><h3>Movimiento de efectivo</h3><div class="fields"><label>Tipo<select name="tipo"><option value="gasto">Gasto</option><option value="retiro">Retiro</option><option value="entrada">Entrada</option></select></label><label>Monto<input name="monto" type="number" min="1" required></label></div><label>Concepto<input name="concepto" maxlength="120" required></label><button type="submit">Registrar movimiento</button></form>
+<form id="cerrar-form" hidden><h3>Cierre</h3><label>Efectivo contado<input name="contado" type="number" min="0" max="100000000" required></label><button type="submit" class="primary">Cerrar turno</button></form></div></section>
+<section id="vista-historial" data-view="historial" hidden><div class="card compact"><p class="eyebrow">CAJAS CERRADAS</p><h2>Historial desde el arranque</h2></div><div id="cierres-lista"></div></section>
+</div></main>
+<nav id="navegacion" hidden aria-label="Panel de Romo"><button data-go="inicio" class="selected">Inicio</button><button data-go="nuevo">Nuevo</button><button data-go="pedidos">Pedidos</button><button data-go="caja">Caja</button><button data-go="historial">Historial</button></nav>
+<dialog id="dialogo"><form id="dialogo-form"><h2 id="dialogo-titulo"></h2><p id="dialogo-info" class="muted"></p><div id="dialogo-campos"></div><p id="dialogo-error" class="error" role="status"></p><div class="actions"><button type="button" id="dialogo-volver">Volver</button><button type="submit" class="primary">Confirmar</button></div></form></dialog>
+<section id="comanda" hidden></section><script type="module" src="./panel.mjs"></script></body></html>

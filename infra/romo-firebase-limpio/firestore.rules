@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+   match /romo_operacion_v1/{area} {
+    function google() {
+      return area in ['serena','ensayo-serena'] && request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function member() { return get(/databases/$(db)/documents/romo_operacion_v1/$(area)/personal/$(request.auth.uid)).data; }
+    function equipo() { return google() && member().activo == true && member().rol in ['duena','equipo']; }
+    function owner() { return equipo() && member().rol == 'duena'; }
+    function scoped(x) { return x.marca == 'romo' && x.local == 'serena'; }
+    function money(n) { return n is int && n >= 0 && n <= 100000000; }
+    function bounded(s,n) { return s is string && s.size() > 0 && s.size() <= n; }
+    function code(s) { return s is string && s.matches('^[0-9A-Fa-f-]{36}$'); }
+    function eventBefore(i) { return exists(/databases/$(db)/documents/romo_operacion_v1/$(area)/eventos/$(i)); }
+    function eventAfter(i) { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/eventos/$(i)).data; }
+    function actualAfter() { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/turnos/actual).data; }
+    function orderBefore(i) { return get(/databases/$(db)/documents/romo_operacion_v1/$(area)/pedidos/$(i)).data; }
+    function orderAfter(i) { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/pedidos/$(i)).data; }
+    function closeAfter(i) { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/cierres/$(i)).data; }
+    function tender(t) {
+      return t is map && t.keys().hasOnly(['Efectivo','Transferencia','Débito','Crédito','Otro']) &&
+        money(t.Efectivo) && money(t.Transferencia) && money(t['Débito']) && money(t['Crédito']) && money(t.Otro);
+    }
+    function sum(t) { return t.Efectivo+t.Transferencia+t['Débito']+t['Crédito']+t.Otro; }
+    function sumCorrect(a,b,c) {
+      return b.Efectivo == a.Efectivo+c.Efectivo && b.Transferencia == a.Transferencia+c.Transferencia &&
+        b['Débito'] == a['Débito']+c['Débito'] && b['Crédito'] == a['Crédito']+c['Crédito'] && b.Otro == a.Otro+c.Otro;
+    }
+    function turnGeneral(b) {
+      return scoped(b) && b.modelo == 1 && code(b.id) && code(b.ultimoEvento) && money(b.base) &&
+        money(b.porCobrar) && money(b.porEntregar) && money(b.emitidos) && money(b.numero) && tender(b.totales) &&
+        b.ajustes is int && money(b.base+b.totales.Efectivo+b.ajustes);
+    }
+    function opening(b) {
+      let e=eventAfter(b.ultimoEvento);
+      return owner() && b.estado == 'abierto' && b.id == b.ultimoEvento && b.version == 1 && b.abiertoPor == request.auth.uid &&
+        b.abiertoMs == e.fechaMs && b.fecha.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+        b.numero == 0 && b.emitidos == 0 && b.porCobrar == 0 && b.porEntregar == 0 && b.ajustes == 0 && sum(b.totales) == 0 &&
+        !eventBefore(b.ultimoEvento) && e.tipo == 'abrir' && e.turnoId == b.id;
+    }
+    function closing(a,b,e) {
+      return owner() && a.estado == 'abierto' && b.estado == 'cerrado' && b.cerradoPor == request.auth.uid &&
+        b.cerradoMs == e.fechaMs && money(b.contado) && b.esperado == a.base+a.totales.Efectivo+a.ajustes &&
+        b.diferencia == b.contado-b.esperado && closeAfter(a.id) == b &&
+        b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','estado','cerradoPor','cerradoMs','contado','esperado','diferencia']);
+    }
+    function ajuste(a,b,e) {
+      return b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','ajustes']) &&
+        money(e.monto) && e.monto > 0 && bounded(e.concepto,120) &&
+        e.delta == (e.tipo == 'entrada' ? e.monto : -e.monto) && b.ajustes == a.ajustes+e.delta;
+    }
+    function registro(a,b,e) {
+      return b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','numero','emitidos','porCobrar','porEntregar']) &&
+        b.numero == a.numero+1 && b.emitidos == a.emitidos+1 && b.porCobrar == a.porCobrar+1 && b.porEntregar == a.porEntregar+1 &&
+        orderAfter(e.pedidoId).turnoId == a.id && orderAfter(e.pedidoId).folio == b.numero && orderAfter(e.pedidoId).ultimoEvento == e.opId;
+    }
+    function cambioPedido(a,b,e) {
+      let p=orderBefore(e.pedidoId);
+      let enTurno=p.turnoId == a.id;
+      return orderAfter(e.pedidoId).ultimoEvento == e.opId && (
+        (e.tipo == 'cobro' && b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','totales','porCobrar']) &&
+          tender(e.medios) && sumCorrect(a.totales,b.totales,e.medios) && b.porCobrar == a.porCobrar-(enTurno ? 1 : 0)) ||
+        (e.tipo == 'entrega' && b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','porEntregar']) &&
+          b.porEntregar == a.porEntregar-(enTurno ? 1 : 0)) ||
+        (e.tipo == 'cancelar' && b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento','porCobrar','porEntregar']) &&
+          b.porCobrar == a.porCobrar-(enTurno ? 1 : 0) && b.porEntregar == a.porEntregar-(enTurno && !p.entregado ? 1 : 0)) ||
+        (e.tipo == 'timbre' && b.diff(a).affectedKeys().hasOnly(['version','ultimoEvento'])));
+    }
+    function advance(a,b) {
+      let e=eventAfter(b.ultimoEvento);
+      return b.id == a.id && a.estado == 'abierto' && b.version == a.version+1 && !eventBefore(b.ultimoEvento) && e.turnoId == a.id &&
+        ((e.tipo == 'cierre' && closing(a,b,e)) ||
+         (b.estado == 'abierto' && ((e.tipo in ['gasto','retiro','entrada'] && ajuste(a,b,e)) ||
+           (e.tipo == 'pedido' && registro(a,b,e)) || (e.tipo in ['cobro','entrega','cancelar','timbre'] && cambioPedido(a,b,e)))));
+    }
+    function relatedOrderEvent(p) {
+      let e=eventAfter(p.ultimoEvento);
+      return !eventBefore(p.ultimoEvento) && e.pedidoId == p.id && e.turnoId == actualAfter().id &&
+        actualAfter().ultimoEvento == p.ultimoEvento && actualAfter().estado == 'abierto';
+    }
+    function validOrder(p) {
+      return scoped(p) && code(p.id) && code(p.ultimoEvento) && code(p.turnoId) && money(p.total) && money(p.subtotal) &&
+        money(p.envio) && p.envio <= 4000 && p.total == p.subtotal+p.envio && p.subtotal > 0 &&
+        bounded(p.cliente,80) && bounded(p.detalle,1500) && p.telefono is string && p.telefono.size() <= 30 &&
+        p.modalidad in ['Retiro','Delivery','Consumo en local'] &&
+        ((p.modalidad == 'Delivery' && p.envio > 0) || (p.modalidad != 'Delivery' && p.envio == 0)) &&
+        ((p.oferta == '' && p.proteina == '') || (p.oferta == 'retiro24' && p.modalidad == 'Retiro' && p.subtotal == 6000 && p.proteina in ['Pollo','Kanicama'])) &&
+        p.minutos is int && p.minutos >= 5 && p.minutos <= 180 && p.cobrado is bool && p.entregado is bool && p.cancelado is bool &&
+        p.pendiente == (!p.cancelado && (!p.cobrado || !p.entregado));
+    }
+    function orderInteraction(a,b) {
+      let e=eventAfter(b.ultimoEvento);
+      let changes=b.diff(a).affectedKeys();
+      return !a.cancelado && (
+        (e.tipo == 'timbre' && !a.timbre && b.timbre && b.timbreMs == e.fechaMs && changes.hasOnly(['timbre','timbreMs','ultimoEvento'])) ||
+        (e.tipo == 'entrega' && !a.entregado && b.entregado && b.entregaMs == e.fechaMs && changes.hasOnly(['entregado','entregaMs','pendiente','ultimoEvento'])) ||
+        (e.tipo == 'cancelar' && !a.cobrado && b.cancelado && bounded(b.cancelacionMotivo,240) && b.canceladoMs == e.fechaMs &&
+           changes.hasOnly(['cancelado','canceladoMs','cancelacionMotivo','pendiente','ultimoEvento'])) ||
+        (e.tipo == 'cobro' && !a.cobrado && b.cobrado && b.cobrarMs == e.fechaMs && b.cobroTurno == e.turnoId && tender(b.pagos) &&
+           sum(b.pagos) == a.total && b.pagos == e.medios && e.total == a.total &&
+           (!a.telefono.matches('^([^0-9]*[0-9]){8}.*$') || a.timbre == true) &&
+           (b.pagos.Transferencia == 0 || b.transferenciaRevisada == true) &&
+           changes.hasOnly(['cobrado','cobrarMs','cobroTurno','pagos','transferenciaRevisada','pendiente','ultimoEvento'])));
+    }
+    match /personal/{uid} {
+      allow get: if google() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /turnos/actual {
+      allow get: if equipo();
+      allow create: if equipo() && turnGeneral(request.resource.data) && opening(request.resource.data);
+      allow update: if equipo() && turnGeneral(request.resource.data) &&
+        ((resource.data.estado == 'cerrado' && opening(request.resource.data)) || advance(resource.data,request.resource.data));
+    }
+    match /pedidos/{id} {
+      allow read: if equipo();
+      allow create: if equipo() && validOrder(request.resource.data) && relatedOrderEvent(request.resource.data) &&
+        eventAfter(request.resource.data.ultimoEvento).tipo == 'pedido' && request.resource.data.id == id &&
+        id == request.resource.data.ultimoEvento && request.resource.data.creadoPor == request.auth.uid &&
+        request.resource.data.creadoMs == eventAfter(id).fechaMs && request.resource.data.cobrado == false &&
+        request.resource.data.timbre == false && request.resource.data.entregado == false &&
+        request.resource.data.cancelado == false && request.resource.data.cobrarMs == 0;
+      allow update: if equipo() && validOrder(request.resource.data) && relatedOrderEvent(request.resource.data) && orderInteraction(resource.data,request.resource.data);
+    }
+    match /eventos/{id} {
+      allow get: if equipo();
+      allow create: if equipo() && scoped(request.resource.data) && code(id) && request.resource.data.opId == id &&
+        request.resource.data.actor == request.auth.uid && request.resource.data.fechaMs is int && request.resource.data.fechaMs > 0 &&
+        request.resource.data.tipo in ['abrir','pedido','cobro','entrega','timbre','cancelar','gasto','retiro','entrada','cierre'] &&
+        actualAfter().ultimoEvento == id && actualAfter().id == request.resource.data.turnoId;
+    }
+    match /cierres/{id} {
+      allow read: if equipo();
+      allow create: if owner() && id == request.resource.data.id && request.resource.data == actualAfter() &&
+        request.resource.data.estado == 'cerrado' && eventAfter(request.resource.data.ultimoEvento).tipo == 'cierre';
+    }
+   }
+    match /{path=**} { allow read,write: if false; }
+  }
+}
