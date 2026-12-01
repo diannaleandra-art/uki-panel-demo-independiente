@@ -8,27 +8,37 @@ const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
 const STORE='romo:serena';
 const fail=(r,s,e)=>r.status(s).json({ok:false,storeId:STORE,error:e});
 const validOrigin=x=>/^https:\/\/[a-z0-9.-]+$/i.test(x)&&!String(x).includes('..');
+const QUERY='SELECT store_id,revision,base_sha256,contenido FROM public.romo_carta_ediciones_v1 WHERE store_id=$1';
+function leerPreciosActuales(conf){
+  if(!conf.database)throw Error('Fuente de ediciones no disponible');
+  const sql=require('@neondatabase/serverless').neon(conf.database,conf.usarFirebase?
+    {fetchOptions:{signal:AbortSignal.timeout(2300)}}:undefined);
+  return sql.query(QUERY,[STORE]);
+}
 function config(env){
   if(!entornoPanelRomoAutorizado(env)||
      env.ROMO_CARTA_CAMBIOS_PUBLICOS_QA_ENABLED!=='true')return null;
   const panel=String(env.ROMO_PANEL_ALLOWED_ORIGIN||'');
   const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||'');
+  const usarFirebase=env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
+   panel==='https://romos-sushi-panel.vercel.app'&&carta==='https://romos-sushi-serena.vercel.app';
   const host=String(env.ROMO_PRIVATE_DATABASE_HOST||'').toLowerCase();
-  if(!validOrigin(panel)||!validOrigin(carta)||panel===carta||
-     !/^[a-z0-9.-]+$/.test(host))return null;
+  if(!validOrigin(panel)||!validOrigin(carta)||panel===carta)return null;
+  const sinFuente=()=>usarFirebase?{panel,carta,database:null,usarFirebase}:null;
+  if(!/^[a-z0-9.-]+$/.test(host))return sinFuente();
   let url;
   try{url=new URL(String(env.ROMO_PRIVATE_DATABASE_URL||''));}
-  catch{return null;}
+  catch{return sinFuente();}
   if(!['postgres:','postgresql:'].includes(url.protocol)||
      url.hostname.toLowerCase()!==host||url.pathname!=='/romos_sushi'||
-     url.username!=='romos_app_service'||!url.password||url.hash)return null;
+     url.username!=='romos_app_service'||!url.password||url.hash)return sinFuente();
   for(const k of ['UKI_INVENTARIO_LIVE_DATABASE_URL',
     'UKI_INVENTARIO_QA_DATABASE_URL','UKI_FIN_PRIVATE_DATABASE_URL',
     'UKI_FIN_QA_DATABASE_URL']){
     try{if(new URL(String(env[k]||'')).hostname.toLowerCase()===host)return null}
     catch{}
   }
-  return {panel,carta,database:url.toString()};
+  return {panel,carta,database:url.toString(),usarFirebase};
 }
 module.exports=async function romoCartaCambiosPublicosQA(req,res){
   res.setHeader('Cache-Control','no-store, max-age=0');
@@ -61,13 +71,17 @@ module.exports=async function romoCartaCambiosPublicosQA(req,res){
     }finally{clearTimeout(timer);}
     if(!response.ok)throw Error('Fuente Romo no comprobada');
     const base=await response.json();
-    const sql=require('@neondatabase/serverless').neon(conf.database);
-    const rows=await sql.query(
-      'SELECT store_id,revision,base_sha256,contenido FROM public.romo_carta_ediciones_v1 WHERE store_id=$1',
-      [STORE]);
-    if(!Array.isArray(rows)||rows.length>1)throw Error('Estado de ediciones no confirmado');
-    const lib=await import('../lib/romo-carta-ediciones-seguras-qa.mjs');
-    const vista=lib.vistaEdicionesRomoQA(base,rows[0]||null);
+    const vista=conf.usarFirebase?
+      await (await import('../lib/romo-bandeja-uki-precios.mjs')).resolverPreciosRomoEnUki({base,
+        leerComercial:async()=>{
+          const rows=await leerPreciosActuales(conf);
+          // Una fila ausente o ambigua no equivale a un fallo de conexión.
+          return Array.isArray(rows)&&rows.length===1?rows[0]:null;
+        }}) : await (async()=>{
+          const rows=await leerPreciosActuales(conf);
+          if(!Array.isArray(rows)||rows.length>1)throw Error('Estado de ediciones no confirmado');
+          return (await import('../lib/romo-carta-ediciones-seguras-qa.mjs')).vistaEdicionesRomoQA(base,rows[0]||null);
+        })();
     // La referencia de 40 productos sin revisión inicial NO confirma precios.
     // Sólo dueños pueden crear esa revisión usando el endpoint ya existente.
     if(vista.revision<1)

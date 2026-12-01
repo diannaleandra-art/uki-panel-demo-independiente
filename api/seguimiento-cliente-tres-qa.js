@@ -22,6 +22,13 @@ module.exports=async(req,res)=>{
   !['avisar_transferencia','enviar_mensaje','calificar_pedido'].includes(req.body.action)))
   return done(res,400,{error:'Acción inválida'});
  try{
+  if(cfg.live&&verified.storeId==='romo:serena'){
+   const {esEnlaceBandejaRomoUki}=await import('../lib/romo-bandeja-uki-enlaces.mjs');
+   if(esEnlaceBandejaRomoUki(raw,verified)){
+    const {atenderClienteRomoEnUki}=await import('../lib/romo-bandeja-uki-http.mjs');
+    return atenderClienteRomoEnUki(req,res,raw,cfg);
+   }
+  }
   const db=ENV.makeDb(cfg,verified.storeId);
   if(!db)return done(res,503,{error:'Sucursal no disponible'});
   const {order}=await S.verifyCustomer({db,token:raw,secret:cfg.tokenSecret});

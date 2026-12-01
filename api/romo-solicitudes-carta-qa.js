@@ -67,7 +67,18 @@ function configuration(env){
   read,write,
   sharedRead:require('../lib/romo-origen-seguro-qa.cjs').origenUnificadoLecturaRomoQA(env)};
 }
+function desvioRomoFirebaseHabilitado(req,env){
+ // Una vez elegido el receptor, jamás volver al otro por un error o porque se
+ // suspendió la admisión. El receptor Firebase valida sus propios requisitos.
+ return env.ROMO_EN_UKI_RUTA==='true'&&
+  req.headers?.origin==='https://romos-sushi-serena.vercel.app'&&['GET','POST'].includes(req.method);
+}
 module.exports=async function romoSolicitudesCartaQA(req,res){
+ // El proxy de la carta conserva su URL. No alternar entre dos bases ante un error.
+ if(desvioRomoFirebaseHabilitado(req,process.env)){
+  const {atenderRomoEnUki}=await import('../lib/romo-bandeja-uki-http.mjs');
+  return atenderRomoEnUki(req,res);
+ }
  res.setHeader('Cache-Control','private,no-store,max-age=0');
  res.setHeader('Vary','Origin');
  res.setHeader('X-Content-Type-Options','nosniff');
@@ -248,4 +259,4 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
     code===429?'Demasiadas solicitudes. Contacta por WhatsApp.':'Datos de solicitud inválidos.');
  }
 };
-module.exports._internalQA={configuration,confirmarFirmaNetlifyQA};
+module.exports._internalQA={configuration,confirmarFirmaNetlifyQA,desvioRomoFirebaseHabilitado};
