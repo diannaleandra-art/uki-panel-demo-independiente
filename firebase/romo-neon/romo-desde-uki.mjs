@@ -92,7 +92,7 @@ export function crearRomoNeonDesdeUki({activo,getToken,abrirLocal,abrirConClave,
   ocupado=true;
   try{
    const remote=await request('boveda');
-   check(Number.isSafeInteger(remote.revision)&&remote.revision>=1&&remote.escrituraHabilitada===true&&
+   check(Number.isSafeInteger(remote.revision)&&remote.revision>=1&&remote.aceptacionDesdeUkiHabilitada===true&&
     remote.snapshot?.sucursal===SUC,'No se confirmó la caja activa de Romo. No se creó ningún pedido.');
    let opened;
    try{

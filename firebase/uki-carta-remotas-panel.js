@@ -145,7 +145,7 @@ function ukiCartaRomoResumenFicha(r){
 }
 async function ukiRomoEnlaceActual(){
  if(!ukiRomoNeonBridge){
-  const {crearRomoNeonDesdeUki}=await import('./romo-neon/romo-desde-uki.mjs?v=20261201-neon1');
+  const {crearRomoNeonDesdeUki}=await import('./romo-neon/romo-desde-uki.mjs?v=20261201-neon2');
   ukiRomoNeonBridge??=crearRomoNeonDesdeUki({activo:()=>ukiMesaBranch()==='serena',
    getToken:()=>window.ukiInventarioToken?.(),validarEstado:validarEstadoSucursal,abrirLocal,cifrarLocal,
    abrirConClave:async(p,s,key,salt)=>{

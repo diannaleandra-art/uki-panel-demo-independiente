@@ -33,7 +33,7 @@ function prueba({sucursal=true,escritura=true,puedeAceptar=true}={}){
    assert.doesNotMatch(o.body||'',/clave-de-prueba|solo memoria|Pollo y salsa/);
    const c=o.body?JSON.parse(o.body):null;logs.push({url,method:o.method,c});
    let data;
-   if(url.includes('estado-cifrado'))data={revision:390,escrituraHabilitada:escritura,snapshot:{sucursal:SUC}};
+   if(url.includes('estado-cifrado'))data={revision:390,aceptacionDesdeUkiHabilitada:escritura,snapshot:{sucursal:SUC}};
    else if(o.method==='GET')data={branch:'serena',orders:[row],puedeAceptar};
    else if(c.estado==='reservar'){
     assert.deepEqual(c,{estado:'reservar',id,claimToken:lock});data={estado:'reservada'};
