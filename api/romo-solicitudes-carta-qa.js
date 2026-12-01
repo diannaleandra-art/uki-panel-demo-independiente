@@ -9,7 +9,7 @@ const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
 const {createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const STORE='romo:serena';
 const push=require('../lib/avisos-pedidos-push-v1.cjs');
-const {origenNeonDesdeUki,avisosNeonVanAUki,avisarPedidoNeonAUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
+const {origenNeonDesdeUki,permiteAceptarNeonDesdeUki,avisosNeonVanAUki,avisarPedidoNeonAUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
 const fail=(r,n,msg)=>r.status(n).json({ok:false,storeId:STORE,error:msg});
 const urlOk=v=>/^https:\/\/[a-z0-9.-]+$/i.test(v)&&!String(v).includes('..');
 
@@ -210,8 +210,7 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
   if(method==='GET'){
    const data=await core.listarSolicitudesRomo({db:dbReader,identity});
    return res.status(200).json(desdeUki?{...data,
-    puedeAceptar:process.env.ROMO_UKI_NEON_ACEPTAR_ENABLED==='true'&&
-      process.env.ROMO_SOLICITUDES_ACEPTACION_QA_ENABLED==='true'&&!MIGRACION.strictMode()}:data);
+    puedeAceptar:permiteAceptarNeonDesdeUki()&&!MIGRACION.strictMode()}:data);
   }
   const body=req.body,action=body?.estado;
   if(!body||typeof body!=='object'||Array.isArray(body)||typeof action!=='string')

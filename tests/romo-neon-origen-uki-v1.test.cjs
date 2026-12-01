@@ -2,10 +2,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {createHmac}=require('node:crypto');
-const {origenNeonDesdeUki,avisarPedidoNeonAUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
+const {origenNeonDesdeUki,permiteAceptarNeonDesdeUki,avisarPedidoNeonAUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
 const req={method:'GET',headers:{origin:'https://diannaleandra-art.github.io',host:'romos-sushi-panel.vercel.app'},
  query:{desde:'uki-la-serena'}};
 const env={VERCEL_ENV:'production', ROMO_UKI_NEON_ENABLED:'true',ROMO_UKI_NEON_ACEPTAR_ENABLED:'true',
+ ROMO_SOLICITUDES_LECTURA_QA_ENABLED:'true',ROMO_SOLICITUDES_ACEPTACION_QA_ENABLED:'true',
  ROMO_UKI_NEON_AVISOS_ENABLED:'true',ROMO_EN_UKI_CLAVE:'x'.repeat(50)};
 test('solo permite leer Neon o aceptar el pedido con una sesión autorizada; nunca inicializa la caja',()=>{
  assert.equal(origenNeonDesdeUki(req,'boveda',env),true);
@@ -18,6 +19,8 @@ test('solo permite leer Neon o aceptar el pedido con una sesión autorizada; nun
  assert.equal(origenNeonDesdeUki({...req,method:'POST'},'solicitudes',env),false);
  assert.equal(origenNeonDesdeUki({...req,query:{desde:'uki-arica'}},'solicitudes',env),false);
  assert.equal(origenNeonDesdeUki(req,'solicitudes',{}),false);
+ assert.equal(permiteAceptarNeonDesdeUki({...env,ROMO_ESTADO_CIFRADO_ESCRITURA_QA_ENABLED:'false'}),true);
+ assert.equal(permiteAceptarNeonDesdeUki({...env,ROMO_SOLICITUDES_ACEPTACION_QA_ENABLED:'false'}),false);
 });
 test('el aviso de una solicitud Neon usa la suscripción de Uki y no incluye datos del comprador',async()=>{
  const id='812fc037-2895-4ca8-9953-62bac5c1b058',t=1796155200000;

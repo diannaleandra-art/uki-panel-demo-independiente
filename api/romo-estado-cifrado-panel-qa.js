@@ -1,6 +1,6 @@
 'use strict';
 const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
-const {origenNeonDesdeUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
+const {origenNeonDesdeUki,permiteAceptarNeonDesdeUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
 /**
  * API futura del MISMO panel Uki para Romo La Serena.
  * Conexión privada del panel, inactiva por defecto;
@@ -40,7 +40,7 @@ function config(env){
  const writer=env.ROMO_PANEL_PILOTO_MANUAL_QA_ENABLED==='true'&&
     env.ROMO_ESTADO_CIFRADO_ESCRITURA_QA_ENABLED==='true'&&
     uri.username==='romos_app_service'?uri.toString():null;
- return {url:uri.toString(),writer,origin,
+ return {url:uri.toString(),writer,origin,esServicioRomo:uri.username==='romos_app_service',
   sharedRead:require('../lib/romo-origen-seguro-qa.cjs').origenUnificadoLecturaRomoQA(env)};
 }
 
@@ -91,6 +91,9 @@ module.exports=async function romoEstadoCifradoPanelQA(req,res){
   if(req.method==='GET'){
    const result=await (req.query?.soloRevision==='1'?
     vault.leerRevisionCifradaRomoQA:vault.leerEstadoCifradoRomoQA)({db,identity});
+   if(desdeUki)return res.status(200).json({...result,
+    aceptacionDesdeUkiHabilitada:conf.esServicioRomo&&result.revision>0&&
+     permiteAceptarNeonDesdeUki()&&!MIGRACION.strictMode()});
    // Comunicar capacidad real al panel, sin abrir escrituras ni exponer secretos.
    // Las banderas de Vercel y el rol del servidor deciden; el navegador no autoriza.
    return res.status(200).json({...result,
