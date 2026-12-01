@@ -84,7 +84,8 @@ module.exports=async function romoEstadoCifradoPanelQA(req,res){
    return send(res,403,'La sesión no puede guardar caja o pedidos Romo');
   const vault=await import('../lib/romo-estado-cifrado-persistencia-qa.mjs');
   if(req.method==='GET'){
-   const result=await vault.leerEstadoCifradoRomoQA({db,identity});
+   const result=await (req.query?.soloRevision==='1'?
+    vault.leerRevisionCifradaRomoQA:vault.leerEstadoCifradoRomoQA)({db,identity});
    // Comunicar capacidad real al panel, sin abrir escrituras ni exponer secretos.
    // Las banderas de Vercel y el rol del servidor deciden; el navegador no autoriza.
    return res.status(200).json({...result,

@@ -28,14 +28,14 @@ export function crearPuenteRomoOperativoQA({
  // Sin confirmar capacidad, jamás se envía un POST, aunque la UI tenga botones.
  let escrituraPermitida=false;
  const escrituraHabilitada=()=>escrituraPermitida===true;
- const request=async(method,body)=>{
+ const request=async(method,body,{soloRevision=false}={})=>{
   if(!disponible())throw new Error('Operaciones de Romo no habilitadas');
-  if(method==='GET')escrituraPermitida=false;
+  if(method==='GET'&&!soloRevision)escrituraPermitida=false;
   if(method==='POST'&&!escrituraHabilitada())
    throw Error('Romo está en modo consulta. No se envió ningún cambio a Neon.');
   const token=await getGoogleToken();
   if(typeof token!=='string'||token.length<30)throw new Error('Utiliza el mismo acceso Google de Uki');
-  const response=await fetchFn(endpoint,{
+  const response=await fetchFn(soloRevision?endpoint+'?soloRevision=1':endpoint,{
    method,headers:{
     Authorization:'Bearer '+token,
     ...(method==='POST'?{'Content-Type':'application/json'}:{})
@@ -54,6 +54,14 @@ export function crearPuenteRomoOperativoQA({
  };
  return Object.freeze({
   disponible,escrituraHabilitada,
+  async cargarRevision(){
+   // Mantener la capacidad anterior mientras corre la consulta de fondo.
+   // Una respuesta fallida o sin permiso sigue dejando el panel en consulta.
+   try{
+    const result=await request('GET',null,{soloRevision:true});
+    return result.revision;
+   }catch(error){escrituraPermitida=false;throw error;}
+  },
   /**
    * Adaptador nuevo para el MISMO cifrado AES-GCM ya usado por Uki.
    * Devuelve el sobre tal cual, sin enviarlo al almacenamiento Uki.

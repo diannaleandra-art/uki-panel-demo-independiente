@@ -257,13 +257,22 @@ export function crearSesionPanelUnicoRomoQA({
    if(!vigente())return false;
    refrescoEnCurso=true;
    try{
-    const remoto=await vault.cargarSobre();
-    if(!vigente()||!Number.isSafeInteger(remoto?.revision)||remoto.revision<=base)return false;
+    const tieneLecturaLigera=typeof vault.cargarRevision==='function';
+    let remoto;
+    if(tieneLecturaLigera){
+     const detectado=await vault.cargarRevision();
+     if(!vigente()||!Number.isSafeInteger(detectado)||detectado<=base)return false;
+     remoto=await vault.cargarSobre();
+     if(!vigente()||!Number.isSafeInteger(remoto?.revision)||remoto.revision<detectado)return false;
+    }else{
+     remoto=await vault.cargarSobre();
+     if(!vigente()||!Number.isSafeInteger(remoto?.revision)||remoto.revision<=base)return false;
+    }
     const datos=validarDatosRomo(await local.abrirSiguiente(remoto.snapshot),validarEstado);
     if(!vigente())return false;
     // Comprobar que la revisión no avanzó durante el descifrado.
-    const confirmado=await vault.cargarSobre();
-    if(!vigente()||confirmado.revision!==remoto.revision)return false;
+    const confirmada=tieneLecturaLigera?await vault.cargarRevision():(await vault.cargarSobre()).revision;
+    if(!vigente()||confirmada!==remoto.revision)return false;
     const serial=JSON.stringify(datos);
     // La aplicación de UI es síncrona: no hay espera entre validar y adoptar.
     if(aplicar(datos)!==true)return false;
