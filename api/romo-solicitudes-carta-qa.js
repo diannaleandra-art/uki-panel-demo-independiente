@@ -9,6 +9,7 @@ const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
 const {createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const STORE='romo:serena';
 const push=require('../lib/avisos-pedidos-push-v1.cjs');
+const {origenNeonDesdeUki,avisosNeonVanAUki,avisarPedidoNeonAUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
 const fail=(r,n,msg)=>r.status(n).json({ok:false,storeId:STORE,error:msg});
 const urlOk=v=>/^https:\/\/[a-z0-9.-]+$/i.test(v)&&!String(v).includes('..');
 
@@ -76,6 +77,7 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
  const method=String(req.method||'').toUpperCase();
  if(!['GET','POST','PATCH','OPTIONS'].includes(method))return fail(res,405,'Método no permitido');
  const actualOrigin=String(req.headers?.origin||'');
+ const desdeUki=origenNeonDesdeUki(req,'solicitudes');
  const {resolverOrigenLecturaUnificadaRomoQA}=require('../lib/romo-origen-seguro-qa.cjs');
  const compartido=resolverOrigenLecturaUnificadaRomoQA(req,conf.origin,conf.sharedRead)?.compartido===true;
  const host=String(req.headers?.host||'').toLowerCase();
@@ -85,11 +87,11 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
  const carta=(!!conf.carta&&actualOrigin===conf.carta)||
   (!!conf.cartaPreview&&actualOrigin===conf.cartaPreview)||
   (!!conf.netlifyCarta&&actualOrigin===conf.netlifyCarta);
- const allowed=compartido||((method==='POST'||(method==='GET'&&carta))?carta:
+ const allowed=desdeUki||compartido||((method==='POST'||(method==='GET'&&carta))?carta:
   method==='OPTIONS'?(actualOrigin===conf.origin||carta):panel);
  if(!allowed)return fail(res,403,'Origen no autorizado');
  if(actualOrigin)res.setHeader('Access-Control-Allow-Origin',actualOrigin);
- res.setHeader('Access-Control-Allow-Methods',compartido?'GET,OPTIONS':'GET,POST,PATCH,OPTIONS');
+ res.setHeader('Access-Control-Allow-Methods',desdeUki?'GET,PATCH,OPTIONS':compartido?'GET,OPTIONS':'GET,POST,PATCH,OPTIONS');
  res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type');
  if(method==='OPTIONS')return res.status(204).end();
  if(method==='POST'&&process.env.ROMO_SOLICITUDES_PUBLICO_QA_ENABLED!=='true')
@@ -159,7 +161,13 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
    // El cliente recibe su enlace desde la carta en cuanto se guarda la solicitud.
    // El token nunca se gira de nuevo al reintentar el mismo pedido.
    const {trackingId,...publicResult}=result;
-   if(result.repetido===false&&result.estado==='pendiente'&&trackingId)push.enqueue({db:writer,store:STORE,id:trackingId});
+   if(result.repetido===false&&result.estado==='pendiente'&&trackingId){
+    if(avisosNeonVanAUki()){
+     try{require('@vercel/functions').waitUntil(avisarPedidoNeonAUki(trackingId).catch(()=>{
+      console.warn('Aviso Romo a Uki no confirmado');
+     }));}catch{console.warn('Aviso Romo a Uki no programado');}
+    }else push.enqueue({db:writer,store:STORE,id:trackingId});
+   }
    if((process.env.ROMO_SEGUIMIENTO_QA_ENABLED==='true'||process.env.ROMO_SEGUIMIENTO_OPERATIVO_ENABLED==='true')&&trackingId){
     const stage=require('../lib/seguimiento-qa-entorno-v1.cjs').config();
     if(stage&&stage.urls[STORE]===conf.write){
@@ -201,7 +209,9 @@ module.exports=async function romoSolicitudesCartaQA(req,res){
 
   if(method==='GET'){
    const data=await core.listarSolicitudesRomo({db:dbReader,identity});
-   return res.status(200).json(data);
+   return res.status(200).json(desdeUki?{...data,
+    puedeAceptar:process.env.ROMO_UKI_NEON_ACEPTAR_ENABLED==='true'&&
+      process.env.ROMO_SOLICITUDES_ACEPTACION_QA_ENABLED==='true'&&!MIGRACION.strictMode()}:data);
   }
   const body=req.body,action=body?.estado;
   if(!body||typeof body!=='object'||Array.isArray(body)||typeof action!=='string')

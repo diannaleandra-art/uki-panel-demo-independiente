@@ -1,5 +1,6 @@
 'use strict';
 const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
+const {origenNeonDesdeUki}=require('../lib/romo-neon-origen-uki-v1.cjs');
 /**
  * API futura del MISMO panel Uki para Romo La Serena.
  * Conexión privada del panel, inactiva por defecto;
@@ -50,7 +51,9 @@ module.exports=async function romoEstadoCifradoPanelQA(req,res){
  const conf=config(process.env);
  if(!conf)return send(res,503,'La conexión de Romo sigue desactivada');
  const {resolverOrigenLecturaUnificadaRomoQA}=require('../lib/romo-origen-seguro-qa.cjs');
- const acceso=resolverOrigenLecturaUnificadaRomoQA(req,conf.origin,conf.sharedRead);
+ const desdeUki=origenNeonDesdeUki(req,'boveda');
+ const acceso=desdeUki?{origin:req.headers.origin,compartido:true}:
+  resolverOrigenLecturaUnificadaRomoQA(req,conf.origin,conf.sharedRead);
  if(!acceso)return send(res,403,'Origen no autorizado');
  res.setHeader('Access-Control-Allow-Origin',acceso.origin);
  res.setHeader('Access-Control-Allow-Methods',acceso.compartido?'GET,OPTIONS':'GET,POST,OPTIONS');
@@ -80,6 +83,8 @@ module.exports=async function romoEstadoCifradoPanelQA(req,res){
    verifyToken:auth.verifyFirebaseGoogleToken
   });
   if(!identity)return send(res,403,'Sesión o permiso Romo inválidos');
+  if(desdeUki&&!['duenos','agendador'].includes(identity.role))
+   return send(res,403,'Esta cuenta no tiene permiso de pedidos de Romo.');
   if(req.method==='POST'&&!['duenos','agendador'].includes(identity.role))
    return send(res,403,'La sesión no puede guardar caja o pedidos Romo');
   const vault=await import('../lib/romo-estado-cifrado-persistencia-qa.mjs');

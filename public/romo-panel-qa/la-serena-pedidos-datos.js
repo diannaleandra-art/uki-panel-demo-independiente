@@ -16,15 +16,23 @@
    tipo==='pedido'?idPedido.test(id):tipo==='carta'?uuid.test(id):
    tipo==='whatsapp'?id.length<72&&idWhatsApp.test(id):false);
  }
+ function modoEntrega(raw){
+  const value=String(raw??'').trim().toLowerCase();
+  if(/^delivery(?:[ \t]*[·–-][^\r\n]+)?$/.test(value))return 'Delivery';
+  if(/^retiro(?:[ \t]*[·–-][^\r\n]+)?$/.test(value))return 'Retiro';
+  if(/^consumo(?: en local)?(?:[ \t]*[·–-][^\r\n]+)?$/.test(value))return 'Consumo en local';
+  return '';
+ }
  function resumen(p){
-  const origen=String(p?.modalidad??p?.datos?.modalidad??'').trim()||
-   String(p?.mensaje||'').match(/^\s*(?:modalidad|tipo de entrega)\s*:\s*([^\n\r]{1,40})/im)?.[1]||'';
-  const modo=origen.trim().toLowerCase();
+  const mensaje=String(p?.mensaje||'');
+  const entrega=mensaje.match(/^[ \t]*\*ENTREGA\*[ \t]*\r?\n[ \t]*([^\r\n]{1,220})/im)?.[1];
+  const etiqueta=mensaje.match(/^[ \t]*(?:modalidad|tipo de entrega)[ \t]*:[ \t]*([^\r\n]{1,80})/im)?.[1];
+  const modalidad=modoEntrega(p?.modalidad)||modoEntrega(p?.datos?.modalidad)||modoEntrega(entrega)||modoEntrega(etiqueta);
   const importe=p?.total??p?.total_indicado??null;
   const monto=importe===null||importe===''?null:Number(importe);
   return {cliente:String(p?.cliente??p?.datos?.cliente??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,90),
    total:Number.isSafeInteger(monto)&&monto>=0&&monto<=100000000?monto:null,
-   modalidad:modo==='delivery'?'Delivery':modo==='retiro'?'Retiro':modo==='consumo en local'?'Consumo en local':''};
+   modalidad};
  }
  function crearFilas({pedidos,cartas,solicitudes,sucursal,dia='',ahora=Date.now(),ms,folioCarta,esDuplicadoCarta,tarjeta=false}){
   const hoy=fecha(ahora);

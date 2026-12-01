@@ -41,7 +41,8 @@
     "deploymentEnabled": {
       "release/romos-panel-v816": false,
       "qa/romos-panel-v816": false,
-      "qa/avisos-duenos-romo-20261129": false
+      "qa/avisos-duenos-romo-20261129": false,
+      "preparacion/romo-neon-en-uki-20261201": false
     }
   }
 }
