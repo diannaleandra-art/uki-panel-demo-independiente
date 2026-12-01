@@ -7,6 +7,7 @@ let ukiCartaRemotaActiva=null;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiRomoResumenSerena=[];
 let ukiRomoPuedeAceptarSerena=false,ukiRomoRevisionSerena=null;
+let ukiRomoNeonBridge=null;
 let ukiCartaRecuperacionPuedeQA=false;
 // El contador informa del bloqueo contra duplicados que ya existe.
 // NO comienza al abrir una solicitud ni libera reservas automáticamente.
@@ -142,17 +143,30 @@ function ukiCartaRomoResumenFicha(r){
   (puede?'<button type="button" class="big ok" onclick="ukiRomoRevisarEnSerena(\''+esc(r.id)+'\')">✅ Aceptar y revisar</button>':
    '<p class="muted">Vista de prueba · aún no disponible para atender.</p>')+'</article>';
 }
-async function ukiRomoOperacionSerena(action,id,extra={}){
- if(ukiMesaBranch()!=='serena'||!ukiRomoPuedeAceptarSerena)throw Error('Romo solo está disponible en Uki La Serena.');
- const token=await ukiCartaApiSesion();
- if(ukiMesaBranch()!=='serena')throw Error('Cambió el local. Vuelve a Pedidos.');
- const res=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',
-  signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-  body:JSON.stringify({action,branch:'serena',id,...extra})});
- const data=await res.json().catch(()=>null);
- if(!res.ok||!data?.ok||data.storeId!=='romo:serena'||data.id!==id)
-  throw Error(data?.error||'No se pudo confirmar el pedido. Actualiza Pedidos antes de repetir.');
- return data;
+async function ukiRomoEnlaceActual(){
+ if(!ukiRomoNeonBridge){
+  const {crearRomoNeonDesdeUki}=await import('./romo-neon/romo-desde-uki.mjs?v=20261201-neon1');
+  ukiRomoNeonBridge??=crearRomoNeonDesdeUki({activo:()=>ukiMesaBranch()==='serena',
+   getToken:()=>window.ukiInventarioToken?.(),validarEstado:validarEstadoSucursal,abrirLocal,cifrarLocal,
+   abrirConClave:async(p,s,key,salt)=>{
+    if(p.sucursal!==s||p.version!==1||p.formato!==UKI_LOCAL_FORMAT||p.salt!==ukiB64(salt))
+     throw Error('La clave de Romo cambió.');
+    const iv=ukiBytes(p.iv);
+    if(iv.length!==12)throw Error('Paquete de Romo inválido.');
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:aadLocal(s)},key,ukiBytes(p.cifrado));
+    const estado=JSON.parse(new TextDecoder().decode(raw));
+    if(!validarEstadoSucursal(estado,s))throw Error('No corresponde a la caja de Romo.');
+    return {estado,key,salt};
+   }});
+ }
+ return ukiRomoNeonBridge;
+}
+function ukiRomoCerrarSesionSerena(){
+ ukiRomoNeonBridge?.cerrar();
+ ukiRomoResumenSerena=[];
+ ukiRomoPuedeAceptarSerena=false;
+ ukiRomoRevisionSerena?.close?.();
+ ukiRomoRevisionSerena=null;
 }
 function ukiRomoDialogoSerena(data){
  const crear=(tag,texto)=>{const el=document.createElement(tag);if(texto)el.textContent=texto;return el;};
@@ -167,6 +181,9 @@ function ukiRomoDialogoSerena(data){
  for(const value of [30,45,60]){const o=crear('option',value+' minutos');o.value=String(value);select.append(o);}
  select.value='45';tiempo.append(select);
  const error=crear('p');error.setAttribute('role','status');
+ const acceso=crear('label','Clave que ya usas en Romo'),clave=crear('input');
+ clave.type='password';clave.autocomplete='off';acceso.append(clave);
+ acceso.hidden=ukiRomoNeonBridge?.desbloqueada()===true;
  const label='Guardar por cobrar en Romo';
  const guardar=crear('button',label),volver=crear('button','Volver a Pedidos');
  guardar.type=volver.type='button';guardar.className='big ok';volver.className='sm';
@@ -178,25 +195,30 @@ function ukiRomoDialogoSerena(data){
   if(busy)return;
   busy=true;guardar.disabled=volver.disabled=select.disabled=true;guardar.textContent='Guardando en Romo…';error.textContent='';
   try{
-   const pedido=await ukiRomoOperacionSerena('romo-aceptar',data.id,{turnoId:data.turnoId,minutos:Number(select.value)});
+   const respuesta=ukiRomoNeonBridge.guardar({id:data.id,minutos:Number(select.value),password:clave.value});
+   clave.value='';
+   const pedido=await respuesta;
    d.close();
    if(ukiMesaBranch()!=='serena')return;
    ukiRomoResumenSerena=ukiRomoResumenSerena.filter(x=>x.id!==data.id);
    aviso('Pedido de Romo #'+pedido.folio+(pedido.porCobrar?' guardado por cobrar.':' guardado.'));
    void ukiCartaRemotasActualizar(true,{soloLectura:true});
-  }catch(e){error.textContent=e?.message||'No se pudo confirmar el guardado.';}
+  }catch(e){
+   acceso.hidden=ukiRomoNeonBridge?.desbloqueada()===true;
+   error.textContent=e?.message||'No se pudo confirmar el guardado.';
+  }
   finally{busy=false;guardar.disabled=volver.disabled=select.disabled=false;guardar.textContent=label;}
  };
  d.append(titulo,crear('p','Carta #'+data.codigo+' · '+data.cliente),
   crear('p',data.modalidad+' · '+new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(data.total)),
-  detalle,tiempo,crear('p','Este pedido queda en la caja de Romo. No se marca pagado.'),guardar,volver,error);
+  detalle,tiempo,acceso,crear('p','Este pedido queda en la caja habitual de Romo. No se marca pagado.'),guardar,volver,error);
  document.body.append(d);ukiRomoRevisionSerena=d;d.showModal();
 }
 async function ukiRomoRevisarEnSerena(id){
  if(ukiRomoRevisionSerena||!ukiRomoResumenSerena.some(x=>x.id===id))return;
  const intento={};ukiRomoRevisionSerena=intento;
  try{
-  const data=await ukiRomoOperacionSerena('romo-revisar',id);
+  const data=(await ukiRomoEnlaceActual()).ver(id);
   if(ukiRomoRevisionSerena===intento&&ukiMesaBranch()==='serena'&&S.vista==='pedidos')ukiRomoDialogoSerena(data);
  }catch(e){
   if(ukiMesaBranch()==='serena'&&S.vista==='pedidos')aviso(e?.message||'No se pudo revisar la solicitud.');
@@ -298,17 +320,20 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
  ukiCartaRemotas.busy=true;ukiCartaRemotas.used=true;
  try{
   const token=await ukiCartaApiSesion();
+  const romoEnNeon=branch==='serena'?
+   ukiRomoEnlaceActual().then(x=>x.listar()).catch(()=>null):Promise.resolve(null);
   const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch),{
    headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
   });
   const data=await r.json().catch(()=>({}));
   if(!r.ok||!data.ok)throw Error(String(data.error||'No se pudo consultar'));
+  const romo=await romoEnNeon;
   const horaServidor=Date.parse(String(data.ahoraServidor||''));
   if(Number.isFinite(horaServidor))ukiCartaReservaDesfaseServidorQA=horaServidor-Date.now();
   if(branch===ukiMesaBranch()){
    ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
-    ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(data.romo,branch);
-    ukiRomoPuedeAceptarSerena=branch==='serena'&&data.romo?.ok===true&&data.romo?.puedeAceptar===true;
+    ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
+    ukiRomoPuedeAceptarSerena=branch==='serena'&&romo?.ok===true&&romo?.puedeAceptar===true;
    ukiCartaRemotas.branch=branch;
    ukiCartaRemotas.status=ukiCartaRemotas.rows.filter(x=>x.estado==='pendiente').length+
     ' solicitud(es) pendientes. Comprueba que el WhatsApp del cliente también haya llegado.';
