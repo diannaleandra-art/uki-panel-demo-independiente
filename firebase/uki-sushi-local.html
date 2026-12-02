@@ -833,6 +833,7 @@ async function salirSuc(){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  if(ukiSolicitudWhatsAppActiva)ukiWhatsAppPausarRevision();
  if(S.suc){const ok=await guardarEnLocalStorage();if(!ok)return;await colaGuardado;}
+ if(typeof ukiRomoCerrarSesionSerena==='function')ukiRomoCerrarSesionSerena();
  revisionGuardado++;claveSesion=null;saltSesion=null;sucursalSesion=null;
  cargarDesdeLocalStorage();nuevoDraft();
  if(typeof window.ukiQASessionLeft==="function")window.ukiQASessionLeft();
@@ -5526,8 +5527,12 @@ function vPedidos(){
   const remotasActivas=remotas.filter(r=>r.estado!=='pendiente'||!cartaEnAtencion.has(String(r.id)));
   const visiblesRemotas=remotasActivas.filter(r=>solicitudRemotaEnCategoria(r,filtroCategoriaPedidos));
   const urgentesCarta=remotasActivas.filter(r=>r.estado==='pendiente');
+  const romoPrioridad=!buscando&&!pedidosArchivoDia&&ukiMesaBranch()==='serena'&&
+    typeof ukiRomoResumenSerena!=='undefined'?ukiRomoResumenSerena:[];
+  const prioridadCarta=typeof ukiCartaOrdenPrioridad==='function'?
+    ukiCartaOrdenPrioridad(urgentesCarta,romoPrioridad):urgentesCarta.map(p=>({p,marca:'uki'}));
   const urgentesManuales=solicitudesActivas.filter(r=>r.estado==='pendiente');
-  const mostrarPrioridad=!buscando&&!pedidosArchivoDia&&(urgentesCarta.length+urgentesManuales.length)>0;
+  const mostrarPrioridad=!buscando&&!pedidosArchivoDia&&(prioridadCarta.length+urgentesManuales.length)>0;
   const mostrarFichasPrioritarias=filtroCategoriaPedidos==='todos'||filtroCategoriaPedidos==='por-confirmar';
   const visibles=todos.filter(p=>ukiCoincideCategoriaPedido(p,filtroCategoriaPedidos,erroresPedidos));
   const filtrosPrincipales=new Set(["todos","por-confirmar","pendientes","sin-pago","pagados"]);
@@ -5545,13 +5550,14 @@ function vPedidos(){
   const titulo=buscando?"Resultados de búsqueda":pedidosArchivoDia?"Pedidos del turno "+pedidosArchivoDia:"Pedidos del turno abierto · "+fechaTurno;
   return `<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length} registrados · ${pagados} pagados · ${solicitudesActivas.length+remotasActivas.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
-    <div class="uki-urgentes-titulo">🔔 ${urgentesCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
+    <div class="uki-urgentes-titulo">🔔 ${prioridadCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
     <p class="uki-urgentes-subtitulo">Revisa el WhatsApp recibido y acepta o rechaza. No se suman a ventas, caja ni timbres hasta registrar el pedido.</p>
     ${mostrarFichasPrioritarias?
-      urgentesCarta.map(r=>ukiCartaRemotaFicha(r)).join('')+
+      prioridadCarta.map(({p,marca})=>marca==='romo'?ukiCartaRomoResumenFicha(p):ukiCartaRemotaFicha(p)).join('')+
       urgentesManuales.map(r=>'<div class="card order-card uki-carta-solicitud-urgente"><p><b>📲 Solicitud WhatsApp por confirmar</b></p>'+ukiWhatsAppFicha(r,true)+'</div>').join(''):
-      '<button class="sm ok" type="button" onclick="ukiCambiarCategoriaPedidos(&quot;pendientes&quot;)">Revisar solicitudes pendientes</button>'}
+        '<button class="sm ok" type="button" onclick="ukiCambiarCategoriaPedidos(&quot;por-confirmar&quot;)">Revisar solicitudes pendientes</button>'}
   </section>`:''}
+  ${!buscando&&!pedidosArchivoDia&&typeof ukiRomoActivosEnPedidos==='function'?ukiRomoActivosEnPedidos():''}
   ${ukiBorradoresResumenPedidos()}
   ${aceptadasPendientesDeConciliar.length?`<details class="card" aria-label="Solicitudes aceptadas por verificar"><summary><b>Revisar ${aceptadasPendientesDeConciliar.length} solicitud(es) aceptadas</b> · sin vínculo visible en esta copia de caja</summary>
     <p class="muted">El servidor las identifica como aceptadas, pero no se encuentra su pedido vinculado en esta copia del panel. Primero sincroniza Firebase y verifica el historial. No las ingreses otra vez ni las marques pagadas.</p>
@@ -7296,7 +7302,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261129-pedidos3" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-medios" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
