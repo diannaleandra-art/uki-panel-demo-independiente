@@ -10,6 +10,7 @@ let ukiRomoActivosSerena=[];
 let ukiRomoRechazadosSerena=[],ukiRomoCierreSerena=null,ukiRomoPuedeManualSerena=false;
 let ukiRomoPuedeAceptarSerena=false,ukiRomoRevisionSerena=null;
 let ukiRomoSesionSerena=0,ukiRomoFormularioSerena=null;
+let ukiRomoManualPausado=null,ukiRomoCambioMarca=0;
 const UKI_ROMO_MEDIOS=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
 let ukiCartaRecuperacionPuedeQA=false;
 // El contador informa del bloqueo contra duplicados que ya existe.
@@ -314,7 +315,7 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoSesionSerena++;
  ukiRomoCierreDialogo?.close();
  ukiRomoReporte=null;ukiRomoMarcaReporte='uki';
- ukiRomoFormularioSerena=null;
+ ukiRomoFormularioSerena=null;ukiRomoManualPausado=null;ukiRomoCambioMarca++;
  ukiRomoResumenSerena=[];
  ukiRomoActivosSerena=[];
  ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
@@ -495,32 +496,53 @@ function ukiRomoMostrarTarjeta(data,vigente,preparada){
 }
 function ukiRomoSalirFormulario(){
  if(ukiRomoFormularioSerena?.busy)return false;
+ if(ukiRomoFormularioSerena?.tipo==='manual')ukiRomoManualPausado=ukiRomoFormularioSerena;
  ukiRomoFormularioSerena=null;
+ ukiRomoCambioMarca++;
  return true;
 }
+function ukiElegirMarcaNuevoPedido(marca){
+ if(S.vista!=='nuevo'||S.suc!=='Uki La Serena'||ukiMesaBranch()!=='serena'||window.ukiEstadoGuardadoPedido?.ocupado())return;
+ if((ukiRomoFormularioSerena&&ukiRomoFormularioSerena.tipo!=='manual')||ukiRomoFormularioSerena?.busy||
+    D.editando||D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva)return;
+ if(marca==='romo')return ukiRomoAbrirManualSerena();
+ if(marca!=='uki')return;
+ if(ukiRomoFormularioSerena?.tipo==='manual'){
+  ukiRomoSalirFormulario();
+  render();
+ }else ukiRomoCambioMarca++;
+}
+function ukiMarcaNuevoPedidoUI(marca,busy=false){
+ return '<div class="mini-help"><b>Marca del pedido</b><div class="chips uki-nuevo-marcas" role="group" aria-label="Marca del pedido">'+
+  [['uki','Uki'],['romo','Romo']].map(([m,n])=>'<button type="button" class="chip'+(marca===m?' on':'')+
+   '" aria-pressed="'+(marca===m)+'" '+(busy?'disabled ':'')+'onclick="ukiElegirMarcaNuevoPedido(\''+m+'\')">'+n+'</button>').join('')+
+  '</div></div>';
+}
+function ukiRomoManualActual(){
+ return S.vista==='nuevo'&&S.suc==='Uki La Serena'&&ukiMesaBranch()==='serena'&&ukiRomoFormularioSerena?.tipo==='manual'?ukiRomoFormularioSerena:null;
+}
 async function ukiRomoAbrirManualSerena(){
- if(S.vista!=='nuevo'||S.suc!=='Uki La Serena'||ukiMesaBranch()!=='serena'||ukiRomoFormularioSerena||D.editando||D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva)return;
+ const vigente=()=>S.vista==='nuevo'&&S.suc==='Uki La Serena'&&ukiMesaBranch()==='serena'&&!ukiRomoFormularioSerena&&
+  !D.editando&&!D.cartaSolicitudRemotaId&&!ukiSolicitudWhatsAppActiva&&!window.ukiEstadoGuardadoPedido?.ocupado();
+ if(!vigente())return;
+ const cambio=++ukiRomoCambioMarca,sesion=ukiRomoSesionSerena;
  await ukiCartaRemotasActualizar(true,{soloLectura:true});
- if(S.vista!=='nuevo'||S.suc!=='Uki La Serena'||ukiRomoFormularioSerena||D.editando||D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva)return;
+ if(cambio!==ukiRomoCambioMarca||sesion!==ukiRomoSesionSerena||!vigente())return;
  const c=ukiRomoCierreSerena;
  if(!ukiRomoPuedeAceptarSerena||!ukiRomoPuedeManualSerena){aviso('No se pudo confirmar la bandeja de pedidos manuales de Romo. Actualiza antes de ingresar.');return;}
  if(c?.estado!=='abierto'||!c.turnoId){aviso('Para ingresar un pedido de Romo, primero debe estar abierta su caja.');return;}
  const borrador={cliente:'',telefono:'',modalidad:'Retiro',comanda:'',subtotal:0,envio:0};
- ukiRomoFormularioSerena={tipo:'manual',data:{id:crypto.randomUUID(),turnoId:c.turnoId},borrador,original:{...borrador},
-  catalogo:{items:[],cargado:0,ocupado:false,error:'',seleccion:-1},productosCarta:[],usarCarta:false,
+ ukiRomoFormularioSerena=ukiRomoManualPausado||{tipo:'manual',data:{id:crypto.randomUUID(),turnoId:c.turnoId},borrador,original:{...borrador},
+  catalogo:{items:[],cargado:0,ocupado:false,error:'',seleccion:-1},productosCarta:[],itemsManuales:[],usarCarta:false,
   minutos:45,responsable:'',motivo:'',error:'',busy:false};
- S.msg='';render();window.scrollTo({top:0,behavior:'instant'});
-}
-function ukiRomoModoCatalogo(destino){
- const f=ukiRomoFormularioSerena;
- if(f?.tipo!=='manual'||f.busy||S.vista!=='nuevo'||ukiMesaBranch()!=='serena')return;
- f.usarCarta=destino===true;f.error='';render();
- if(f.usarCarta&&!f.catalogo.cargado)void ukiRomoCargarCatalogo(f);
+ if(!ukiRomoFormularioSerena.intentoManual)ukiRomoFormularioSerena.data.turnoId=c.turnoId;
+ ukiRomoManualPausado=null;S.msg='';render();
+ if(!ukiRomoFormularioSerena.catalogo.cargado)void ukiRomoCargarCatalogo(ukiRomoFormularioSerena);
 }
 async function ukiRomoCargarCatalogo(f){
  const sesion=ukiRomoSesionSerena;
  const actual=()=>ukiRomoFormularioSerena===f&&sesion===ukiRomoSesionSerena&&S.vista==='nuevo'&&ukiMesaBranch()==='serena';
- if(!actual()||f.tipo!=='manual'||!f.usarCarta||f.catalogo.ocupado||f.busy)return;
+ if(!actual()||f.tipo!=='manual'||f.catalogo.ocupado||f.busy)return;
  const e=f.catalogo;e.ocupado=true;e.error='';ukiRomoDibujarCatalogo(f);
  try{
   const token=await ukiCartaApiSesion();if(!actual())return;
@@ -536,21 +558,25 @@ async function ukiRomoCargarCatalogo(f){
   });
   if(!items.length||items.some(x=>!x))throw Error('La carta contiene referencias que no se pudieron confirmar.');
   if(f.productosCarta.length&&(e.revision!==d.revision||e.baseSha256!==d.baseSha256)){
-   f.productosCarta=[];f.error='Cambió la carta de Romo. Vuelve a seleccionar los productos con sus precios vigentes.';
+   f.productosCarta=[];f.usarCarta=false;f.error='Cambió la carta de Romo. Vuelve a seleccionar los productos con sus precios vigentes.';
   }
   Object.assign(e,{items,revision:d.revision,baseSha256:d.baseSha256,cargado:Date.now(),seleccion:-1});
  }catch(e){if(actual()){f.catalogo.error=e.message;f.catalogo.cargado=0;}}
- finally{e.ocupado=false;if(actual()&&f.usarCarta)render();}
+ finally{e.ocupado=false;if(actual()){
+  if(f.error)render();else ukiRomoDibujarCatalogo(f);
+ }}
 }
 function ukiRomoDibujarCatalogo(f){
  const root=document.getElementById('ukiRomoCatalogoRoot');
- const actual=()=>ukiRomoFormularioSerena===f&&f.usarCarta&&!f.busy&&S.vista==='nuevo'&&ukiMesaBranch()==='serena'&&
+ const actual=()=>ukiRomoFormularioSerena===f&&!f.busy&&S.vista==='nuevo'&&ukiMesaBranch()==='serena'&&
   document.getElementById('ukiRomoCatalogoRoot')===root;
  if(!root||!actual()||typeof ukiDibujarSelectorCatalogo!=='function')return;
  const modo=({'Retiro':'retiro','Delivery':'delivery','Consumo en local':'consumo-local'})[f.borrador.modalidad];
  const estado={...f.catalogo,items:f.catalogo.items.filter(p=>!p.modos.length||p.modos.includes(modo)),seleccion:-1};
  ukiDibujarSelectorCatalogo({root,estado,actual,notaMax:160,recargar:()=>void ukiRomoCargarCatalogo(f),agregar:(p,cantidad,nota)=>{
   if(!actual()||!f.catalogo.items.includes(p)||f.productosCarta.length>=20){aviso('Revisa la selección. Puedes guardar hasta 20 líneas de la carta.');return;}
+  if(f.itemsManuales.length){f.error='Si prefieres usar precios de carta, quita primero los productos que ingresaste manualmente.';render();return;}
+  f.usarCarta=true;
   f.productosCarta.push({sku:p.sku,nombre:p.nombre,precio:p.precio,cantidad,nota:nota.replace(/\s+/g,' ').trim(),modos:p.modos});
   f.error='';render();
  }});
@@ -558,20 +584,35 @@ function ukiRomoDibujarCatalogo(f){
 function ukiRomoQuitarProductoCarta(i){
  const f=ukiRomoFormularioSerena;
  if(f?.tipo!=='manual'||!f.usarCarta||f.busy||!Number.isInteger(i)||i<0||i>=f.productosCarta.length)return;
- f.productosCarta.splice(i,1);f.error='';render();
+ f.productosCarta.splice(i,1);if(!f.productosCarta.length)f.usarCarta=false;f.error='';render();
 }
 function ukiRomoSubtotalCarta(f){return f.productosCarta.reduce((n,p)=>n+p.cantidad*p.precio,0);}
+function ukiRomoSubtotalManual(f){
+ return f.usarCarta?ukiRomoSubtotalCarta(f):f.itemsManuales.reduce((n,i)=>n+i.cant*i.precio,0);
+}
+function ukiRomoAgregarProductoManual(){
+ const f=ukiRomoManualActual();
+ if(!f||f.busy)return;
+ if(f.productosCarta.length){f.error='Si prefieres escribir los precios, quita primero los productos agregados desde la carta.';render();return;}
+ const get=id=>document.getElementById(id)?.value??'';
+ const nombre=get('pNom').trim().replace(/\s+/g,' '),det=get('pDet').trim().replace(/\s+/g,' ');
+ const cant=Number(get('pCant')),precio=Number(get('pPre'));
+ if(!nombre||nombre.length>80||det.length>160||!Number.isSafeInteger(cant)||cant<1||cant>100||
+    !Number.isSafeInteger(precio)||precio<1||precio>3000000||f.itemsManuales.length>=20||
+    ukiRomoSubtotalManual(f)+cant*precio>3000000){
+  f.error='Revisa el nombre, la cantidad y el precio del producto.';render();return;
+ }
+ f.itemsManuales.push({nombre,det,cant,precio});f.error='';render();
+}
+function ukiRomoQuitarManual(i){
+ const f=ukiRomoManualActual();
+ if(!f||f.busy||f.usarCarta||!Number.isInteger(i)||i<0||i>=f.itemsManuales.length)return;
+ f.itemsManuales.splice(i,1);f.error='';render();
+}
 function ukiRomoProductosManualesUI(f){
- const modo=f.usarCarta;
- if(modo&&f.catalogo.cargado)setTimeout(()=>ukiRomoDibujarCatalogo(f),0);
- return '<div class="chips" role="group" aria-label="Origen de los productos">'+
-  '<button type="button" class="chip'+(modo?' on':'')+'" onclick="ukiRomoModoCatalogo(true)">Elegir de la carta de Romo</button>'+
-  '<button type="button" class="chip'+(!modo?' on':'')+'" onclick="ukiRomoModoCatalogo(false)">Escribir detalle manual</button></div>'+
-  (!modo?'':'<div id="ukiRomoCatalogoRoot" class="mini-help"><p class="muted">'+esc(f.catalogo.error||(f.catalogo.ocupado?'Consultando precios de Romo…':'Seleccionar productos de Romo'))+'</p>'+
-   '<button type="button" class="sm" '+(f.catalogo.ocupado?'disabled':'')+' onclick="ukiRomoCargarCatalogo(ukiRomoFormularioSerena)">Actualizar carta</button></div>'+
-   '<p class="muted">Las promociones exclusivas de un medio de pago se atienden desde la carta.</p>'+
-   f.productosCarta.map((p,i)=>'<div class="row"><span>'+p.cantidad+' × '+esc(p.nombre)+(p.nota?' · '+esc(p.nota):'')+'</span><b>'+fmt(p.cantidad*p.precio)+
-    ' <button type="button" class="sm" onclick="ukiRomoQuitarProductoCarta('+i+')" aria-label="Quitar producto">✕</button></b></div>').join(''));
+ if(f.catalogo.cargado)setTimeout(()=>ukiRomoDibujarCatalogo(f),0);
+ return '<section id="ukiRomoCatalogoRoot" class="mini-help" style="margin-top:10px"><h3>Seleccionar producto de la carta</h3><p class="muted">'+esc(f.catalogo.error||'Consultando precios de Romo…')+'</p>'+
+  '<button type="button" class="sm" '+(f.catalogo.ocupado?'disabled':'')+' onclick="ukiRomoCargarCatalogo(ukiRomoFormularioSerena)">Actualizar carta</button></section>';
 }
 function ukiRomoAbrirFormulario(tipo,data){
  if(S.vista!=='pedidos'||ukiMesaBranch()!=='serena'||ukiRomoFormularioSerena?.busy)return;
@@ -696,6 +737,7 @@ async function ukiRomoConfirmarTimbreFormulario(){
 function ukiRomoCambiarEntrega(modo){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy||!['Retiro','Delivery','Consumo en local'].includes(modo))return;
+ if(f.borrador.modalidad===modo)return;
  f.borrador.modalidad=modo;
  f.borrador.envio=modo==='Delivery'?(f.original.envio||0):0;
  render();
@@ -704,15 +746,18 @@ function ukiRomoTotalesFormulario(){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy)return;
  const el=document.getElementById('ukiRomoTotalFormulario');
- if(el)el.textContent=fmt((f.usarCarta?ukiRomoSubtotalCarta(f):Number(f.borrador.subtotal||0))+Number(f.borrador.envio||0));
+ const envio=Number(f.borrador.envio||0),sub=f.tipo==='manual'?ukiRomoSubtotalManual(f):Number(f.borrador.subtotal||0);
+ if(el)el.textContent=fmt(sub+envio);
+ const delivery=document.getElementById('ukiRomoEnvioVista');
+ if(delivery)delivery.textContent=fmt(envio);
 }
 function ukiRomoFormularioUI(){
  const f=ukiRomoFormularioSerena;
- if(!f||ukiMesaBranch()!=='serena'||S.vista!=='nuevo')return null;
- const {tipo,data,borrador:d,original}=f,recibir=tipo==='aceptar',manual=tipo==='manual',alta=recibir||manual,cobrar=tipo==='cobrar',editar=tipo==='editar';
+ if(!f||f.tipo==='manual'||ukiMesaBranch()!=='serena'||S.vista!=='nuevo')return null;
+ const {tipo,data,borrador:d,original}=f,alta=tipo==='aceptar',cobrar=tipo==='cobrar',editar=tipo==='editar';
  const puedeEditar=alta||editar,puedeEditarMonto=alta||editar&&!data.cobrado;
- const titulo=manual?'Nuevo pedido manual':recibir?'Revisar solicitud':'Editar pedido #'+data.folio;
- const descripcion=manual?'Ingresa el pedido de Romo. Se guardará por cobrar en la bandeja de La Serena.':recibir?'Solicitud recibida. Verifica el detalle y la forma de entrega. Todavía no es un pedido registrado ni un pago confirmado.':
+ const titulo=alta?'Revisar solicitud':'Editar pedido #'+data.folio;
+ const descripcion=alta?'Solicitud recibida. Verifica el detalle y la forma de entrega. Todavía no es un pedido registrado ni un pago confirmado.':
   'Guardar cambios no genera otro pedido ni otro cobro.';
  const guardado=alta?'✅ Guardar pedido · por cobrar':cobrar?'💾 Guardar cambios y confirmar pago #'+data.folio:'💾 Guardar cambios #'+data.folio;
  const campo=(k,label,max)=>'<label>'+label+'</label><input maxlength="'+max+'" value="'+esc(d[k])+'" '+
@@ -725,19 +770,19 @@ function ukiRomoFormularioUI(){
  return '<div class="section-head"><h2>'+esc(titulo)+'</h2><p>'+esc(descripcion)+'</p>'+
   '<p class="muted">Origen · Romo’s Sushi La Serena</p></div>'+
   '<fieldset style="border:0;padding:0;min-width:0;margin:0" '+(f.busy?'disabled':'')+'>'+
-  (manual||data.origenManual?'':'<details class="uki-modos-ingreso" style="margin:10px 0"><summary><b>Ver mensaje original</b></summary>'+
+  (data.origenManual?'':'<details class="uki-modos-ingreso" style="margin:10px 0"><summary><b>Ver mensaje original</b></summary>'+
   '<div class="card"><textarea rows="5" readonly>'+esc(data.mensaje)+'</textarea></div></details>')+
   '<div class="card"><h2>1 · Cliente y entrega</h2>'+entrega+
-  (manual||data.origenManual?'<div class="mini-help"><b>📝 Pedido manual de Romo</b></div>':'<div class="mini-help"><b>📋 Carta #'+esc(data.codigo)+'</b><p class="muted">Código original de la carta. No se modifica.</p></div>')+
+  (data.origenManual?'<div class="mini-help"><b>📝 Pedido manual de Romo</b></div>':'<div class="mini-help"><b>📋 Carta #'+esc(data.codigo)+'</b><p class="muted">Código original de la carta. No se modifica.</p></div>')+
   campo('cliente','Nombre del cliente',80)+campo('telefono','WhatsApp',30)+
   (d.modalidad==='Delivery'?monto('envio','Delivery'):'')+'</div>'+
-  '<div class="card" id="ukiResumenProductosPedido"><h2>2 · Productos y total</h2>'+(manual?ukiRomoProductosManualesUI(f):'')+
-  (manual&&f.usarCarta?'':'<label>Detalle de los productos</label><textarea rows="4" maxlength="'+Math.max(1500,original.comanda.length)+'" '+
-   (puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.comanda=this.value"':'readonly')+'>'+esc(d.comanda)+'</textarea>'+monto('subtotal','Pago de los productos'))+
-  '<div class="row"><b>Total a cobrar</b><strong id="ukiRomoTotalFormulario">'+fmt((f.usarCarta?ukiRomoSubtotalCarta(f):Number(d.subtotal||0))+Number(d.envio||0))+'</strong></div></div>'+
+  '<div class="card" id="ukiResumenProductosPedido"><h2>2 · Productos y total</h2>'+
+  '<label>Detalle de los productos</label><textarea rows="4" maxlength="'+Math.max(1500,original.comanda.length)+'" '+
+   (puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.comanda=this.value"':'readonly')+'>'+esc(d.comanda)+'</textarea>'+monto('subtotal','Pago de los productos')+
+  '<div class="row"><b>Total a cobrar</b><strong id="ukiRomoTotalFormulario">'+fmt(Number(d.subtotal||0)+Number(d.envio||0))+'</strong></div></div>'+
   (alta?'<div class="card"><h2>Tiempo de preparación</h2><div class="chips">'+[30,45,60].map(n=>
    '<button type="button" class="chip'+(f.minutos===n?' on':'')+'" onclick="ukiRomoFormularioSerena.minutos='+n+';render()">'+n+' minutos</button>').join('')+
-   '</div></div><div class="card"><h2>3 · Pago del pedido</h2><p class="muted">'+(manual?'Primero guarda el pedido. Confirma el pago después desde Pedidos.':'Primero acepta el pedido. Después confirma el pago desde Pedidos. No se registra un cobro al aceptar.')+'</p></div>':
+   '</div></div><div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Primero acepta el pedido. Después confirma el pago desde Pedidos. No se registra un cobro al aceptar.</p></div>':
    cobrar?'<div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Solo confirma después de recibir el pago completo.</p>'+
    '<label>Pago de los productos · '+fmt(original.subtotal)+'</label>'+ukiPagoUI('productos',original.subtotal,true)+
    (original.envio?'<label>Pago del delivery · '+fmt(original.envio)+'</label>'+ukiPagoUI('envio',original.envio,true):'')+
@@ -763,6 +808,11 @@ async function ukiRomoGuardarFormulario(){
  let borrador=f.borrador,seleccionCatalogo=null;
  const responsable=f.responsable.trim(),correccion={revision:data.seguimiento?.revision,responsable};
  const error=txt=>{f.error=txt;render();document.getElementById('ukiRomoErrorFormulario')?.scrollIntoView({block:'nearest'});};
+ if(tipo==='manual'&&!f.usarCarta){
+  const comanda=f.itemsManuales.map(({cant,nombre,det})=>cant+' × '+nombre+(det?' · '+det:'')).join('\n');
+  if(comanda.length>1500)return error('Reduce las indicaciones para que la comanda no se corte.');
+  borrador={...borrador,comanda,subtotal:ukiRomoSubtotalManual(f)};
+ }
  if(tipo==='manual'&&f.usarCarta){
   if(!f.catalogo.cargado||!f.productosCarta.length||f.catalogo.ocupado)return error('Carga la carta de Romo y agrega los productos antes de guardar.');
   const modo=({'Retiro':'retiro','Delivery':'delivery','Consumo en local':'consumo-local'})[borrador.modalidad];
@@ -813,6 +863,7 @@ async function ukiRomoGuardarFormulario(){
  }
  f.busy=true;f.error='';render();
  try{
+  if(tipo==='manual')f.intentoManual=true;
   const pedido=await ukiRomoPedirCajaSerena(action,data.id,extra);
   if(ukiRomoFormularioSerena!==f||ukiMesaBranch()!=='serena')return;
   ukiRomoFormularioSerena=null;

@@ -1889,7 +1889,7 @@ function ukiResumenPiezasSeleccionManual(){
  const rolls=items.reduce((n,x)=>n+(Number.isSafeInteger(x.rollsUnidad)?x.rollsUnidad*Number(x.cant):0),0);
  return piezas>0&&Number.isFinite(piezas)&&Number.isFinite(rolls)?'<p class="mini-help"><b>'+piezas+' piezas · '+rolls+' rolls identificados</b></p>':'';
 }
-function ukiProductoManualUI(){return `<details id="ukiAgregarManualBox" style="padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--bg)"><summary style="cursor:pointer;font-weight:700;padding:6px 0">✍️ Agregar producto manual / corregir importe</summary><p class="muted">Si no aparece en la carta, escribe el nombre real del producto, su cantidad y precio.</p><div style="display:grid;grid-template-columns:80px 1fr;gap:8px;margin-top:10px"><div><label>Cant</label><input id="pCant" type="number" value="1" style="text-align:center;font-weight:700"></div><div><label>Precio</label><input id="pPre" type="number" inputmode="numeric" placeholder="14900"></div></div><label>Nombre producto</label><input id="pNom" placeholder="Promo 24 piezas"><label>Detalle</label><input id="pDet" placeholder="sin cebollín"><button class="sm ok" onclick="addItem()">+ Agregar producto</button></details>`;}
+function ukiProductoManualUI(romo=false){return `<details id="ukiAgregarManualBox" style="padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--bg)"><summary style="cursor:pointer;font-weight:700;padding:6px 0">✍️ Agregar producto manual / corregir importe</summary><p class="muted">Si no aparece en la carta, escribe el nombre real del producto, su cantidad y precio.</p><div style="display:grid;grid-template-columns:80px 1fr;gap:8px;margin-top:10px"><div><label>Cant</label><input id="pCant" type="number" value="1" style="text-align:center;font-weight:700"></div><div><label>Precio</label><input id="pPre" type="number" inputmode="numeric" placeholder="14900"></div></div><label>Nombre producto</label><input id="pNom" placeholder="Promo 24 piezas"><label>Detalle</label><input id="pDet" placeholder="sin cebollín"><button class="sm ok" onclick="${romo?'ukiRomoAgregarProductoManual()':'addItem()'}">+ Agregar producto</button></details>`;}
 function ukiProductoAgregadoMensaje(){
  const x=ukiCatalogoManual.ultimoAgregado;
  if(!x||!D.items.some(i=>i.nombre===x.nombre&&Number(i.cant)===x.cant&&Number(i.precio)===x.precio))return '';
@@ -2226,16 +2226,64 @@ function ukiAbrirVentasFondo(){
  window.VentasFondoAparte.open({store,sucursal,endpoint:'https://uki-sushi-inventario.vercel.app/api/ventas-fondo-aparte',
   isActive:()=>S.suc===sucursal,token:()=>window.ukiInventarioToken?.()});
 }
+function ukiNuevoCabecera(titulo,detalle){
+ return `<div class="section-head"><h2>${esc(titulo)}</h2><p>${esc(detalle)}</p></div>`;
+}
+function ukiNuevoPanelCliente(contenido){
+ return `<div class="card"><h2>1 · Cliente y entrega</h2>${contenido}</div>`;
+}
+function ukiNuevoPanelProductos(contenido){
+ return `<div class="card" id="ukiResumenProductosPedido" style="scroll-margin-top:150px"><h2>2 · Productos y total</h2>${contenido}</div>`;
+}
+function ukiNuevoTipoEntrega(modalidad,romo=false){
+ return `<label>Tipo de entrega</label><div class="chips">${["Retiro","Delivery","Consumo en local"].map(m=>
+  `<button type="button" class="chip${modalidad===m?' on':''}" aria-pressed="${modalidad===m}" onclick="${romo?'ukiRomoCambiarEntrega':'setModalidad'}('${m}')">${m}</button>`).join("")}</div>`;
+}
+function ukiNuevoFilasProductos(items,quitar){
+ return items.map(({i,k})=>`<div class="row"><span>${i.cant} × ${esc(i.nombre)}${i.det?` <span class="muted">(${esc(i.det)})</span>`:""}</span><b>${fmt(i.cant*i.precio)} <button type="button" class="sm" aria-label="Quitar producto" onclick="${quitar}(${k})">✕</button></b></div>`).join("")||
+  '<p class="muted">Aún no hay productos. Agrégalos abajo.</p>';
+}
+function ukiNuevoResumenTotales({sub,envio,propina=null,total,extra='',romo=false}){
+ return `<div style="margin-top:12px;padding:10px;background:var(--bg);border-radius:10px;border-top:2px solid var(--accent)">
+  <div class="row sub"><span>Subtotal productos</span><b>${fmt(sub)}</b></div>
+  <div class="row"><span>Delivery</span><b id="${romo?'ukiRomoEnvioVista':'pedidoEnvioVista'}">${fmt(envio)}</b></div>
+  ${propina===null?'':`<div class="row"><span>Propina voluntaria</span><b>${fmt(propina)}</b></div>`}
+  <div class="row final"><span>Total a pagar</span><b id="${romo?'ukiRomoTotalFormulario':'pedidoTotalVista'}">${fmt(total)}</b></div>${extra}</div>`;
+}
+function ukiRomoManualSecciones(f){
+ const d=f.borrador;
+ const sub=ukiRomoSubtotalManual(f),envio=d.modalidad==='Delivery'?Number(d.envio)||0:0;
+ const i=f.usarCarta?f.productosCarta.map(p=>({nombre:p.nombre,cant:p.cantidad,precio:p.precio,det:p.nota})):f.itemsManuales;
+ const datos='ukiRomoFormularioSerena.borrador';
+ const cliente=ukiNuevoTipoEntrega(d.modalidad,true)+
+  (d.modalidad==='Delivery'?`<label for="ukiRomoEnvio">💰 Valor delivery (se suma)</label><input id="ukiRomoEnvio" type="number" min="1" max="4000" inputmode="numeric" value="${esc(d.envio||'')}" placeholder="Ej: 2000" oninput="${datos}.envio=Number(this.value);ukiRomoTotalesFormulario()">`:'')+
+  '<div class="mini-help"><b>🔢 Número visible</b><p class="muted" style="margin:6px 0 0">El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código.</p></div>'+
+  `<label for="ukiRomoCliente">Cliente</label><input id="ukiRomoCliente" maxlength="80" value="${esc(d.cliente)}" placeholder="Ej: Camila Rojas" oninput="${datos}.cliente=this.value">
+  <label for="ukiRomoTelefono">📱 WhatsApp / Teléfono</label><input id="ukiRomoTelefono" maxlength="30" inputmode="tel" value="${esc(d.telefono)}" placeholder="+56 9 1234 5678" oninput="${datos}.telefono=this.value">`;
+ const productos=ukiNuevoFilasProductos(i.map((i,k)=>({i,k})),f.usarCarta?'ukiRomoQuitarProductoCarta':'ukiRomoQuitarManual')+
+  ukiProductoManualUI(true)+ukiRomoProductosManualesUI(f)+
+  ukiNuevoResumenTotales({sub,envio,total:sub+envio,romo:true});
+ return `<fieldset style="border:0;padding:0;min-width:0;margin:0" ${f.busy?'disabled':''}>
+  ${ukiNuevoPanelCliente(cliente)}${ukiNuevoPanelProductos(productos)}
+  <div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Este pedido quedará por cobrar. Confirma el pago después desde Pedidos, en la caja de Romo.</p></div>
+  <div class="card"><h2>Tiempo de preparación</h2><div class="chips">${[30,45,60].map(n=>
+   `<button type="button" class="chip${f.minutos===n?' on':''}" aria-pressed="${f.minutos===n}" onclick="ukiRomoFormularioSerena.minutos=${n};render()">${n} minutos</button>`).join('')}</div></div>
+  ${f.error?`<p class="card" role="alert" id="ukiRomoErrorFormulario">${esc(f.error)}</p>`:''}
+  <button type="button" id="ukiRomoGuardarPedido" class="big" onclick="ndGuardar()">${f.busy?'Guardando…':'✅ Guardar pedido · por cobrar'}</button></fieldset>`;
+}
 function vNuevo(){
   if(typeof ukiRomoFormularioUI==='function'){
    const romo=ukiRomoFormularioUI();
    if(romo!==null)return romo;
   }
-  if(!S.suc) return vInicio(); if(!D.fecha) nuevoDraft();
+  if(!S.suc) return vInicio();
+  const romoManual=typeof ukiRomoManualActual==='function'?ukiRomoManualActual():null;
+  if(romoManual)return ukiNuevoCabecera('Nuevo pedido','Completa los datos y guarda el pedido una sola vez.')+
+   ukiMarcaNuevoPedidoUI('romo',romoManual.busy)+ukiRomoManualSecciones(romoManual);
+  if(!D.fecha) nuevoDraft();
   const retiro=ukiRetiroModo();
   const sub=D.items.reduce((a,i)=>a+(i.cant||0)*(i.precio||0),0);
   const envio=D.modalidad==="Delivery"?D.envio:0; const propina=ukiMontoPropina(D,sub); const total=sub+envio+propina;
-  const chip=on=>`class="chip${on?" on":""}"`;
   const cli=getCliente(D.cliente,D.codigoCliente,D.telefono);
   const ventasCli=cli?ventasValidas(cli):0;
   const revisandoSolicitud=!D.editando&&!!(D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva);
@@ -2247,10 +2295,10 @@ function vNuevo(){
   const guardaRectificacion=D.rectificacionNubePendiente||ukiPideRectificacionPago(pedidoEdicion,D);
   const deltaEdicion=pedidoEdicion?.pagado?Number(pedidoEdicion.total||0)-total:0;
   const pendienteEdicion=!!ukiCobroPendiente(pedidoEdicion);
-   const entregaUI=`<label>Tipo de entrega</label><div class="chips">${["Retiro","Delivery","Consumo en local"].map(m=>`<button ${chip(D.modalidad===m)} onclick="setModalidad('${m}')">${m}</button>`).join("")}</div>${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
-  return `<div class="section-head"><h2>${D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido"}</h2><p>${D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez."}</p></div>
+   const entregaUI=`${ukiNuevoTipoEntrega(D.modalidad)}${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
+  return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
-  ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiRomoAbrirManualSerena==='function'?`<div class="mini-help"><b>Nuevo pedido · Uki La Serena</b> <button type="button" class="sm" onclick="ukiRomoAbrirManualSerena()">Ingresar pedido de Romo</button></div>`:''}
+  ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI('uki'):""}
   ${nuevoNormal?`<div class="mode-switch uki-modos-directos" role="group" aria-label="Modo de ingresar pedido">
     <button type="button" class="${modoNuevo==='whatsapp'?'selected':''}" aria-pressed="${modoNuevo==='whatsapp'}" onclick="cambiarModoNuevo('whatsapp')">Pegar WhatsApp</button>
     <button type="button" class="${modoNuevo==='manual'?'selected':''}" aria-pressed="${modoNuevo==='manual'}" onclick="cambiarModoNuevo('manual')">Manual</button>
@@ -2264,8 +2312,10 @@ function vNuevo(){
   ${!nuevoNormal?`<details class="uki-modos-ingreso" ${revisandoSolicitud?'':'open'} style="${D.editando?'display:none;':'margin:10px 0'}"><summary><b>Ver mensaje original</b></summary>`:''}
   ${retiro?'':modoNuevo==='whatsapp'?`<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" oninput="D.texto=this.value" onpaste="setTimeout(()=>{const el=document.getElementById('pegaTxt');if(el){D.texto=el.value;leerTextoD();}},150)">${esc(D.texto)}</textarea>${revisandoSolicitud?'':'<button class="big" onclick="leerTextoD()">Procesar pedido pegado</button>'}${revisandoSolicitud?'':ukiWhatsAppGuardarSolicitudBoton()}<p class="muted">Revisa nombre, WhatsApp, código de carta, productos, precio y delivery. Como solicitud no suma ventas.</p></div>`:`<div class="mini-help">Agrega los datos del pedido manualmente en el formulario siguiente.</div>`}
   ${!nuevoNormal?'</details>':''}
-  ${retiro?ukiRetiroRapidoUI(total)+ukiRetiroRapidoPagoUI(total):`<div class="card"><h2>1 · Cliente y entrega</h2>${entregaUI}${modoNuevo==="manual"?`<div class="mini-help"><b>🔢 Número visible: ${esc(ukiFolioBorrador())}</b><p class="muted" style="margin:6px 0 0">${D.editando?"Este número ya pertenece al pedido y no cambiará.":"El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código."}</p></div>`:`<div class="mini-help"><b>${esc(ukiFolioBorrador())}</b> · Identificador visible del turno.</div>`}${D.codigoCarta&&esMensajeCartaUki(D.texto||"")?`<div style="padding:10px;background:var(--bg);border-radius:10px"><b>📋 Carta #${esc(D.codigoCarta)}</b><p class="muted" style="margin:5px 0 0">Código original detectado automáticamente desde el pedido de la carta. No se escribe ni se modifica aquí.</p></div>`:modoNuevo!=="manual"?`<label>Código de la carta (solo si existe)</label><input value="${esc(D.codigoCarta||"")}" placeholder="Se detecta al procesar WhatsApp" oninput="D.codigoCarta=this.value.trim()" inputmode="text"><p class="muted">Si el pedido llegó desde la carta digital, pega su mensaje completo para detectar el código automáticamente.</p>`:""}<label>Código del cliente · últimos 4 dígitos del WhatsApp</label><input id="ukiCodigoAuto" value="${esc(ukiCodigoWhatsApp(D.telefono)||D.codigoCliente||"")}" placeholder="Automático al escribir WhatsApp" readonly inputmode="numeric"><p class="muted">Se calcula automáticamente. Para identificarlo y buscarlo usa también su nombre o el WhatsApp completo.</p><label>Fecha y hora</label><input type="datetime-local" value="${D.fecha}" oninput="D.fecha=this.value"><label>Cliente (no se autocompleta con total)</label><input value="${esc(D.cliente)}" placeholder="Ej: Camila Rojas" oninput="D.cliente=this.value">${cli?`<div style="margin-top:8px;padding:8px;background:#fff1e0;border-radius:8px"><b>${esc(cli.nombre)}</b> tiene <b>${ventasCli}/10</b> timbres ${ventasCli>=6?'<span class="tag" style="background:var(--ok);color:#fff">Puede canjear 12 piezas!</span>':''} ${ventasCli>=10?'<span class="tag" style="background:#111;color:#fff">Puede canjear 36+2 korokes!</span>':''}<div class="tarjeta" style="margin-top:6px">${Array.from({length:10},(_,i)=>`<div class="timbre ${i<ventasCli?'lleno':''} ${i===5||i===9?'premio':''}">${i<ventasCli?'✓':i+1}</div>`).join("")}</div></div>`:"<p class='muted'>Nuevo cliente - empezará con 1 timbre</p>"}<label>📱 WhatsApp / Teléfono</label><input value="${esc(D.telefono)}" placeholder="+56 9 1234 5678" oninput="D.telefono=this.value;D.codigoCliente=ukiCodigoWhatsApp(D.telefono);const cod=document.getElementById('ukiCodigoAuto');if(cod)cod.value=D.codigoCliente" onchange="D.telefono=this.value;render()" inputmode="tel"></div>
-  <div class="card" id="ukiResumenProductosPedido" style="scroll-margin-top:150px"><h2>2 · Productos y total</h2>${ukiProductoAgregadoMensaje()}${D.items.filter(x=>x.nombre).map((i,k)=>`<div class="row"><span>${i.cant} × ${esc(i.nombre)}${i.det?` <span class="muted">(${esc(i.det)})</span>`:""}</span><b>${fmt(i.cant*i.precio)} <button class="sm" onclick="delItem(${k})">✕</button></b></div>`).join("")||'<p class="muted">Aún no hay productos. Agrégalos abajo.</p>'}${modoNuevo==='manual'&&!revisandoSolicitud?ukiResumenPiezasSeleccionManual()+ukiProductoManualUI()+ukiCatalogoManualUI():''}${modoNuevo==='manual'&&!revisandoSolicitud?'':ukiProductoManualUI()}<div style="margin-top:12px;padding:10px;background:var(--bg);border-radius:10px;border-top:2px solid var(--accent)"><div class="row sub"><span>Subtotal productos</span><b>${fmt(sub)}</b></div><div class="row"><span>Delivery</span><b id="pedidoEnvioVista">${fmt(envio)}</b></div><div class="row"><span>Propina voluntaria</span><b>${fmt(propina)}</b></div><div class="row final"><span>Total a pagar</span><b id="pedidoTotalVista">${fmt(total)}</b></div><div class="row"><span>Este pedido da</span><b>${D.productosPagadosOtroLocal?"Pago registrado en otro local":"⭐ +1 timbre"}</b></div></div></div>
+  ${retiro?ukiRetiroRapidoUI(total)+ukiRetiroRapidoPagoUI(total):`${ukiNuevoPanelCliente(`${entregaUI}${modoNuevo==="manual"?`<div class="mini-help"><b>🔢 Número visible: ${esc(ukiFolioBorrador())}</b><p class="muted" style="margin:6px 0 0">${D.editando?"Este número ya pertenece al pedido y no cambiará.":"El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código."}</p></div>`:`<div class="mini-help"><b>${esc(ukiFolioBorrador())}</b> · Identificador visible del turno.</div>`}${D.codigoCarta&&esMensajeCartaUki(D.texto||"")?`<div style="padding:10px;background:var(--bg);border-radius:10px"><b>📋 Carta #${esc(D.codigoCarta)}</b><p class="muted" style="margin:5px 0 0">Código original detectado automáticamente desde el pedido de la carta. No se escribe ni se modifica aquí.</p></div>`:modoNuevo!=="manual"?`<label>Código de la carta (solo si existe)</label><input value="${esc(D.codigoCarta||"")}" placeholder="Se detecta al procesar WhatsApp" oninput="D.codigoCarta=this.value.trim()" inputmode="text"><p class="muted">Si el pedido llegó desde la carta digital, pega su mensaje completo para detectar el código automáticamente.</p>`:""}<label>Código del cliente · últimos 4 dígitos del WhatsApp</label><input id="ukiCodigoAuto" value="${esc(ukiCodigoWhatsApp(D.telefono)||D.codigoCliente||"")}" placeholder="Automático al escribir WhatsApp" readonly inputmode="numeric"><p class="muted">Se calcula automáticamente. Para identificarlo y buscarlo usa también su nombre o el WhatsApp completo.</p><label>Fecha y hora</label><input type="datetime-local" value="${D.fecha}" oninput="D.fecha=this.value"><label>Cliente (no se autocompleta con total)</label><input value="${esc(D.cliente)}" placeholder="Ej: Camila Rojas" oninput="D.cliente=this.value">${cli?`<div style="margin-top:8px;padding:8px;background:#fff1e0;border-radius:8px"><b>${esc(cli.nombre)}</b> tiene <b>${ventasCli}/10</b> timbres ${ventasCli>=6?'<span class="tag" style="background:var(--ok);color:#fff">Puede canjear 12 piezas!</span>':''} ${ventasCli>=10?'<span class="tag" style="background:#111;color:#fff">Puede canjear 36+2 korokes!</span>':''}<div class="tarjeta" style="margin-top:6px">${Array.from({length:10},(_,i)=>`<div class="timbre ${i<ventasCli?'lleno':''} ${i===5||i===9?'premio':''}">${i<ventasCli?'✓':i+1}</div>`).join("")}</div></div>`:"<p class='muted'>Nuevo cliente - empezará con 1 timbre</p>"}<label>📱 WhatsApp / Teléfono</label><input value="${esc(D.telefono)}" placeholder="+56 9 1234 5678" oninput="D.telefono=this.value;D.codigoCliente=ukiCodigoWhatsApp(D.telefono);const cod=document.getElementById('ukiCodigoAuto');if(cod)cod.value=D.codigoCliente" onchange="D.telefono=this.value;render()" inputmode="tel">`)}
+  ${ukiNuevoPanelProductos(ukiProductoAgregadoMensaje()+ukiNuevoFilasProductos(D.items.map((i,k)=>({i,k})).filter(({i})=>i.nombre),'delItem')+
+   (modoNuevo==='manual'&&!revisandoSolicitud?ukiResumenPiezasSeleccionManual()+ukiProductoManualUI()+ukiCatalogoManualUI():ukiProductoManualUI())+
+   ukiNuevoResumenTotales({sub,envio,propina,total,extra:`<div class="row"><span>Este pedido da</span><b>${D.productosPagadosOtroLocal?"Pago registrado en otro local":"⭐ +1 timbre"}</b></div>`}))}
   ${ukiPropinaUI(sub)}
   <div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Si todavía no han pagado, no marques la confirmación. El pedido quedará registrado por cobrar.</p>
     <div style="padding:12px;margin-bottom:14px;background:var(--bg);border-radius:12px">
@@ -2308,6 +2358,7 @@ function vNuevo(){
    ${D.editando&&(!guardaRectificacion||D.rectificacionNubePendiente)?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
    <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!guardaRectificacion&&(ukiTimbreObligatorioGuardar(D,pedidoEdicion)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
 }
+
 
 // Corrección histórica: el pedido muestra los datos corregidos, pero el cierre ya emitido nunca cambia.
 function ukiCierreConfirmadoPedido(p){
@@ -5857,6 +5908,7 @@ function ukiPedidoTrasRectificarParaConfirmarQA(sucursal,d,recibo,firma){
 }
 async function ndGuardar(){
  if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado())return;
+ if(typeof ukiRomoManualActual==='function'&&ukiRomoManualActual())return ukiRomoGuardarFormulario();
  if(D.retiroRapido&&!ukiRetiroValidarAntesGuardar())return;
  if(ukiGuardadoSolicitudEnCurso||ukiQRComprobandoCobro)return;
  ukiGuardadoSolicitudEnCurso=true;
@@ -7355,7 +7407,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-acumulado-cierre" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-pedido-manual-marca" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
