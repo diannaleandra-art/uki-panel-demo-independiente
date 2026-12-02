@@ -144,7 +144,7 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    const turno=verificarTurno(t),deEsteTurno=turno.id===p.turnoId;
    let pedido={...p,ultimoEvento:opId};
    const updated=version(turno,opId);
-   if(['editar','quitar-cobro'].includes(tipo)&&(!p.cartaSolicitudId||!deEsteTurno||!key(responsable,80)))
+   if(['editar','quitar-cobro'].includes(tipo)&&((!p.cartaSolicitudId&&p.origen!=='manual-uki')||!deEsteTurno||!key(responsable,80)))
     fail('Identifica al responsable y verifica que el pedido pertenezca al turno abierto.');
    if(tipo==='cobro'){
     if(p.cobrado)fail('Este pedido ya está cobrado. No repitas el pago.');
