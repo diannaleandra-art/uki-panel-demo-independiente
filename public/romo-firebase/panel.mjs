@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,orderBy,limit,onSnapshot,runTransaction,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
-import {crearOperacionRomo,MEDIOS} from './operacion.mjs';
+import {crearOperacionRomo,MEDIOS,saldoMedioRomo} from './operacion.mjs';
 
 // Firebase web configuration is public. Firestore access is never granted by this key.
 const firebaseConfig={apiKey:'AIzaSyBCMCXcd4xLhvHPfThZnuvIcIaL0AjBN28',authDomain:'romo-sushi-la-serena.firebaseapp.com',
@@ -39,7 +39,7 @@ function render(){
  $('resumen-pedidos').replaceChildren(...[['Pendientes en bandeja',activos.length],['Pedidos del turno',open?turno.emitidos:0],['Cobrado este turno',clp(open?Object.values(turno.totales).reduce((a,b)=>a+b,0):0)]]
   .map(([k,v])=>{const y=text('div','','tile');y.append(text('small',k),text('strong',v));return y;}));
  $('abrir-form').hidden=!(owner&&!open);$('cerrar-form').hidden=!(owner&&open);$('ajuste-form').hidden=!open;
- const lines=open?[row('Base',clp(turno.base)),...MEDIOS.map(m=>row(m,clp(turno.totales[m]))),row('Movimientos de efectivo',clp(turno.ajustes)),
+ const lines=open?[row('Base',clp(turno.base)),...MEDIOS.map(m=>row(m,clp(saldoMedioRomo(turno.totales,m)))),row('Movimientos de efectivo',clp(turno.ajustes)),
   row('Efectivo esperado',clp(turno.base+turno.totales.Efectivo+turno.ajustes)),row('Pendientes de cobro del turno',String(turno.porCobrar))]:[text('p','No hay caja abierta.','muted')];
  $('caja-resumen').replaceChildren(...lines);
  filas();renderCierres();
@@ -47,7 +47,7 @@ function render(){
 function renderCierres(){
  $('cierres-lista').replaceChildren(...(cierres.length?cierres.map(c=>{
   const card=text('article','','card');card.append(text('h3',fecha(c.cerradoMs)),row('Registrados',String(c.emitidos)),
-   ...MEDIOS.map(m=>row(m,clp(c.totales[m]))),row('Efectivo contado',clp(c.contado)),row('Diferencia',clp(c.diferencia)),
+   ...MEDIOS.map(m=>row(m,clp(saldoMedioRomo(c.totales,m)))),row('Efectivo contado',clp(c.contado)),row('Diferencia',clp(c.diferencia)),
    row('Por cobrar en el cierre',String(c.porCobrar)));return card;
  }):[text('p','Los cierres de este panel aparecerán aquí.','card muted')]));
 }

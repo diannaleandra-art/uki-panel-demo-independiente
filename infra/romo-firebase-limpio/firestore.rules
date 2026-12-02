@@ -19,13 +19,18 @@ service cloud.firestore {
     function orderAfter(i) { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/pedidos/$(i)).data; }
     function closeAfter(i) { return getAfter(/databases/$(db)/documents/romo_operacion_v1/$(area)/cierres/$(i)).data; }
     function tender(t) {
-      return t is map && t.keys().hasOnly(['Efectivo','Transferencia','Débito','Crédito','Otro']) &&
-        money(t.Efectivo) && money(t.Transferencia) && money(t['Débito']) && money(t['Crédito']) && money(t.Otro);
+      return t is map && t.keys().hasOnly(['Efectivo','Transferencia','Débito','Crédito','Otro','Edenred','Junaeb']) &&
+        money(t.Efectivo) && money(t.Transferencia) && money(t['Débito']) && money(t['Crédito']) && money(t.Otro) &&
+        money(t.get('Edenred',0)) && money(t.get('Junaeb',0));
     }
-    function sum(t) { return t.Efectivo+t.Transferencia+t['Débito']+t['Crédito']+t.Otro; }
+    function sum(t) {
+      return t.Efectivo+t.Transferencia+t['Débito']+t['Crédito']+t.Otro+t.get('Edenred',0)+t.get('Junaeb',0);
+    }
     function sumCorrect(a,b,c) {
       return b.Efectivo == a.Efectivo+c.Efectivo && b.Transferencia == a.Transferencia+c.Transferencia &&
-        b['Débito'] == a['Débito']+c['Débito'] && b['Crédito'] == a['Crédito']+c['Crédito'] && b.Otro == a.Otro+c.Otro;
+        b['Débito'] == a['Débito']+c['Débito'] && b['Crédito'] == a['Crédito']+c['Crédito'] && b.Otro == a.Otro+c.Otro &&
+        b.get('Edenred',0) == a.get('Edenred',0)+c.get('Edenred',0) &&
+        b.get('Junaeb',0) == a.get('Junaeb',0)+c.get('Junaeb',0);
     }
     function turnGeneral(b) {
       return scoped(b) && b.modelo == 1 && code(b.id) && code(b.ultimoEvento) && money(b.base) &&

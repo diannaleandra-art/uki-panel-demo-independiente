@@ -1,5 +1,7 @@
 export const MARCA='romo',LOCAL='serena';
-export const MEDIOS=Object.freeze(['Efectivo','Transferencia','Débito','Crédito','Otro']);
+const MEDIOS_BASE=Object.freeze(['Efectivo','Transferencia','Débito','Crédito','Otro']);
+const MEDIOS_ALIMENTACION=Object.freeze(['Edenred','Junaeb']);
+export const MEDIOS=Object.freeze([...MEDIOS_BASE.slice(0,-1),...MEDIOS_ALIMENTACION,'Otro']);
 export const MODOS=Object.freeze(['Retiro','Delivery','Consumo en local']);
 export const TIEMPO=Object.freeze({min:5,max:180,base:40});
 const monto=(n,min=0,max=3000000)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -9,6 +11,11 @@ const tOk=t=>Number.isSafeInteger(t)&&t>=1;
 const key=(v,n=100)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=n;
 const fail=s=>{throw Error(s);};
 export const limpioMedios=()=>Object.fromEntries(MEDIOS.map(x=>[x,0]));
+const totalValido=n=>monto(n,0,100000000);
+export const saldoMedioRomo=(totales,medio)=>
+ MEDIOS_ALIMENTACION.includes(medio)&&Object.hasOwn(totales??{},medio)===false?0:totales?.[medio];
+export const totalesMediosRomoValidos=totales=>Boolean(totales&&
+ Object.keys(totales).every(x=>MEDIOS.includes(x))&&MEDIOS.every(x=>totalValido(saldoMedioRomo(totales,x))));
 export const fechaChile=ms=>{
  const d=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
  return ['year','month','day'].map(k=>d.find(x=>x.type===k).value).join('-');
@@ -125,7 +132,9 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
     const pagos=calcularCobro(p,partes,transferenciaRevisada);
     if(p.telefono.replace(/\D/g,'').length>=8&&p.timbre!==true)fail('Confirma el timbre de WhatsApp antes de cobrar.');
     pedido.cobrado=true;pedido.pagos=pagos;pedido.cobroTurno=turno.id;pedido.cobrarMs=ts;pedido.transferenciaRevisada=transferenciaRevisada===true;
-    updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,turno.totales[m]+pagos[m]]));
+    if(!totalesMediosRomoValidos(turno.totales))fail('No se pudo comprobar el desglose de caja.');
+    updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)+pagos[m]]));
+    if(!totalesMediosRomoValidos(updated.totales))fail('El cobro supera el límite del importe de caja.');
     if(deEsteTurno)updated.porCobrar--;
    }else if(tipo==='entrega'){
     if(p.entregado)fail('El pedido ya figura como entregado.');
