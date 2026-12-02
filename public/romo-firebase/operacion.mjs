@@ -211,13 +211,22 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    return event;
   });
  }
- function cerrar({opId,contado}){
+ function cerrar({opId,contado,esperada}){
   duena(actor);const ts=validar(opId);
   if(!monto(contado,0,100000000))fail('Escribe el efectivo que contaste.');
+  if(esperada!==undefined&&(!idOk(esperada?.turnoId)||!tOk(esperada.version)))fail('Vuelve a consultar la caja antes de cerrar.');
   return db.atomic(async tx=>{
    const [prev,t]=await Promise.all([tx.get(eventoPath(opId)),tx.get(actualPath)]);
    comprobarEvento(prev,{tipo:'cierre'});
-   if(prev){const receipt=await tx.get(cierrePath(prev.turnoId));if(receipt)return receipt;fail('No se confirmó el cierre.');}
+   if(prev){
+    const receipt=await tx.get(cierrePath(prev.turnoId));
+    if(!receipt)fail('No se confirmó el cierre.');
+    if(esperada&&(prev.actor!==actor.uid||receipt.id!==esperada.turnoId||receipt.version!==esperada.version+1||receipt.contado!==contado))
+     fail('Esta referencia corresponde a otro cierre. Actualiza la caja.');
+    return receipt;
+   }
+   if(esperada&&(t?.id!==esperada.turnoId||t?.version!==esperada.version||t?.estado!=='abierto'))
+    throw Object.assign(Error('La caja cambió desde que la revisaste. Actualiza el resumen antes de cerrar.'),{code:'romo-cierre-desactualizado'});
    const turno=verificarTurno(t),recibo=await tx.get(cierrePath(turno.id));
    if(recibo)fail('Este turno ya tiene un cierre. Revisa el historial antes de repetir.');
    const esperado=turno.base+turno.totales.Efectivo+turno.ajustes;

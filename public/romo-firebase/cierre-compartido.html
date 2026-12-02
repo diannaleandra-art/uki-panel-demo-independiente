@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Cerrar caja · Romo’s Sushi La Serena</title>
+ <link rel="stylesheet" href="./cierre-compartido.css">
+ <script type="module" src="./cierre-compartido.mjs"></script>
+</head>
+<body>
+ <main>
+  <h1>Cerrar caja de Romo</h1>
+  <p>Romo’s Sushi La Serena. Este cierre no modifica la caja de Uki.</p>
+  <p id="estado" role="status">Comprobando conexión…</p>
+  <button type="button" id="google" hidden>Ingresar con Google como dueña</button>
+  <button type="button" id="salir" hidden title="Cierra la sesión de Google de Romo en este navegador">Cambiar cuenta</button>
+  <button type="button" id="actualizar" hidden>Actualizar datos de Romo</button>
+  <section id="caja" hidden aria-label="Resumen de la caja de Romo">
+   <dl id="resumen"></dl>
+   <form id="borrador" hidden>
+    <label for="contado">Efectivo contado en pesos</label>
+    <input id="contado" type="number" inputmode="numeric" min="0" max="100000000" step="1" required autocomplete="off" placeholder="Escribe 0 si no hay efectivo">
+    <button type="submit" class="primario">Revisar cierre</button>
+   </form>
+   <section id="confirmacion" hidden aria-labelledby="confirmar-titulo">
+    <h2 id="confirmar-titulo" tabindex="-1">Confirma el cierre de Romo</h2>
+    <dl id="cuadre"></dl>
+    <p id="pendientes" hidden></p>
+    <button type="button" id="volver">Volver al conteo</button>
+    <button type="button" id="confirmar" class="primario">Confirmar cierre de Romo</button>
+   </section>
+  </section>
+ </main>
+</body>
+</html>

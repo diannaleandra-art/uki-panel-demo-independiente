@@ -1,0 +1,128 @@
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
+import {getFirestore,doc,runTransaction,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import {crearOperacionRomo,MEDIOS,saldoMedioRomo,totalesMediosRomoValidos} from './operacion.mjs';
+
+const O_RO='https://romos-sushi-panel.vercel.app',O_UKI='https://diannaleandra-art.github.io';
+const $=id=>document.getElementById(id);
+const clp=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(n);
+const banner=(s,error=false)=>{$('estado').textContent=s;$('estado').dataset.error=String(error);};
+const integer=n=>Number.isSafeInteger(n);
+function rows(id,items){
+ $(id).replaceChildren(...items.map(([label,value])=>{
+  const row=document.createElement('div'),k=document.createElement('dt'),v=document.createElement('dd');
+  k.textContent=label;v.textContent=value;row.append(k,v);return row;
+ }));
+}
+function cajaValida(t){
+ return t?.marca==='romo'&&t.local==='serena'&&['abierto','cerrado'].includes(t.estado)&&
+  /^[a-f0-9-]{36}$/i.test(t.id||'')&&integer(t.version)&&t.version>=1&&
+  [t.base,t.ajustes,t.emitidos,t.porCobrar,t.porEntregar].every(integer)&&totalesMediosRomoValidos(t.totales);
+}
+function esperado(t){return t.base+t.totales.Efectivo+t.ajustes;}
+function pintar(t){
+ $('caja').hidden=!t;
+ $('borrador').hidden=t?.estado!=='abierto';
+ $('confirmacion').hidden=true;
+ if(!t)return;
+ const saldo=[['Jornada',t.fecha],['Estado',t.estado==='abierto'?'Abierto':'Cerrado'],
+  ['Base de efectivo',clp(t.base)],...MEDIOS.map(k=>[k,clp(saldoMedioRomo(t.totales,k))]),
+  ['Entradas y salidas de efectivo',clp(t.ajustes)],['Efectivo esperado',clp(esperado(t))],
+  ['Pedidos registrados',t.emitidos],['Por cobrar',t.porCobrar],['Por entregar',t.porEntregar]];
+ if(t.estado==='cerrado')saldo.push(['Efectivo contado',clp(t.contado)],['Diferencia',clp(t.diferencia)]);
+ rows('resumen',saldo);
+}
+if(location.origin!==O_RO){
+ banner('El cierre está disponible en el dominio oficial de Romo.',true);
+}else{
+ // Public Firebase web configuration. Firestore independently verifies the signed-in owner.
+ const app=initializeApp({apiKey:'AIzaSyBCMCXcd4xLhvHPfThZnuvIcIaL0AjBN28',authDomain:'romo-sushi-la-serena.firebaseapp.com',
+  projectId:'romo-sushi-la-serena',messagingSenderId:'357980580915',appId:'1:357980580915:web:d236e34f7b28c4190b4746'});
+ const auth=getAuth(app),db=getFirestore(app);
+ const ref=p=>doc(db,'romo_operacion_v1/serena/'+p);
+ const router={atomic:work=>runTransaction(db,tx=>work({
+  get:async path=>{const s=await tx.get(ref(path));return s.exists()?s.data():null;},
+  set:(path,data)=>tx.set(ref(path),data)
+ }))};
+ let epoch=0,api=null,turno=null,solicitud=null,ocupado=false;
+ const error=e=>e?.code==='permission-denied'?'Esta cuenta no tiene permiso para cerrar la caja de Romo.':
+  e?.code==='romo-cierre-desactualizado'?e.message:
+  'No se pudo confirmar la operación en Romo. Revisa la conexión y el resumen de caja.';
+ async function leer(actual=epoch){
+  if(!api||ocupado)return;
+  const anterior=turno;
+  turno=null;solicitud=null;ocupado=true;pintar(null);$('actualizar').disabled=true;
+  banner('Consultando la caja de Romo…');
+  try{
+   const snapshot=await getDocFromServer(ref('turnos/actual'));if(actual!==epoch)return;
+   if(!snapshot.exists()){banner('Romo no tiene una caja abierta.');return;}
+   const data=snapshot.data();if(!cajaValida(data))throw Error('Caja no confirmada.');
+   turno=data;
+   if(anterior?.id!==turno.id)$('contado').value='';
+   pintar(turno);
+   banner(turno.estado==='cerrado'?'Esta caja de Romo ya está cerrada.':'Revisa los importes y escribe el efectivo que contaste.');
+  }catch(e){if(actual===epoch)banner(error(e),true);}
+  finally{if(actual===epoch){ocupado=false;$('actualizar').disabled=false;}}
+ }
+ $('google').addEventListener('click',async()=>{
+  $('google').disabled=true;
+  try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await signInWithPopup(auth,p);}
+  catch{banner(window.parent!==window?'No se pudo ingresar aquí. Abre el cierre en otra pestaña e ingresa con Google.':
+   'No se pudo ingresar con Google. Vuelve a intentarlo con la cuenta dueña de Romo.',true);}
+  finally{$('google').disabled=false;}
+ });
+ $('salir').addEventListener('click',async()=>{try{await signOut(auth);}catch{banner('No se pudo cambiar la cuenta.',true);}});
+ $('actualizar').addEventListener('click',()=>leer());
+ onAuthStateChanged(auth,async u=>{
+  const current=++epoch;api=null;turno=null;solicitud=null;ocupado=false;
+  pintar(null);$('contado').value='';$('actualizar').hidden=true;$('actualizar').disabled=false;
+  $('confirmar').disabled=false;$('volver').disabled=false;$('salir').disabled=false;
+  $('google').hidden=!!u;$('salir').hidden=!u;
+  if(!u){banner('El cierre requiere la cuenta Google autorizada de Romo.');return;}
+  banner('Comprobando el permiso de dueña…');
+  try{
+   const p=await getDocFromServer(ref('personal/'+u.uid));if(current!==epoch)return;
+   if(!p.exists()||p.data().activo!==true||p.data().rol!=='duena'){
+    banner('Solo una cuenta dueña de Romo puede cerrar esta caja.',true);return;
+   }
+   api=crearOperacionRomo({db:router,actor:{uid:u.uid,rol:'duena'}});
+   $('actualizar').hidden=false;await leer(current);
+  }catch(e){if(current===epoch)banner(error(e),true);}
+ });
+ $('borrador').addEventListener('submit',e=>{
+  e.preventDefault();
+  const n=$('contado').valueAsNumber;
+  if(ocupado||!api||turno?.estado!=='abierto'||!integer(n)||n<0||n>100000000)return;
+  solicitud={opId:crypto.randomUUID(),contado:n,esperada:{turnoId:turno.id,version:turno.version}};
+  rows('cuadre',[['Efectivo esperado',clp(esperado(turno))],['Efectivo contado',clp(n)],['Diferencia',clp(n-esperado(turno))]]);
+  $('pendientes').hidden=!(turno.porCobrar||turno.porEntregar);
+  $('pendientes').textContent='Quedan '+turno.porCobrar+' pedido(s) por cobrar y '+turno.porEntregar+' por entregar. El cierre no los cobra ni los marca como entregados.';
+  $('borrador').hidden=true;$('confirmacion').hidden=false;
+  $('confirmar-titulo').focus();
+ });
+ $('volver').addEventListener('click',()=>{
+  if(ocupado)return;
+  solicitud=null;pintar(turno);$('contado').focus();
+ });
+ $('confirmar').addEventListener('click',async()=>{
+  if(ocupado||!api||!solicitud)return;
+  const current=epoch;ocupado=true;
+  for(const id of ['actualizar','confirmar','volver','salir'])$(id).disabled=true;
+  banner('Guardando únicamente el cierre de Romo…');
+  try{
+   const cierre=await api.cerrar(solicitud);if(current!==epoch)return;
+   turno=cierre;solicitud=null;pintar(turno);
+   banner('Cierre de Romo confirmado. Ya se puede consultar en sus reportes.');
+   if(window.parent!==window)window.parent.postMessage({type:'romo-caja-cerrada',storeId:'romo:serena'},O_UKI);
+  }catch(e){
+   if(current!==epoch)return;
+   if(e?.code==='romo-cierre-desactualizado'){
+    solicitud=null;turno=null;pintar(null);banner(error(e),true);
+   }else{
+    banner(error(e)+' Si vuelves a confirmar, se usará la misma referencia de cierre.',true);
+   }
+  }finally{
+   if(current===epoch){ocupado=false;for(const id of ['actualizar','confirmar','volver','salir'])$(id).disabled=false;}
+  }
+ });
+}

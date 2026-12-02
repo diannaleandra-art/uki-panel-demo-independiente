@@ -12,6 +12,15 @@
   ],
   "headers": [
     {
+      "source": "/romo-firebase/cierre-compartido.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"
+        }
+      ]
+    },
+    {
       "source": "/uki-factura-interfaz-live.mjs",
       "headers": [
         {
