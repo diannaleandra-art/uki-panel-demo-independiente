@@ -1,1 +1,1 @@
-{"buildCommand":"tar -xzf qa-flujo-aceptacion-romo.tar.gz && node serena-qa-ff/validar-pedido.mjs --firebase","installCommand":"true","outputDirectory":"public","framework":null}
+{"buildCommand": "tar -xzf qa-flujo-aceptacion-romo.tar.gz && bash serena-qa-ff/ensayo-acumulado.sh", "installCommand": "true", "outputDirectory": "public", "framework": null}
