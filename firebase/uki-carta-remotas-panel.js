@@ -250,7 +250,11 @@ function ukiRomoGestionDialogo(datos){
    }
    if(!data.cobrado&&(data.timbre||telefono.length<8)){
     const grupo=el('fieldset');grupo.append(el('legend','Cobrar en caja de Romo'));
-    const medios=['Efectivo','Transferencia','Débito','Crédito','Otro'];
+    const medios=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
+    if(['edenred','junaeb'].includes(data.medioDeclarado)){
+     const m=data.medioDeclarado==='junaeb'?'Junaeb':'Edenred';
+     grupo.append(el('p','El cliente indicó '+m+'. Regístralo solo después de confirmar el cobro.'));
+    }
     const entradas=medios.map(m=>{
      const label=el('label',m+' '),input=el('input');
      input.type='number';input.min='0';input.max=String(data.total);input.step='1';input.inputMode='numeric';
