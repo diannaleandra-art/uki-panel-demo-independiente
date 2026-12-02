@@ -68,7 +68,8 @@ export function aplicarDatosOperativosRomo(p,input){
  const {cliente,telefono,modalidad,comanda,subtotal,envio}=input;
  if(p.cobrado&&(p.subtotal!==subtotal||p.envio!==envio||p.modalidad!==modalidad))
   fail('Para corregir un importe ya pagado, concilia el cobro antes de editarlo.');
- return {...p,cliente:cliente.trim(),telefono:telefono.trim(),modalidad,detalle:comanda.trim(),
+ const correccionCatalogo=Array.isArray(p.productosCatalogo)&&(p.detalle!==comanda.trim()||p.subtotal!==subtotal);
+ return {...p,...(correccionCatalogo?{productosCatalogo:null,revisionCarta:null}:{}),cliente:cliente.trim(),telefono:telefono.trim(),modalidad,detalle:comanda.trim(),
   cartaComanda:comanda.trim(),subtotal,envio,total:subtotal+envio};
 }
 
