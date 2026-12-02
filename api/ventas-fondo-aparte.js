@@ -1,12 +1,17 @@
 'use strict';
 const {handle}=require('../lib/ventas-fondo-aparte.cjs');
 const {config}=require('./romo-estado-cifrado-panel-qa.js')._internalQA;
-const origin='https://romos-sushi-panel.vercel.app',store='romo:serena';
+const origin='https://romos-sushi-panel.vercel.app',panel='https://diannaleandra-art.github.io',store='romo:serena';
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store');
  res.setHeader('Vary','Origin');
  const fail=(s,error)=>res.status(s).json({ok:false,error});
- if(req.headers?.origin!==origin)return fail(403,'Abre el panel operativo de Romo.');
+ const from=req.headers?.origin;
+ if(from!==origin&&from!==panel)return fail(403,'Abre el panel operativo de Romo.');
+ res.setHeader('Access-Control-Allow-Origin',from);
+ res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+ res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+ if(req.method==='OPTIONS')return res.status(204).end();
  if(req.method!=='POST')return fail(405,'Método no permitido.');
  if(String(req.headers?.['content-type']||'').split(';')[0]!=='application/json')return fail(415,'Solicitud no válida.');
  const body=req.body;

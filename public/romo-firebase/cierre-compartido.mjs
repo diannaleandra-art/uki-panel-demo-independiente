@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,orderBy,limit,runTransaction,getDocFromServer,getDocsFromServer} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
-import {crearOperacionRomo,MEDIOS,saldoMedioRomo,totalesMediosRomoValidos} from './operacion.mjs';
+import {crearOperacionRomo,MEDIOS,saldoMedioRomo,totalesMediosRomoValidos,totalesComplementosRomo,totalesMovimientosRomo} from './operacion.mjs';
 import {ACUM_CUENTA,ACUM_MOV,estadoAbonoRomo} from './acumulado.mjs';
 import {montarAcumuladoRomoUI} from './acumulado-ui.mjs';
 
@@ -17,6 +17,7 @@ function rows(id,items){
  }));
 }
 function cajaValida(t){
+ try{if(t){totalesComplementosRomo(t);totalesMovimientosRomo(t);}}catch{return false;}
  return t?.marca==='romo'&&t.local==='serena'&&['abierto','cerrado'].includes(t.estado)&&
   /^[a-f0-9-]{36}$/i.test(t.id||'')&&integer(t.version)&&t.version>=1&&
   [t.base,t.ajustes,t.emitidos,t.porCobrar,t.porEntregar].every(integer)&&totalesMediosRomoValidos(t.totales);
@@ -27,10 +28,20 @@ function pintar(t){
  $('borrador').hidden=t?.estado!=='abierto';
  $('confirmacion').hidden=true;
  if(!t)return;
+ const complementos=totalesComplementosRomo(t);
+ const mov=totalesMovimientosRomo(t);
+ const nota=$('propina-cierre');
+ nota.hidden=!complementos.propinasEfectivo;
+ nota.textContent=complementos.propinasEfectivo?
+  'Separa '+clp(complementos.propinasEfectivo)+' de propinas en efectivo antes de contar. No forman parte de este cierre.':'';
  const saldo=[['Jornada',t.fecha],['Estado',t.estado==='abierto'?'Abierto':'Cerrado'],
   ['Base de efectivo',clp(t.base)],...MEDIOS.map(k=>[k,clp(saldoMedioRomo(t.totales,k))]),
   ['Entradas y salidas de efectivo',clp(t.ajustes)],['Efectivo esperado',clp(esperado(t))],
   ['Pedidos registrados',t.emitidos],['Por cobrar',t.porCobrar],['Por entregar',t.porEntregar]];
+ saldo.push(['Propinas (aparte)',clp(complementos.propinas)],['De ellas, en efectivo',clp(complementos.propinasEfectivo)],
+  ['Pagado en otro local (no entra a caja)',clp(complementos.otroLocal)]);
+ saldo.push(['Gastos registrados',clp(mov.gastos)],['Retiros de caja',clp(mov.retiros)],
+  ['Pago al repartidor del día',clp(mov.repartidorDia)],['Abonos anteriores al repartidor',clp(mov.repartidorAnterior)]);
  if(t.estado==='cerrado')saldo.push(['Efectivo contado',clp(t.contado)],['Diferencia',clp(t.diferencia)]);
  rows('resumen',saldo);
 }

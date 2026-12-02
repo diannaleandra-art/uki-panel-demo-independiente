@@ -17,6 +17,26 @@ export const saldoMedioRomo=(totales,medio)=>
  MEDIOS_ALIMENTACION.includes(medio)&&Object.hasOwn(totales??{},medio)===false?0:totales?.[medio];
 export const totalesMediosRomoValidos=totales=>Boolean(totales&&
  Object.keys(totales).every(x=>MEDIOS.includes(x))&&MEDIOS.every(x=>totalValido(saldoMedioRomo(totales,x))));
+export const CAMPOS_COMPLEMENTOS=Object.freeze(['propinas','propinasEfectivo','otroLocal']);
+export const CAMPOS_MOVIMIENTOS=Object.freeze(['gastos','gastosEfectivo','retiros','repartidorDia','repartidorDiaEfectivo',
+ 'repartidorAnterior','repartidorAnteriorEfectivo']);
+const exactos=(o,ks)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&
+ Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k));
+export function totalesComplementosRomo(turno){
+ const v=turno.complementosCobro;
+ if(v===undefined)return {propinas:0,propinasEfectivo:0,otroLocal:0};
+ if(!exactos(v,CAMPOS_COMPLEMENTOS)||!CAMPOS_COMPLEMENTOS.every(k=>totalValido(v[k]))||v.propinasEfectivo>v.propinas)
+  fail('No se pudo comprobar el registro de propinas y otros locales.');
+ return v;
+}
+export function totalesMovimientosRomo(turno){
+ const v=turno.desgloseMovimientos;
+ if(v===undefined)return Object.fromEntries(CAMPOS_MOVIMIENTOS.map(k=>[k,0]));
+ if(!exactos(v,CAMPOS_MOVIMIENTOS)||!CAMPOS_MOVIMIENTOS.every(k=>totalValido(v[k]))||
+    v.gastosEfectivo>v.gastos||v.repartidorDiaEfectivo>v.repartidorDia||v.repartidorAnteriorEfectivo>v.repartidorAnterior)
+  fail('No se pudo comprobar el desglose de movimientos de Romo.');
+ return v;
+}
 export const fechaChile=ms=>{
  const d=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
  return ['year','month','day'].map(k=>d.find(x=>x.type===k).value).join('-');
@@ -87,11 +107,31 @@ export function prepararAltaRomoPorCobrar({turno,info,actor,opId,ts}){
   evento:auditoria({opId,turno,pedidoId:opId,tipo:'pedido',actor,ts})};
 }
 
-export function calcularCobro(p,partes,transferenciaRevisada=false){
- if(!Array.isArray(partes)||!partes.length||partes.length>MEDIOS.length||new Set(partes.map(x=>x.medio)).size!==partes.length||
-  partes.some(x=>!MEDIOS.includes(x.medio)||!monto(x.monto,1))||partes.reduce((n,pago)=>n+pago.monto,0)!==p.total)
-   fail('Los medios de pago deben sumar exactamente el total del pedido.');
- if(partes.some(x=>x.medio==='Transferencia')&&transferenciaRevisada!==true)
+export function detalleCobroRomo(p,detalle){
+ if(detalle===undefined)return null;
+ if(!exactos(detalle,['propina','externo']))fail('Revisa la propina y el pago de otro local.');
+ const {propina,externo}=detalle;
+ if(propina!==null&&(!exactos(propina,['monto','medio'])||!monto(propina.monto,1,1000000)||!MEDIOS_BASE.includes(propina.medio)))
+  fail('Revisa el monto y el medio de la propina.');
+ if(externo!==null&&(!exactos(externo,['local','productos','envio'])||!key(externo.local,80)||
+     !monto(externo.productos,0,p.subtotal)||!monto(externo.envio,0,p.envio)||externo.productos+externo.envio<=0||
+     /[\x00-\x1f\x7f]/.test(externo.local)))fail('Revisa qué local cobró los productos o el envío y el importe.');
+ return {propina:propina&&{monto:propina.monto,medio:propina.medio},
+  externo:externo&&{local:externo.local.trim(),productos:externo.productos,envio:externo.envio}};
+}
+const externoTotal=d=>(d?.externo?.productos||0)+(d?.externo?.envio||0);
+function calcularComplementos(turno,d,signo){
+ const a=totalesComplementosRomo(turno),m=d?.propina?.monto||0;
+ const v={propinas:a.propinas+signo*m,propinasEfectivo:a.propinasEfectivo+(d?.propina?.medio==='Efectivo'?signo*m:0),
+  otroLocal:a.otroLocal+signo*externoTotal(d)};
+ return totalesComplementosRomo({complementosCobro:v});
+}
+export function calcularCobro(p,partes,transferenciaRevisada=false,detalle){
+ const d=detalleCobroRomo(p,detalle),local=p.total-externoTotal(d);
+ if(!Array.isArray(partes)||partes.length>MEDIOS.length||partes.some(x=>!x||!MEDIOS.includes(x.medio)||!monto(x.monto,1))||
+  new Set(partes.map(x=>x.medio)).size!==partes.length||partes.reduce((n,pago)=>n+pago.monto,0)!==local)
+   fail('Los medios de pago deben sumar exactamente lo recibido en Romo, sin la propina.');
+ if((partes.some(x=>x.medio==='Transferencia')||d?.propina?.medio==='Transferencia')&&transferenciaRevisada!==true)
   fail('Antes de cobrar, confirma que revisaste la transferencia en la cuenta bancaria.');
  return Object.fromEntries(MEDIOS.map(m=>[m,partes.find(x=>x.medio===m)?.monto??0]));
 }
@@ -135,13 +175,25 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    return alta.pedido;
   });
  }
- function mutar(tipo,{opId,id,partes,transferenciaRevisada=false,motivo='',responsable='',borrador}){
+ function mutar(tipo,{opId,id,partes,transferenciaRevisada=false,motivo='',responsable='',borrador,detalleCobro,
+  montoRectificado,medio,confirmado}){
   const ts=validar(opId);if(!idOk(id))fail('Pedido inválido.');
+  if(tipo==='rectificar-pago'){
+   duena(actor);
+   if(!monto(montoRectificado,1)||!MEDIOS.includes(medio)||medio==='Transferencia'||!key(motivo,240)||
+      motivo.trim().length<3||!key(responsable,80)||confirmado!==true||typeof transferenciaRevisada!=='boolean')
+    fail('Indica los datos reales del pago, el motivo y quién autoriza la rectificación.');
+  }
   return db.atomic(async tx=>{
    const [prev,t,p]=await Promise.all([tx.get(eventoPath(opId)),tx.get(actualPath),tx.get(pedidoPath(id))]);
    comprobarEvento(prev,{tipo,pedidoId:id});
    if(!p||p.marca!==MARCA||p.local!==LOCAL)fail('No se encontró el pedido de Romo.');
-   if(prev)return {...p,repetido:true};
+   if(prev){
+    if(tipo==='rectificar-pago'&&(prev.actor!==actor.uid||prev.monto!==montoRectificado||prev.medio!==medio||
+      prev.motivo!==motivo.trim()||prev.responsable!==responsable.trim()||prev.transferenciaRevisada!==transferenciaRevisada))
+     fail('La referencia pertenece a otra rectificación.');
+    return {...p,repetido:true};
+   }
    if(p.cancelado)fail('Este pedido ya está cancelado.');
    const turno=verificarTurno(t),deEsteTurno=turno.id===p.turnoId;
    let pedido={...p,ultimoEvento:opId};
@@ -150,23 +202,48 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
     fail('Identifica al responsable y verifica que el pedido pertenezca al turno abierto.');
    if(tipo==='cobro'){
     if(p.cobrado)fail('Este pedido ya está cobrado. No repitas el pago.');
-    const pagos=calcularCobro(p,partes,transferenciaRevisada);
-    if(p.telefono.replace(/\D/g,'').length>=8&&p.timbre!==true)fail('Confirma el timbre de WhatsApp antes de cobrar.');
+    const detalle=detalleCobroRomo(p,detalleCobro);
+    const pagos=calcularCobro(p,partes,transferenciaRevisada,detalleCobro);
+    if(!detalle?.externo?.productos&&p.telefono.replace(/\D/g,'').length>=8&&p.timbre!==true)
+     fail('Confirma el timbre de WhatsApp antes de cobrar.');
     pedido.cobrado=true;pedido.pagos=pagos;pedido.cobroTurno=turno.id;pedido.cobrarMs=ts;pedido.transferenciaRevisada=transferenciaRevisada===true;
+    if(detalle?.propina||detalle?.externo){
+     pedido.detalleCobro=detalle;
+     updated.complementosCobro=calcularComplementos(turno,detalle,1);
+    }
     if(!totalesMediosRomoValidos(turno.totales))fail('No se pudo comprobar el desglose de caja.');
     updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)+pagos[m]]));
     if(!totalesMediosRomoValidos(updated.totales))fail('El cobro supera el límite del importe de caja.');
     if(deEsteTurno)updated.porCobrar--;
+   }else if(tipo==='rectificar-pago'){
+    if(!p.cobrado||p.cobroTurno!==turno.id||!totalesMediosRomoValidos(p.pagos)||
+       !totalesMediosRomoValidos(turno.totales)||montoRectificado>p.pagos.Transferencia||
+       MEDIOS.reduce((s,m)=>s+saldoMedioRomo(p.pagos,m),0)!==p.total-externoTotal(p.detalleCobro))
+     fail('Solo se rectifica una transferencia de este turno abierto. El cierre original no cambia.');
+    const nuevo=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(p.pagos,m)]));
+    nuevo.Transferencia-=montoRectificado;nuevo[medio]+=montoRectificado;
+    const pagos=calcularCobro(p,MEDIOS.filter(m=>nuevo[m]>0).map(m=>({medio:m,monto:nuevo[m]})),transferenciaRevisada,p.detalleCobro);
+    updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)-saldoMedioRomo(p.pagos,m)+pagos[m]]));
+    if(!totalesMediosRomoValidos(updated.totales)||turno.base+updated.totales.Efectivo+turno.ajustes<0)
+     fail('La rectificación no cuadra con la caja de Romo.');
+    pedido.pagos=pagos;
+    pedido.transferenciaRevisada=transferenciaRevisada;
+    pedido.ultimaRectificacionPago={opId,medio,monto:montoRectificado,fechaMs:ts,motivo:motivo.trim(),responsable:responsable.trim()};
    }else if(tipo==='quitar-cobro'){
     if(!p.cobrado||p.cobroTurno!==turno.id||!key(motivo,240)||motivo.trim().length<3||
        !totalesMediosRomoValidos(turno.totales)||!totalesMediosRomoValidos(p.pagos)||
-       MEDIOS.reduce((n,m)=>n+saldoMedioRomo(p.pagos,m),0)!==p.total)
+       MEDIOS.reduce((n,m)=>n+saldoMedioRomo(p.pagos,m),0)!==p.total-externoTotal(p.detalleCobro))
      fail('El cobro no se puede corregir en este turno. Revisa el registro original.');
     updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)-saldoMedioRomo(p.pagos,m)]));
     if(!totalesMediosRomoValidos(updated.totales)||turno.base+updated.totales.Efectivo+turno.ajustes<0)
      fail('La corrección no cuadra con el saldo del turno. Revisa la caja antes de continuar.');
     Object.assign(pedido,{cobrado:false,cobrarMs:0,cobroTurno:null,pagos:limpioMedios(),transferenciaRevisada:false,
      entregado:false,entregaMs:0});
+    if(p.detalleCobro){
+     updated.complementosCobro=calcularComplementos(turno,detalleCobroRomo(p,p.detalleCobro),-1);
+     delete pedido.detalleCobro;
+    }
+    delete pedido.ultimaRectificacionPago;
     updated.porCobrar++;
     if(p.entregado)updated.porEntregar++;
    }else if(tipo==='editar'){
@@ -178,6 +255,7 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
     if(deEsteTurno)updated.porEntregar--;
    }else if(tipo==='timbre'){
     if(p.timbre)fail('El timbre ya está confirmado.');
+    if(p.detalleCobro?.externo?.productos>0)fail('El pago de productos corresponde a otro local. No envíes otro timbre.');
     pedido.timbre=true;pedido.timbreMs=ts;
    }else if(tipo==='cancelar'){
     if(p.cobrado)fail('El pedido ya fue cobrado. Debe conciliarse con administración antes de cancelar.');
@@ -192,6 +270,10 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    if(responsable)event.responsable=responsable.trim();
    if(tipo==='cobro'){event.total=p.total;event.medios=pedido.pagos;}
    if(tipo==='quitar-cobro'){event.total=p.total;event.medios=p.pagos;event.motivo=motivo.trim();}
+   if(tipo==='cobro'&&pedido.detalleCobro)event.detalleCobro=pedido.detalleCobro;
+   if(tipo==='quitar-cobro'&&p.detalleCobro)event.detalleCobro=p.detalleCobro;
+   if(tipo==='rectificar-pago')Object.assign(event,{total:p.total,antes:{medios:p.pagos},despues:{medios:pedido.pagos},
+    monto:montoRectificado,medio,motivo:motivo.trim(),transferenciaRevisada});
    if(tipo==='editar'){
     event.antes={total:p.total,modalidad:p.modalidad};event.despues={total:pedido.total,modalidad:pedido.modalidad};
    }
@@ -246,5 +328,6 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
   });
  }
  return Object.freeze({abrir,registrar,cobrar:x=>mutar('cobro',x),entregar:x=>mutar('entrega',x),timbre:x=>mutar('timbre',x),
-  cancelar:x=>mutar('cancelar',x),editar:x=>mutar('editar',x),quitarCobro:x=>mutar('quitar-cobro',x),ajustar,cerrar});
+  cancelar:x=>mutar('cancelar',x),editar:x=>mutar('editar',x),quitarCobro:x=>mutar('quitar-cobro',x),
+  rectificarPago:x=>mutar('rectificar-pago',x),ajustar,cerrar});
 }

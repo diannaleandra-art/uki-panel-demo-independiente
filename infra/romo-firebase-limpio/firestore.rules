@@ -39,7 +39,8 @@ service cloud.firestore {
     }
     function opening(b) {
       let e=eventAfter(b.ultimoEvento);
-      return owner() && b.estado == 'abierto' && b.id == b.ultimoEvento && b.version == 1 && b.abiertoPor == request.auth.uid &&
+      return owner() && !b.keys().hasAny(['complementosCobro','desgloseMovimientos']) &&
+        b.estado == 'abierto' && b.id == b.ultimoEvento && b.version == 1 && b.abiertoPor == request.auth.uid &&
         b.abiertoMs == e.fechaMs && b.fecha.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
         b.numero == 0 && b.emitidos == 0 && b.porCobrar == 0 && b.porEntregar == 0 && b.ajustes == 0 && sum(b.totales) == 0 &&
         !eventBefore(b.ultimoEvento) && e.tipo == 'abrir' && e.turnoId == b.id;
@@ -121,6 +122,7 @@ service cloud.firestore {
     match /pedidos/{id} {
       allow read: if equipo();
       allow create: if equipo() && validOrder(request.resource.data) && relatedOrderEvent(request.resource.data) &&
+        !request.resource.data.keys().hasAny(['detalleCobro']) &&
         eventAfter(request.resource.data.ultimoEvento).tipo == 'pedido' && request.resource.data.id == id &&
         id == request.resource.data.ultimoEvento && request.resource.data.creadoPor == request.auth.uid &&
         request.resource.data.creadoMs == eventAfter(id).fechaMs && request.resource.data.cobrado == false &&
