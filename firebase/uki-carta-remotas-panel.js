@@ -185,20 +185,32 @@ function ukiRomoResumenEnCierre(totalUki){
 const UKI_ROMO_CIERRE_ORIGEN='https://romos-sushi-panel.vercel.app';
 let ukiRomoCierreDialogo=null;
 function ukiRomoAbrirCierreSerena(){
- if(ukiMesaBranch()!=='serena'||S.vista!=='caja'||cajaTab!=='cierre'||ukiRomoCierreSerena?.estado!=='abierto'||ukiRomoCierreDialogo)return;
- const sesion=ukiRomoSesionSerena,url=UKI_ROMO_CIERRE_ORIGEN+'/romo-firebase/cierre-compartido.html';
+ ukiRomoAbrirCajaDialogo('cierre');
+}
+function ukiRomoCajaAcumuladaTarjeta(){
+ if(ukiMesaBranch()!=='serena')return '';
+ return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">Efectivo acumulado · Romo’s Sushi La Serena</h2>'+
+  '<p class="muted">Saldo, ingresos, gastos, retiros y cierres de Romo. No modifica el efectivo de Uki.</p>'+
+  '<button type="button" class="sm" onclick="ukiRomoAbrirCajaDialogo(\'acumulada\')">Ver efectivo acumulado de Romo</button></section>';
+}
+function ukiRomoAbrirCajaDialogo(vista){
+ if(ukiMesaBranch()!=='serena'||S.vista!=='caja'||cajaTab!==vista||ukiRomoCierreDialogo||
+  (vista!=='acumulada'&&(vista!=='cierre'||ukiRomoCierreSerena?.estado!=='abierto')))return;
+ const acumulada=vista==='acumulada';
+ const titulo=acumulada?'Efectivo acumulado de Romo':'Cierre de caja de Romo';
+ const sesion=ukiRomoSesionSerena,url=UKI_ROMO_CIERRE_ORIGEN+'/romo-firebase/cierre-compartido.html'+(acumulada?'?vista=acumulado':'');
  const d=document.createElement('dialog');
- d.className='uki-romo-cierre-dialogo';d.setAttribute('aria-label','Cierre de caja de Romo');
+ d.className='uki-romo-cierre-dialogo';d.setAttribute('aria-label',titulo);
  const barra=document.createElement('div'),volver=document.createElement('button'),otra=document.createElement('a'),frame=document.createElement('iframe');
  barra.className='uki-romo-cierre-barra';
  volver.type='button';volver.className='sm';volver.textContent='Volver a Caja';
  volver.addEventListener('click',()=>d.close());
  otra.href=url;otra.target='_blank';otra.rel='noopener noreferrer';otra.textContent='Abrir en otra pestaña';
- frame.src=url;frame.title='Confirmación del cierre de Romo';
+ frame.src=url;frame.title=titulo;
  frame.referrerPolicy='no-referrer';
  barra.append(volver,otra);d.append(barra,frame);
  function desdeRomo(e){
-  if(!d.open||sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena'||
+  if(acumulada||!d.open||sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena'||
      e.origin!==UKI_ROMO_CIERRE_ORIGEN||e.source!==frame.contentWindow||
      e.data?.type!=='romo-caja-cerrada'||e.data.storeId!=='romo:serena')return;
   ukiRomoReporte=null;
