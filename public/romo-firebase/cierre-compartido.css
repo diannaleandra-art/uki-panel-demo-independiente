@@ -11,8 +11,10 @@ dl{border-top:1px solid #e4ccc9;margin:1.25rem 0}
 dl div{display:flex;justify-content:space-between;gap:.65rem;border-bottom:1px solid #e4ccc9;padding:.5rem 0}
 dd{margin:0;text-align:right;font-weight:650}
 label{display:block;font-weight:650}
-input,button{font:inherit;border-radius:.6rem;border:1px solid #a36b6e;min-height:44px;padding:.6rem .8rem;color:inherit}
-input{width:100%;margin:.4rem 0;background:#fff}
+input,button,select{font:inherit;border-radius:.6rem;border:1px solid #a36b6e;min-height:44px;padding:.6rem .8rem;color:inherit}
+input:not([type=checkbox]),select{width:100%;margin:.4rem 0;background:#fff}
+input[type=checkbox]{min-height:0;margin:.75rem .25rem .75rem 0;transform:scale(1.2)}
+#movimiento-listado{padding-left:1.25rem} #movimiento-listado li{margin-bottom:.6rem}
 button{margin:.35rem .25rem .35rem 0;background:#fff}
 button:disabled{opacity:.65}
 .primario{background:#9d1731;color:white;border-color:#9d1731;font-weight:700}

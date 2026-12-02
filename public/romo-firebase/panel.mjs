@@ -16,6 +16,7 @@ const button=(label,run,primary=false)=>{const b=text('button',label,primary?'pr
 const msg=e=>e?.code==='permission-denied'?'Esta cuenta no está autorizada para esa operación de Romo.':
  e?.code==='unavailable'?'No hay conexión confirmada a Firebase. Revisa el panel antes de repetir.':String(e?.message||'No se pudo confirmar.');
 const beforeSubmit=new WeakMap();
+const cierresPreparados=new WeakMap();
 const idFor=form=>{if(!beforeSubmit.has(form))beforeSubmit.set(form,crypto.randomUUID());return beforeSubmit.get(form);};
 const value=(f,n)=>f.elements.namedItem(n).value;
 const number=(f,n)=>value(f,n)===''?NaN:Number(value(f,n));
@@ -96,7 +97,11 @@ async function submit(form,Ev,work,{done,onError}={}){
  Ev.preventDefault();const b=form.querySelector('button[type=submit]');if(b.disabled)return;
  if(!api||!connectedTurno){(onError??(s=>banner(s,'error')))('Firebase no confirmó una conexión actual. No se envió el cambio.');return;}
  const opId=idFor(form);b.disabled=true;const label=b.textContent;b.textContent='Guardando…';
- try{const r=await work(opId);beforeSubmit.delete(form);done?.(r);banner(r?.repetido?'Ya estaba guardado en Firebase.':'Guardado en Firebase.','ok');}
+ try{const r=await work(opId);beforeSubmit.delete(form);done?.(r);
+  const mensaje=r?.acumulacion==='acreditado'?'Cierre guardado. Efectivo abonado únicamente a Romo.':
+   r?.acumulacion==='diferencia'?'Cierre guardado con diferencia. No se abonó efectivo al acumulado.':
+   r?.cierre?'Cierre guardado sin abono al acumulado.':r?.repetido?'Ya estaba guardado en Firebase.':'Guardado en Firebase.';
+  banner(mensaje,'ok');}
  catch(e){(onError??(s=>banner(s,'error')))(msg(e));}
  finally{b.disabled=false;b.textContent=label;}
 }
@@ -113,7 +118,21 @@ for(const b of document.querySelectorAll('[data-promo]'))b.addEventListener('cli
 pf.addEventListener('submit',e=>submit(pf,e,opId=>api.registrar({opId,input:{cliente:value(pf,'cliente'),telefono:value(pf,'telefono'),
  modalidad:value(pf,'modalidad'),minutos:number(pf,'minutos'),detalle:value(pf,'detalle')+(oferta?'\nProteína: '+value(pf,'proteina'):''),
  envio:number(pf,'envio'),subtotal:number(pf,'subtotal'),proteina:value(pf,'proteina'),oferta}}),{done:()=>{pf.reset();oferta='';$('proteina').hidden=true;modo();show('pedidos');}}));
-for(const [id,work] of [['abrir-form',(f,opId)=>api.abrir({opId,base:number(f,'base')})],['cerrar-form',(f,opId)=>api.cerrar({opId,contado:number(f,'contado')})],
+function cerrarDesdeCaja(f,opId){
+ const contado=number(f,'contado');
+ if(!Number.isSafeInteger(contado)||contado<0||contado>100000000)throw Error('Escribe el efectivo que contaste.');
+ let solicitud=cierresPreparados.get(f);
+ if(solicitud?.opId!==opId){
+  solicitud={opId,contado,esperada:{turnoId:turno?.id,version:turno?.version},responsableAcumulado:actor.nombre};
+  cierresPreparados.set(f,solicitud);
+ }
+ if(solicitud.contado!==contado)throw Error('Cambiaste el conteo. Actualiza el panel antes de volver a cerrar.');
+ return api.cerrar(solicitud).catch(e=>{
+  if(e?.code==='romo-cierre-desactualizado'){cierresPreparados.delete(f);beforeSubmit.delete(f);}
+  throw e;
+ });
+}
+for(const [id,work] of [['abrir-form',(f,opId)=>api.abrir({opId,base:number(f,'base')})],['cerrar-form',cerrarDesdeCaja],
  ['ajuste-form',(f,opId)=>api.ajustar({opId,tipo:value(f,'tipo'),monto:number(f,'monto'),concepto:value(f,'concepto')})]]){
  const form=$(id);form.addEventListener('submit',e=>submit(form,e,opId=>work(form,opId),{done:()=>{form.reset();if(id==='cerrar-form')show('historial');}}));
 }
@@ -152,7 +171,8 @@ onAuthStateChanged(auth,async u=>{
   if(!p.exists()||p.data().activo!==true||!['duena','equipo'].includes(p.data().rol)){
    $('identificador').textContent='Cuenta conectada. Identificador para administración: '+u.uid;
    banner('Esta cuenta Google todavía no tiene acceso al panel operativo de Romo.','error');return;}
-  actor={uid:u.uid,rol:p.data().rol};api=crearOperacionRomo({db:router,actor});$('login').hidden=true;$('operacion').hidden=false;$('navegacion').hidden=false;
+  const nombre=String(u.displayName||'').trim().slice(0,80);
+  actor={uid:u.uid,rol:p.data().rol,nombre:nombre.length>=2?nombre:'Dueña de Romo'};api=crearOperacionRomo({db:router,actor});$('login').hidden=true;$('operacion').hidden=false;$('navegacion').hidden=false;
   show('inicio');render();vigilar(u);
  }catch(e){if(current===epoch)banner(msg(e),'error');}
 });

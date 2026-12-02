@@ -140,6 +140,86 @@ service cloud.firestore {
       allow create: if owner() && id == request.resource.data.id && request.resource.data == actualAfter() &&
         request.resource.data.estado == 'cerrado' && eventAfter(request.resource.data.ultimoEvento).tipo == 'cierre';
     }
+    function acumPath() {
+      return /databases/$(db)/documents/romo_operacion_v1/$(area)/acumulado/cuenta;
+    }
+    function acumMovPath(id) {
+      return /databases/$(db)/documents/romo_operacion_v1/$(area)/movimientos_acumulado/$(id);
+    }
+    function cierrePath(id) {
+      return /databases/$(db)/documents/romo_operacion_v1/$(area)/cierres/$(id);
+    }
+    function cajaActualPath() {
+      return /databases/$(db)/documents/romo_operacion_v1/$(area)/turnos/actual;
+    }
+    function acumCuentaValida(d) {
+      return scoped(d) && d.modelo == 1 &&
+        d.keys().hasAll(['modelo','marca','local','saldo','version','inicioMs','ultimoMov']) &&
+        d.keys().hasOnly(['modelo','marca','local','saldo','version','inicioMs','ultimoMov']) &&
+        d.saldo is int && d.saldo >= 0 && d.saldo <= 1000000000 &&
+        d.version is int && d.version >= 1 && d.version <= 1000000000 && d.inicioMs is int &&
+        d.ultimoMov is string && d.ultimoMov.matches('^[mc]-[0-9a-f-]{36}$');
+    }
+    function acumMovValido(m,id) {
+      return scoped(m) && m.modelo == 1 && m.id == id &&
+        m.keys().hasAll(['modelo','marca','local','id','tipo','importe','delta','antes','saldo','version','concepto','responsable','actor','creadoMs','turnoId']) &&
+        m.keys().hasOnly(['modelo','marca','local','id','tipo','importe','delta','antes','saldo','version','concepto','responsable','actor','creadoMs','turnoId']) &&
+        m.actor == request.auth.uid && money(m.importe) && m.antes is int && m.delta is int &&
+        m.saldo == m.antes+m.delta && bounded(m.concepto,120) && bounded(m.responsable,80) &&
+        m.concepto.size() >= 3 && m.responsable.size() >= 2 && m.creadoMs is int &&
+        m.creadoMs >= request.time.toMillis()-600000 && m.creadoMs <= request.time.toMillis()+600000;
+    }
+    function acumCierreNuevo(m,c) {
+      let ruta=cierrePath(m.turnoId);
+      let cierre=getAfter(ruta).data;
+      return code(m.turnoId) && m.id == 'c-'+m.turnoId && !exists(ruta) && scoped(cierre) &&
+        cierre.id == m.turnoId && cierre == actualAfter() && cierre.estado == 'cerrado' &&
+        cierre.cerradoPor == request.auth.uid && cierre.cerradoMs == m.creadoMs &&
+        cierre.abiertoMs > c.inicioMs && cierre.cerradoMs > c.inicioMs &&
+        cierre.diferencia == 0 && cierre.contado == cierre.esperado && m.importe == cierre.contado &&
+        m.delta == m.importe && m.concepto == 'Cierre definitivo '+cierre.fecha;
+    }
+    function acumIniciar(b,m) {
+      return b.version == 1 && m.tipo == 'inicial' && m.id.matches('^m-[0-9a-f-]{36}$') &&
+        m.turnoId == null && m.antes == 0 && m.delta == m.importe &&
+        b.inicioMs == m.creadoMs &&
+        (!exists(cajaActualPath()) || (get(cajaActualPath()).data.estado == 'cerrado' &&
+           get(cajaActualPath()).data.cerradoMs < b.inicioMs)) &&
+        (!existsAfter(cajaActualPath()) || actualAfter().estado == 'cerrado');
+    }
+    function acumCambiar(a,b,m) {
+      return b.inicioMs == a.inicioMs && b.version == a.version+1 && m.antes == a.saldo &&
+        ((m.tipo == 'cierre' && acumCierreNuevo(m,b)) ||
+          (m.tipo in ['entrada','gasto','retiro'] && m.importe > 0 && m.turnoId == null &&
+            m.id.matches('^m-[0-9a-f-]{36}$') &&
+            m.delta == (m.tipo == 'entrada' ? m.importe : -m.importe)));
+    }
+    function acumPar(b,m) {
+      return acumCuentaValida(b) && acumMovValido(m,b.ultimoMov) &&
+        b.version == m.version && b.saldo == m.saldo;
+    }
+    match /acumulado/cuenta {
+      allow get: if owner();
+      allow create: if owner() && nuevaCuenta(request.resource.data);
+      allow update: if owner() && cambioCuenta(resource.data,request.resource.data);
+      function nuevaCuenta(b) {
+        let m=getAfter(acumMovPath(b.ultimoMov)).data;
+        return !exists(acumMovPath(b.ultimoMov)) && acumPar(b,m) && acumIniciar(b,m);
+      }
+      function cambioCuenta(a,b) {
+        let m=getAfter(acumMovPath(b.ultimoMov)).data;
+        return !exists(acumMovPath(b.ultimoMov)) && acumPar(b,m) && acumCambiar(a,b,m);
+      }
+    }
+    match /movimientos_acumulado/{id} {
+      allow get, list: if owner();
+      allow create: if owner() && movimientoAcompanaCuenta(id,request.resource.data);
+      function movimientoAcompanaCuenta(id,m) {
+        let b=getAfter(acumPath()).data;
+        return b.ultimoMov == id && acumPar(b,m) &&
+          (!exists(acumPath()) || get(acumPath()).data.version+1 == b.version);
+      }
+    }
    }
     match /{path=**} { allow read,write: if false; }
   }

@@ -9,8 +9,8 @@
 </head>
 <body>
  <main>
-  <h1>Cerrar caja de Romo</h1>
-  <p>Romo’s Sushi La Serena. Este cierre no modifica la caja de Uki.</p>
+  <h1 id="titulo">Cerrar caja de Romo</h1>
+  <p id="descripcion">Romo’s Sushi La Serena. Este cierre no modifica la caja de Uki.</p>
   <p id="estado" role="status">Comprobando conexión…</p>
   <button type="button" id="google" hidden>Ingresar con Google como dueña</button>
   <button type="button" id="salir" hidden title="Cierra la sesión de Google de Romo en este navegador">Cambiar cuenta</button>
@@ -26,8 +26,41 @@
     <h2 id="confirmar-titulo" tabindex="-1">Confirma el cierre de Romo</h2>
     <dl id="cuadre"></dl>
     <p id="pendientes" hidden></p>
+    <p id="detalle-abono"></p>
     <button type="button" id="volver">Volver al conteo</button>
     <button type="button" id="confirmar" class="primario">Confirmar cierre de Romo</button>
+   </section>
+  </section>
+  <section id="acumulada" hidden aria-label="Efectivo acumulado de Romo">
+   <dl id="saldo-acumulado"></dl>
+   <p id="estado-acumulado" role="status"></p>
+   <form id="movimiento-form" hidden>
+    <label for="movimiento-tipo">Tipo de movimiento</label>
+    <select id="movimiento-tipo">
+     <option value="inicial">Saldo inicial contado</option>
+     <option value="entrada">Entrada</option>
+     <option value="gasto">Gasto</option>
+     <option value="retiro">Retiro</option>
+    </select>
+    <label for="movimiento-importe">Importe en pesos</label>
+    <input id="movimiento-importe" type="number" inputmode="numeric" min="0" max="100000000" step="1" required>
+    <label for="movimiento-motivo">Motivo</label>
+    <input id="movimiento-motivo" maxlength="120" minlength="3" required>
+    <label for="movimiento-responsable">Responsable</label>
+    <input id="movimiento-responsable" maxlength="80" minlength="2" required>
+    <label id="confirmacion-inicial"><input id="arqueo-inicial" type="checkbox"> Conté el efectivo de Romo y verifiqué que no está anotado en otra caja.</label>
+    <p id="texto-movimiento">Un gasto que ya descontaste al cerrar el turno no se ingresa nuevamente aquí.</p>
+    <button id="movimiento-revisar" type="submit">Revisar movimiento</button>
+   </form>
+   <section id="movimiento-confirmacion" hidden>
+    <dl id="movimiento-resumen"></dl>
+    <button id="movimiento-volver" type="button">Volver</button>
+    <button id="movimiento-grabar" class="primario" type="button">Confirmar movimiento</button>
+   </section>
+   <section id="movimiento-historial" hidden>
+    <h2>Movimientos recientes de Romo</h2>
+    <details><summary>Ver historial</summary><ol id="movimiento-listado"></ol></details>
+    <button id="movimiento-csv" type="button">Descargar movimientos para Excel</button>
    </section>
   </section>
  </main>
