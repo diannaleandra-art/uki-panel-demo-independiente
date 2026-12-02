@@ -100,3 +100,14 @@ test('el panel normal separa ingreso y consulta del inventario; no modifica el f
  assert.match(ui,/Ver consumo del día/);
  assert.doesNotMatch(ui,/ndGuardar\s*=|S\.pedidos|timbreEnviadoEn/);
 });
+
+test('desde la sesión de La Serena, los productos sin cobro conservan la marca y no admiten cruce con Arica',()=>{
+ const origin='https://diannaleandra-art.github.io', branch='serena', shared=true;
+ const romo='romo:serena';
+ assert.equal(lib.storeSalidaSinCobro({origin,branch,shared}), 'uki:serena');
+ assert.equal(lib.storeSalidaSinCobro({origin,branch,shared,store:romo}), romo);
+ assert.equal(lib.storeSalidaSinCobro({origin,branch,shared:false,store:romo}), null);
+ assert.equal(lib.storeSalidaSinCobro({origin,branch:'arica',shared,store:romo}), null);
+ assert.equal(lib.storeSalidaSinCobro({origin:'https://otro.example',branch,shared,store:romo}), null);
+ assert.equal(lib.storeSalidaSinCobro({origin:'https://romos-sushi-panel.vercel.app',branch,shared,store:'uki:serena'}), null);
+});

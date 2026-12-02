@@ -25,26 +25,34 @@ function field(parent,label,key,choices=null,type='text'){
 }
 function card(id,title){const node=el('section');node.id=id;node.className='card';node.append(el('h3',title));return node;}
 function statusIn(node){const p=el('p');p.setAttribute('role','status');node.append(p);return p;}
-async function request(action,body={}){
+const brandNuevo=()=>view()==='nuevo'&&suc()==='Uki La Serena'&&typeof ukiRomoManualActual==='function'&&ukiRomoManualActual()?'romo:serena':
+ (suc()==='Romo’s Sushi La Serena'?'romo:serena':'uki:'+branch());
+async function request(action,body={},brand=null){
  const start=suc(),b=branch(),token=await window.ukiInventarioToken?.();
- if(!b||!token||start!==suc())throw Error('Abre la sucursal con Google autorizado.');
+ if(!b||!token||start!==suc()||brand&&brand!==brandNuevo())throw Error('Abre la sucursal con Google autorizado y confirma la marca.');
+ const romoCompartido=action==='guardar-salida-sin-cobro'&&brand==='romo:serena'&&start==='Uki La Serena';
  const res=await fetch(API,{method:'POST',cache:'no-store',credentials:'omit',headers:{
   'Content-Type':'application/json',Authorization:'Bearer '+token
- },body:JSON.stringify({...body,action,branch:b}),signal:AbortSignal.timeout(15000)});
+ },body:JSON.stringify({...body,action:romoCompartido?'guardar-salida-sin-cobro-romo':action,branch:b,...(romoCompartido?{store:brand}:{})}),signal:AbortSignal.timeout(15000)});
  const data=await res.json().catch(()=>null);
  if(start!==suc())throw Error('Cambió la sucursal. Vuelve a abrir la sección.');
  if(!res.ok||data?.ok!==true)throw Object.assign(Error(data?.error||'No se confirmó el registro. Verifica la conexión.'),{status:res.status});
+ if(romoCompartido&&data.store!==brand)throw Error('No se confirmó que la preparación pertenezca a Romo.');
  return data;
 }
-let draft=null;
+const drafts=new Map();
 function labelItem(i){
  return i.nombre||[types[i.tipo],i.proteina,i.vegetal,i.envoltura,i.conQueso?'':'sin queso'].filter(Boolean).join(' · ');
 }
 function newForm(root){
+ const mounted=brandNuevo();
+ let draft=drafts.get(mounted)||null;
+ const guardarDraft=d=>{draft=d;if(d)drafts.set(mounted,d);else drafts.delete(mounted);};
  const node=card('ukiSinCobroEntrada','Productos sin cobro');
  const toggler=button(root.id==='ukiNuevoSinCobro'?'Productos sin cobro':'Registrar productos sin cobro',()=>{section.hidden=!section.hidden;toggler.setAttribute('aria-expanded',String(!section.hidden));});
  toggler.setAttribute('aria-expanded','false');toggler.setAttribute('aria-label','Registrar productos sin cobro');node.append(toggler);
  const section=el('div');section.hidden=true;node.append(section);
+ if(mounted==='romo:serena'&&suc()==='Uki La Serena')section.append(el('p','Registro de Romo’s Sushi La Serena'));
  section.append(el('p','Usa este registro para lo que ya se preparó sin cobrar los productos. No crea una venta, no requiere timbre y no cambia el stock contado.'));
  const form=el('form');section.append(form);
  const top=el('fieldset');top.style.cssText='min-width:0;border:0;margin:0;padding:0';
@@ -102,7 +110,6 @@ function newForm(root){
    items,entrega:{tipo:delivery.value,modo:d?mode.value:'ninguno',monto:d&&mode.value!=='gratis'?Number(amount.value):0,
     medio:charged?payment.value:'',recibido:charged&&bank.checked,direccion:d?address.value:''}};
  }
- const mounted=suc();
  const savedDraft=draft?.store===mounted?draft:null;
  const values=savedDraft?.body;
  if(values){
@@ -112,7 +119,7 @@ function newForm(root){
   bank.checked=values.entrega.recibido===true;values.items.forEach(addRow);section.hidden=false;toggler.setAttribute('aria-expanded','true');
  }else addRow();
  reason.onchange=delivery.onchange=mode.onchange=update;update();
- form.oninput=()=>{if(draft?.store===mounted&&draft.sent)return;draft={store:mounted,body:capture()};};
+ form.oninput=()=>{if(draft?.store===mounted&&draft.sent)return;guardarDraft({store:mounted,body:capture()});};
  form.onsubmit=async event=>{
   event.preventDefault();if(top.disabled)return;
   const body=capture(),signature=JSON.stringify(body);
@@ -122,12 +129,12 @@ function newForm(root){
    return;
   }
   const request_id=draft?.store===mounted&&draft.signature===signature?draft.id:crypto.randomUUID();
-  draft={store:mounted,body,id:request_id,signature,sent:true};
+  guardarDraft({store:mounted,body,id:request_id,signature,sent:true});
   top.disabled=true;state.textContent='Guardando preparación…';actions.replaceChildren();
   try{
-   const r=await request('guardar-salida-sin-cobro',{...body,request_id});
+   const r=await request('guardar-salida-sin-cobro',{...body,request_id},mounted);
    if(r.id!==request_id)throw Error('La referencia devuelta no coincide.');
-   draft=null;state.textContent='✓ Preparación guardada · '+r.id.slice(0,8)+' · Sin venta, sin timbre y sin cambio de stock.';
+   guardarDraft(null);state.textContent='✓ Preparación guardada · '+r.id.slice(0,8)+' · Sin venta, sin timbre y sin cambio de stock.';
    const copy=button('Copiar comanda',async()=>{
     const info=[reasons[body.motivo]+' · '+r.id.slice(0,8),body.persona,
      ...body.items.map(i=>i.cantidad+' × '+labelItem(i)),body.entrega.tipo==='delivery'?'Delivery · '+body.entrega.direccion:body.entrega.tipo,body.nota].filter(Boolean).join('\n');

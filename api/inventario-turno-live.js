@@ -13,7 +13,8 @@ const altasFactura=require('../lib/uki-inventario-factura-altas-live.cjs');
 const PROJECT='uki-panel-f4909';
 const BRANCHES=new Set(['arica','serena']);
 const BRANCH_NAME={arica:'Regimiento Arica',serena:'La Serena'};
-const sinCobroAdmin=new Set(['guardar-salida-sin-cobro','consumo-por-dia','delivery-sin-cobro']);
+const sinCobroAdmin=new Set(['guardar-salida-sin-cobro','guardar-salida-sin-cobro-romo','consumo-por-dia','delivery-sin-cobro']);
+const {storeSalidaSinCobro}=require('../lib/uki-consumo-panel-v1.cjs');
 const traspasosAdmin=new Set(['traspasos-panel','guardar-traspaso-panel']);
 const fail=(res,status,error)=>res.status(status).json({ok:false,error});
 // Orígenes exactos. Administración se valida además con token Google autorizado.
@@ -223,9 +224,14 @@ module.exports=async(req,res)=>{
    const uid=await admin(req).catch(()=>null);
    if(!uid)return fail(res,403,'Abre el panel con Google autorizado para usar este registro.');
    if(!romoOrigin&&origin!=='https://diannaleandra-art.github.io')return fail(res,403,'Usa el panel operativo de la sucursal.');
-   const store=romoOrigin?'romo:serena':'uki:'+branch;
+   const romoCompartido=action==='guardar-salida-sin-cobro-romo';
+   if(romoCompartido?(romoOrigin||input.store!=='romo:serena'):Object.hasOwn(input,'store'))
+    return fail(res,400,'Confirma la marca antes de guardar la preparación.');
+   const store=storeSalidaSinCobro({origin,branch,store:romoCompartido?input.store:undefined,
+    shared:process.env.UKI_BODEGA_SERENA_COMPARTIDA==='true'});
+   if(!store)return fail(res,403,'La marca no corresponde a la sucursal de este registro.');
    const service=require('../lib/uki-consumo-panel-v1.cjs');
-   if(action==='guardar-salida-sin-cobro')return res.status(200).json(await service.save(sql,store,uid,input));
+   if(action==='guardar-salida-sin-cobro'||romoCompartido)return res.status(200).json({...await service.save(sql,store,uid,input),store});
    if(action==='delivery-sin-cobro')return res.status(200).json(await service.delivery(sql,store,input.dia));
    const financeUrl=require('./inventario-ventas-live.js')._testing.config();
    const finance=financeUrl?require('@neondatabase/serverless').neon(financeUrl):null;
