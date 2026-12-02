@@ -161,23 +161,58 @@ function ukiRomoResumenEnCierre(totalUki){
  function encabezado(nombre,romo){
   return '<section class="card'+(romo?' uki-romo-cierre':'')+'"><h2'+(romo?' class="uki-romo-cierre-encabezado"':'')+'>'+esc(nombre)+'</h2>';
  }
- function tabla(nombre,filas,romo=false){
+ function tabla(nombre,filas,romo=false,acciones=''){
   return encabezado(nombre,romo)+'<table style="width:100%;border-collapse:collapse"><tbody>'+
    filas.map(([n,v])=>'<tr><th scope="row" style="text-align:left;font-weight:500;padding:6px 0">'+esc(n)+
-    '</th><td style="text-align:right;padding:6px 0">'+esc(v)+'</td></tr>').join('')+'</tbody></table></section>';
+    '</th><td style="text-align:right;padding:6px 0">'+esc(v)+'</td></tr>').join('')+'</tbody></table>'+acciones+'</section>';
  }
  const filaUki=[['Pedidos del día',String(totalUki.n)],['Pedidos pagados',String(totalUki.pagadosN)],
   ...uk.map(k=>[k,fmt(totalUki.medios[k])]),['Venta total con delivery',fmt(totalUki.totalMedios)],
   ['Venta sin delivery',fmt(totalUki.ventaSinDelivery)],['Efectivo esperado',fmt(totalUki.efectivoCaja)]];
  const c=ukiRomoCierreSerena;
  const f=c?[['Jornada',c.fecha],['Estado',c.estado==='abierto'?'Abierto':'Cerrado'],
-  ['Pedidos registrados',String(c.registrados)],['Por cobrar',String(c.porCobrar)],
+  ['Pedidos registrados',String(c.registrados)],['Por cobrar',String(c.porCobrar)],['Por entregar',String(c.porEntregar)],
   ...Object.entries(c.totales).map(([nombre,valor])=>[nombre,fmt(valor)]),
   ['Total cobrado',fmt(Object.values(c.totales).reduce((s,n)=>s+n,0))],
   ['Efectivo esperado',fmt(c.efectivoEsperado)]]:null;
  const tituloRomo='Cierre · Romo’s Sushi La Serena';
- return tabla('Cierre · Uki La Serena',filaUki)+(f?tabla(tituloRomo,f,true):
-  encabezado(tituloRomo,true)+'<p class="muted">Aún no se pudo confirmar el resumen de Romo. No se muestra como $0.</p><button class="sm" onclick="ukiRomoRefrescarCierre()">Actualizar resumen</button></section>');
+ const actualizar='<button type="button" class="sm" onclick="ukiRomoRefrescarCierre()">Actualizar resumen de Romo</button>';
+ const acciones='<div class="actions">'+actualizar+(c?.estado==='abierto'?
+  '<button type="button" class="sm" onclick="ukiRomoAbrirCierreSerena()">Cerrar caja de Romo</button>':'')+'</div>';
+ return tabla('Cierre · Uki La Serena',filaUki)+(f?tabla(tituloRomo,f,true,acciones):
+  encabezado(tituloRomo,true)+'<p class="muted">Aún no se pudo confirmar el resumen de Romo. No se muestra como $0.</p>'+actualizar+'</section>');
+}
+const UKI_ROMO_CIERRE_ORIGEN='https://romos-sushi-panel.vercel.app';
+let ukiRomoCierreDialogo=null;
+function ukiRomoAbrirCierreSerena(){
+ if(ukiMesaBranch()!=='serena'||S.vista!=='caja'||cajaTab!=='cierre'||ukiRomoCierreSerena?.estado!=='abierto'||ukiRomoCierreDialogo)return;
+ const sesion=ukiRomoSesionSerena,url=UKI_ROMO_CIERRE_ORIGEN+'/romo-firebase/cierre-compartido.html';
+ const d=document.createElement('dialog');
+ d.className='uki-romo-cierre-dialogo';d.setAttribute('aria-label','Cierre de caja de Romo');
+ const barra=document.createElement('div'),volver=document.createElement('button'),otra=document.createElement('a'),frame=document.createElement('iframe');
+ barra.className='uki-romo-cierre-barra';
+ volver.type='button';volver.className='sm';volver.textContent='Volver a Caja';
+ volver.addEventListener('click',()=>d.close());
+ otra.href=url;otra.target='_blank';otra.rel='noopener noreferrer';otra.textContent='Abrir en otra pestaña';
+ frame.src=url;frame.title='Confirmación del cierre de Romo';
+ frame.referrerPolicy='no-referrer';
+ barra.append(volver,otra);d.append(barra,frame);
+ function desdeRomo(e){
+  if(!d.open||sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena'||
+     e.origin!==UKI_ROMO_CIERRE_ORIGEN||e.source!==frame.contentWindow||
+     e.data?.type!=='romo-caja-cerrada'||e.data.storeId!=='romo:serena')return;
+  ukiRomoReporte=null;
+  void ukiRomoRefrescarCierre();
+ }
+ function limpiar(){
+  window.removeEventListener('message',desdeRomo);
+  if(ukiRomoCierreDialogo===d)ukiRomoCierreDialogo=null;
+  d.remove();
+ }
+ d.addEventListener('close',limpiar,{once:true});
+ document.body.append(d);ukiRomoCierreDialogo=d;
+ try{d.showModal();window.addEventListener('message',desdeRomo);}
+ catch{limpiar();window.open(url,'_blank','noopener,noreferrer');}
 }
 async function ukiRomoRefrescarCierre(){
  if(ukiMesaBranch()!=='serena')return;
@@ -265,6 +300,7 @@ async function ukiRomoPedirCajaSerena(action,id,extra={}){
 }
 function ukiRomoCerrarSesionSerena(){
  ukiRomoSesionSerena++;
+ ukiRomoCierreDialogo?.close();
  ukiRomoReporte=null;ukiRomoMarcaReporte='uki';
  ukiRomoFormularioSerena=null;
  ukiRomoResumenSerena=[];

@@ -246,6 +246,13 @@ color:#955115;box-shadow:0 2px 10px rgba(0,0,0,.12);font-weight:800;font-size:19
  background:#a9172b;color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.25;vertical-align:middle}
 #app .uki-romo-cierre h2.uki-romo-cierre-encabezado{background:#a9172b;color:#fff;
  border-radius:9px;padding:10px 12px;margin-bottom:12px;line-height:1.25}
+dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;max-height:calc(100% - 30px);
+ padding:0;overflow:hidden;border:1px solid #b16b74;border-radius:14px;background:#fffaf8}
+.uki-romo-cierre-dialogo::backdrop{background:#24171880}
+.uki-romo-cierre-dialogo[open]{display:flex;flex-direction:column}
+.uki-romo-cierre-barra{padding:8px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#f8e7e7}
+.uki-romo-cierre-barra a{color:#851426;font-weight:700}
+.uki-romo-cierre-dialogo iframe{border:0;width:100%;flex:1;min-height:0}
 #app button.big:not(:disabled),#app button.sm.ok:not(:disabled),#app .chips button.chip.on{
  background:#e77b0b;border-color:#e77b0b;color:#fff;font-weight:750;box-shadow:0 3px 9px rgba(173,78,10,.22)}
 #app button.sm{font-weight:700;border-color:#e6b994}
@@ -7346,7 +7353,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-catalogo-manual" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-cierre-compartido" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
