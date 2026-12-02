@@ -240,6 +240,12 @@ color:#955115;box-shadow:0 2px 10px rgba(0,0,0,.12);font-weight:800;font-size:19
 #app .order-card.uki-pedido-cancelado>summary{background:linear-gradient(110deg,#fff0ec 0%,#fff 80%)}
 #app .order-card.uki-pedido-premio::before{background:#b08a2c}
 #app .order-card.uki-pedido-premio>summary{background:linear-gradient(110deg,#fff6db 0%,#fff 80%)}
+/* La marca de Romo no reemplaza el color del estado ni el estilo de Uki. */
+#app .order-card.uki-romo-pedido::before{background:#a9172b;border-radius:14px 0 0 14px;pointer-events:none}
+#app .uki-romo-origen{display:inline-block;padding:3px 7px;margin-right:5px;border-radius:5px;
+ background:#a9172b;color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.25;vertical-align:middle}
+#app .uki-romo-cierre h2.uki-romo-cierre-encabezado{background:#a9172b;color:#fff;
+ border-radius:9px;padding:10px 12px;margin-bottom:12px;line-height:1.25}
 #app button.big:not(:disabled),#app button.sm.ok:not(:disabled),#app .chips button.chip.on{
  background:#e77b0b;border-color:#e77b0b;color:#fff;font-weight:750;box-shadow:0 3px 9px rgba(173,78,10,.22)}
 #app button.sm{font-weight:700;border-color:#e6b994}
@@ -2229,6 +2235,7 @@ function vNuevo(){
    const entregaUI=`<label>Tipo de entrega</label><div class="chips">${["Retiro","Delivery","Consumo en local"].map(m=>`<button ${chip(D.modalidad===m)} onclick="setModalidad('${m}')">${m}</button>`).join("")}</div>${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
   return `<div class="section-head"><h2>${D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido"}</h2><p>${D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez."}</p></div>
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
+  ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiRomoAbrirManualSerena==='function'?`<div class="mini-help"><b>Nuevo pedido · Uki La Serena</b> <button type="button" class="sm" onclick="ukiRomoAbrirManualSerena()">Ingresar pedido de Romo</button></div>`:''}
   ${nuevoNormal?`<div class="mode-switch uki-modos-directos" role="group" aria-label="Modo de ingresar pedido">
     <button type="button" class="${modoNuevo==='whatsapp'?'selected':''}" aria-pressed="${modoNuevo==='whatsapp'}" onclick="cambiarModoNuevo('whatsapp')">Pegar WhatsApp</button>
     <button type="button" class="${modoNuevo==='manual'?'selected':''}" aria-pressed="${modoNuevo==='manual'}" onclick="cambiarModoNuevo('manual')">Manual</button>
@@ -4258,11 +4265,14 @@ function vReportes(){
  const ajustes=(S.ajustesHistoricos||[]).filter(a=>a.suc===S.suc&&a.tipo==="pedido_olvidado"&&a.fechaOperativa>=desde&&a.fechaOperativa<=hasta);
  const ajusteTotal=ajustes.reduce((n,a)=>n+(Number(a.recibidoUki)||0),0);
  const fechas='<div class="card"><h2>📊 Reportes de '+esc(S.suc)+'</h2>'+
+   (typeof ukiRomoSelectorReportes==='function'?ukiRomoSelectorReportes():'')+
    '<p class="muted">Consulta cierres guardados por día, semana o mes. No altera la caja ni incluye ventas del turno todavía abierto.</p>'+
    '<div class="chips">'+[["dia","Día"],["semana","Semana"],["mes","Mes"]].map(([k,l])=>
      '<button class="chip'+(reportesPeriodo===k?' on':'')+'" type="button" onclick="cambiarReportesPeriodo(\''+k+'\')">'+l+'</button>').join("")+'</div>'+
    '<label>Elegir fecha de referencia</label><input type="date" value="'+esc(fecha)+'" onchange="actualizarSemana(this.value)">'+
    '<p class="muted">Período: <b>'+esc(desde)+' al '+esc(hasta)+'</b></p></div>';
+ if(ukiMesaBranch()==='serena'&&typeof ukiRomoMarcaReporte!=='undefined'&&ukiRomoMarcaReporte==='romo')
+  return fechas+ukiRomoReporteVista(desde,hasta);
  if(!cierres.length)return fechas+ukiStatsProductosUI(desde,hasta)+ukiReportePropinasPeriodoUI()+'<div class="card"><p>No hay cierres confirmados para este período. El turno abierto no se suma a las ventas de cierres.</p></div>';
  const resumen='<div class="card"><h2>Resumen del período</h2>'+
    row("Cierres guardados",cierres.length)+row("Días con cierre",porDia.size)+
@@ -7328,7 +7338,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-timbres" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-manual-reportes" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
