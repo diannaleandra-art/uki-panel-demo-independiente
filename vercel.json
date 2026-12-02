@@ -41,7 +41,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "qa/avisos-duenos-uki-20261129": false
+      "qa/avisos-duenos-uki-20261129": false,
+      "preparacion/romo-firebase-en-uki-20261202": false
     }
   }
 }
