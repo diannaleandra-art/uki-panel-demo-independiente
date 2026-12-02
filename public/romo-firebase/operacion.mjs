@@ -56,6 +56,22 @@ export function prepararPedido(input){
  return {cliente,telefono,detalle,modalidad,subtotal,envio,total:subtotal+envio,minutos,oferta,proteina:oferta?proteina:''};
 }
 
+export function aplicarDatosOperativosRomo(p,input){
+ const campos=['cliente','telefono','modalidad','comanda','subtotal','envio'];
+ if(!input||Object.keys(input).length!==campos.length||!campos.every(k=>Object.hasOwn(input,k))||
+    !key(input.cliente,80)||typeof input.telefono!=='string'||!/^[-+0-9 ()]*$/.test(input.telefono)||input.telefono.length>30||
+    !key(input.comanda,1500)||!MODOS.includes(input.modalidad)||!monto(input.subtotal,1)||!monto(input.envio,0,4000)||
+    !monto(input.subtotal+input.envio,1)||(input.modalidad==='Delivery')!==(input.envio>0))
+  fail('Revisa el cliente, la comanda, los importes y la modalidad.');
+ if(p.timbre&&input.telefono.replace(/\D/g,'')!==String(p.telefono||'').replace(/\D/g,''))
+  fail('No se puede cambiar el WhatsApp de un timbre que ya fue enviado.');
+ const {cliente,telefono,modalidad,comanda,subtotal,envio}=input;
+ if(p.cobrado&&(p.subtotal!==subtotal||p.envio!==envio||p.modalidad!==modalidad))
+  fail('Para corregir un importe ya pagado, concilia el cobro antes de editarlo.');
+ return {...p,cliente:cliente.trim(),telefono:telefono.trim(),modalidad,detalle:comanda.trim(),
+  cartaComanda:comanda.trim(),subtotal,envio,total:subtotal+envio};
+}
+
 // Shared cash writer plan. The ordinary Romo panel and the signed Uki relay
 // must allocate folios, pending counters and audit records identically.
 export function prepararAltaRomoPorCobrar({turno,info,actor,opId,ts}){
@@ -117,7 +133,7 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    return alta.pedido;
   });
  }
- function mutar(tipo,{opId,id,partes,transferenciaRevisada=false,motivo=''}){
+ function mutar(tipo,{opId,id,partes,transferenciaRevisada=false,motivo='',responsable='',borrador}){
   const ts=validar(opId);if(!idOk(id))fail('Pedido inválido.');
   return db.atomic(async tx=>{
    const [prev,t,p]=await Promise.all([tx.get(eventoPath(opId)),tx.get(actualPath),tx.get(pedidoPath(id))]);
@@ -126,7 +142,10 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    if(prev)return {...p,repetido:true};
    if(p.cancelado)fail('Este pedido ya está cancelado.');
    const turno=verificarTurno(t),deEsteTurno=turno.id===p.turnoId;
-   const pedido={...p,ultimoEvento:opId},updated=version(turno,opId);
+   let pedido={...p,ultimoEvento:opId};
+   const updated=version(turno,opId);
+   if(['editar','quitar-cobro'].includes(tipo)&&(!p.cartaSolicitudId||!deEsteTurno||!key(responsable,80)))
+    fail('Identifica al responsable y verifica que el pedido pertenezca al turno abierto.');
    if(tipo==='cobro'){
     if(p.cobrado)fail('Este pedido ya está cobrado. No repitas el pago.');
     const pagos=calcularCobro(p,partes,transferenciaRevisada);
@@ -136,6 +155,21 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
     updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)+pagos[m]]));
     if(!totalesMediosRomoValidos(updated.totales))fail('El cobro supera el límite del importe de caja.');
     if(deEsteTurno)updated.porCobrar--;
+   }else if(tipo==='quitar-cobro'){
+    if(!p.cobrado||p.cobroTurno!==turno.id||!key(motivo,240)||motivo.trim().length<3||
+       !totalesMediosRomoValidos(turno.totales)||!totalesMediosRomoValidos(p.pagos)||
+       MEDIOS.reduce((n,m)=>n+saldoMedioRomo(p.pagos,m),0)!==p.total)
+     fail('El cobro no se puede corregir en este turno. Revisa el registro original.');
+    updated.totales=Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)-saldoMedioRomo(p.pagos,m)]));
+    if(!totalesMediosRomoValidos(updated.totales)||turno.base+updated.totales.Efectivo+turno.ajustes<0)
+     fail('La corrección no cuadra con el saldo del turno. Revisa la caja antes de continuar.');
+    Object.assign(pedido,{cobrado:false,cobrarMs:0,cobroTurno:null,pagos:limpioMedios(),transferenciaRevisada:false,
+     entregado:false,entregaMs:0});
+    updated.porCobrar++;
+    if(p.entregado)updated.porEntregar++;
+   }else if(tipo==='editar'){
+    pedido={...aplicarDatosOperativosRomo(p,borrador),ultimoEvento:opId};
+    if(p.entregado&&pedido.modalidad!==p.modalidad)fail('La entrega ya está registrada.');
    }else if(tipo==='entrega'){
     if(p.entregado)fail('El pedido ya figura como entregado.');
     pedido.entregado=true;pedido.entregaMs=ts;
@@ -153,7 +187,12 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    pedido.pendiente=pendiente(pedido);
    tx.set(pedidoPath(id),pedido);tx.set(actualPath,updated);
    const event=auditoria({opId,turno,pedidoId:id,tipo,actor,ts});
+   if(responsable)event.responsable=responsable.trim();
    if(tipo==='cobro'){event.total=p.total;event.medios=pedido.pagos;}
+   if(tipo==='quitar-cobro'){event.total=p.total;event.medios=p.pagos;event.motivo=motivo.trim();}
+   if(tipo==='editar'){
+    event.antes={total:p.total,modalidad:p.modalidad};event.despues={total:pedido.total,modalidad:pedido.modalidad};
+   }
    tx.set(eventoPath(opId),event);
    return pedido;
   });
@@ -188,5 +227,5 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
   });
  }
  return Object.freeze({abrir,registrar,cobrar:x=>mutar('cobro',x),entregar:x=>mutar('entrega',x),timbre:x=>mutar('timbre',x),
-  cancelar:x=>mutar('cancelar',x),ajustar,cerrar});
+  cancelar:x=>mutar('cancelar',x),editar:x=>mutar('editar',x),quitarCobro:x=>mutar('quitar-cobro',x),ajustar,cerrar});
 }
