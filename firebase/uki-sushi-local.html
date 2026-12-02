@@ -511,6 +511,7 @@ function cambiarModoNuevo(t){
 function aviso(t){S.msg=t;render();window.scrollTo({top:0,behavior:"smooth"});}
 function ir(v){
   if(window.ukiEstadoGuardadoPedido?.ocupado())return;
+  if(S.vista==='nuevo'&&v!=='nuevo'&&typeof ukiRomoSalirFormulario==='function'&&!ukiRomoSalirFormulario())return;
   if(S.vista==='nuevo'&&v!=='nuevo'&&ukiCartaRemotaActiva)ukiCartaRemotaActiva=null;
   if(S.vista==="nuevo"&&v!=="nuevo"&&S.suc&&ukiSolicitudWhatsAppActiva){
     if(ukiBorradorActivo){
@@ -2205,6 +2206,10 @@ function ukiAbrirVentasFondo(){
   isActive:()=>S.suc===sucursal,token:()=>window.ukiInventarioToken?.()});
 }
 function vNuevo(){
+  if(typeof ukiRomoFormularioUI==='function'){
+   const romo=ukiRomoFormularioUI();
+   if(romo!==null)return romo;
+  }
   if(!S.suc) return vInicio(); if(!D.fecha) nuevoDraft();
   const retiro=ukiRetiroModo();
   const sub=D.items.reduce((a,i)=>a+(i.cant||0)*(i.precio||0),0);
@@ -3872,18 +3877,22 @@ function ukiQuitarPago(tipo,i){
  if(D[key]?.length<=2)return;
  D[key].splice(i,1);render();
 }
-function ukiPagoUI(tipo,total){
+function ukiPagoUI(tipo,total,romo=false){
+ const d=romo?ukiRomoFormularioSerena.pago:D;
+ const pref=romo?"ukiRomo":"uki";
+ const campo=romo?"ukiRomoFormularioSerena.pago":"D";
+ const refrescar=romo?"ukiRomoRepintarPago()":"ukiRefrescarCorreccionPagoDirecta()";
  const prod=tipo==="productos",flag=prod?"mixtoProductos":"mixtoEnvio",key=prod?"pagosProductos":"pagosEnvio",single=prod?"medio":"medioEnvio";
- const choices=prod?MEDIOS:MEDIOS.filter(m=>!APPS.includes(m));
- const toggle='<label class="check"><input type="checkbox" '+(D[flag]?'checked':'')+' onchange="ukiToggleMixto(\''+tipo+'\',this.checked)"> Dividir entre varios medios</label>';
- if(!D[flag])return toggle+'<div class="chips">'+choices.map(m=>'<button class="chip'+(D[single]===m?' on':'')+'" onclick="D.'+single+'=this.textContent;render()">'+esc(m)+'</button>').join("")+'</div>';
- const lines=D[key]||[];
+ const choices=romo?UKI_ROMO_MEDIOS:prod?MEDIOS:MEDIOS.filter(m=>!APPS.includes(m));
+ const toggle='<label class="check"><input type="checkbox" '+(d[flag]?'checked':'')+' onchange="'+pref+'ToggleMixto(\''+tipo+'\',this.checked)"> Dividir entre varios medios</label>';
+ if(!d[flag])return toggle+'<div class="chips">'+choices.map(m=>'<button class="chip'+(d[single]===m?' on':'')+'" onclick="'+campo+'.'+single+'=this.textContent;'+(romo?'ukiRomoCambioMedio()':'render()')+'">'+esc(m)+'</button>').join("")+'</div>';
+ const lines=d[key]||[];
  return toggle+'<p class="muted">Los montos deben sumar '+fmt(total)+'.</p>'+
-   lines.map((x,i)=>'<div style="display:grid;grid-template-columns:1fr 110px auto;gap:6px;align-items:end;margin:8px 0"><select onchange="D.'+key+'['+i+'].medio=this.value;ukiRefrescarCorreccionPagoDirecta()" aria-label="Medio '+(i+1)+'">'+
+   lines.map((x,i)=>'<div style="display:grid;grid-template-columns:1fr 110px auto;gap:6px;align-items:end;margin:8px 0"><select onchange="'+campo+'.'+key+'['+i+'].medio=this.value;'+refrescar+'" aria-label="Medio '+(i+1)+'">'+
      choices.map(m=>'<option '+(x.medio===m?'selected ':'')+'value="'+esc(m)+'">'+esc(m)+'</option>').join("")+
-     '</select><input type="number" inputmode="numeric" min="1" step="1" placeholder="Monto" aria-label="Monto '+(i+1)+'" value="'+esc(x.monto||"")+'" oninput="D.'+key+'['+i+'].monto=this.value;ukiRefrescarCorreccionPagoDirecta()">'+
-     (lines.length>2?'<button class="sm" onclick="ukiQuitarPago(\''+tipo+'\','+i+')">✕</button>':'<span></span>')+'</div>').join("")+
-   (lines.length<6?'<button class="sm" onclick="ukiAgregarPago(\''+tipo+'\')">+ Otro medio</button>':"");
+     '</select><input type="number" inputmode="numeric" min="1" step="1" placeholder="Monto" aria-label="Monto '+(i+1)+'" value="'+esc(x.monto||"")+'" oninput="'+campo+'.'+key+'['+i+'].monto=this.value;'+refrescar+'">'+
+     (lines.length>2?'<button class="sm" onclick="'+pref+'QuitarPago(\''+tipo+'\','+i+')">✕</button>':'<span></span>')+'</div>').join("")+
+   (lines.length<6?'<button class="sm" onclick="'+pref+'AgregarPago(\''+tipo+'\')">+ Otro medio</button>':"");
 }
 function ukiDetallePago(p,tipo){
  const monto=tipo==="productos"?Number(p.subtotal)||0:p.modalidad==="Delivery"?Number(p.envio)||0:0;
@@ -7319,7 +7328,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-serena-unificada" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-flujo" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

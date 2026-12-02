@@ -9,7 +9,8 @@ let ukiRomoResumenSerena=[];
 let ukiRomoActivosSerena=[];
 let ukiRomoRechazadosSerena=[],ukiRomoCierreSerena=null;
 let ukiRomoPuedeAceptarSerena=false,ukiRomoRevisionSerena=null;
-let ukiRomoSesionSerena=0;
+let ukiRomoSesionSerena=0,ukiRomoFormularioSerena=null;
+const UKI_ROMO_MEDIOS=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
 let ukiCartaRecuperacionPuedeQA=false;
 // El contador informa del bloqueo contra duplicados que ya existe.
 // NO comienza al abrir una solicitud ni libera reservas automáticamente.
@@ -200,6 +201,7 @@ async function ukiRomoPedirCajaSerena(action,id,extra={}){
 }
 function ukiRomoCerrarSesionSerena(){
  ukiRomoSesionSerena++;
+ ukiRomoFormularioSerena=null;
  ukiRomoResumenSerena=[];
  ukiRomoActivosSerena=[];
  ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
@@ -235,10 +237,21 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
   const c=document.createDocumentFragment();
   const moneda=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(n);
   const btn=(s,f)=>{const n=el('button',s);n.type='button';n.className='sm';n.onclick=f;return n;};
-  c.append(el('p',data.modalidad+' · '+moneda(data.total)+(data.telefono?' · '+data.telefono:'')));
+  const estado=el('p',(data.cancelado?'Cancelado':data.entregado?'Entregado':'Pendiente')+
+   (data.telefono?' · '+data.telefono:''));
+  estado.className='muted';c.append(estado);
+  const original=extraerMensajeCartaUki(data.mensaje);
+  const comanda=data.comanda||original.lineasCocina.join('\n');
+  for(const linea of comanda.split('\n').filter(x=>x.trim())){
+   const row=el('div',linea);row.className='row';c.append(row);
+  }
+  if(data.modalidad==='Delivery'&&Number.isSafeInteger(data.envio)){
+   const row=el('div');row.className='row';row.append(el('span','Delivery'),el('b',moneda(data.envio)));c.append(row);
+  }
   const detalles=el('details'),mensaje=el('pre',data.mensaje);
+  detalles.className='inner-details';
   mensaje.style.whiteSpace='pre-wrap';mensaje.style.overflowWrap='anywhere';
-  detalles.append(el('summary','Ver productos y mensaje original'),mensaje);c.append(detalles);
+  detalles.append(el('summary','Ver WhatsApp original'),mensaje);c.append(detalles);
   const seguir=(accion,valor)=>accionUi('romo-seguir',{accion,valor,
     revision:data.seguimiento.revision,version:data.seguimiento.version});
   async function accionUi(action,extra){
@@ -282,53 +295,52 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
     if(data.modalidad==='Delivery')tiempos.append(btn('En camino',()=>seguir('marcar_en_camino','camino')));
     c.append(tiempos);
    }
-   const telefono=String(data.telefono||'').replace(/\D/g,'');
-   if(!data.timbre&&telefono.length>=8){
-    const wa=el('a','Abrir WhatsApp para enviar el timbre');
-    wa.href='https://wa.me/'+telefono+'?text='+encodeURIComponent('Hola, '+data.cliente+'. Confirmamos tu pedido de Romo’s Sushi #'+data.folio+'.');
-    wa.target='_blank';wa.rel='noopener noreferrer';
-    c.append(el('p','Envía el timbre por WhatsApp antes de cobrar.'),wa,
-     btn('Confirmar timbre enviado',()=>accionUi('romo-cambiar',{accion:'timbre'})));
-   }
-   if(!data.cobrado&&(data.timbre||telefono.length<8)){
-    const grupo=el('fieldset');grupo.append(el('legend','Marcar pagado'));
-    const medios=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
-    if(['edenred','junaeb'].includes(data.medioDeclarado)){
-     const m=data.medioDeclarado==='junaeb'?'Junaeb':'Edenred';
-     grupo.append(el('p','El cliente indicó '+m+'. Regístralo solo después de confirmar el cobro.'));
-    }
-    const entradas=medios.map(m=>{
-     const label=el('label',m+' '),input=el('input');
-     input.type='number';input.min='0';input.max=String(data.total);input.step='1';input.inputMode='numeric';
-     label.append(input);grupo.append(label);return [m,input];
+   const telefono=ukiNumeroTimbreWhatsApp(data.telefono);
+   const timbre=el('div');timbre.style.cssText='padding:10px;border:1px solid var(--line);border-radius:10px;margin:10px 0';
+   timbre.append(el('b',data.timbre?'✅ Timbre enviado':'🎫 Recuerda enviar el timbre al cliente'));
+   if(data.timbre)timbre.append(el('p','✅ Ya enviado · no volver a compartir por cambio de pago.'));
+   else if(telefono){
+    const enviar=btn('📲 Enviar timbre por WhatsApp',()=>{
+     window.open(ukiRomoTimbreURL(data),'_blank','noopener,noreferrer');
+     confirmar.disabled=false;
     });
-    const verificacion=el('label','Ya revisé la transferencia en la cuenta de Romo '),check=el('input');
-    check.type='checkbox';verificacion.append(check);grupo.append(verificacion,btn('Confirmar cobro',()=>{
-     const cantidades=entradas.map(([medio,n])=>({medio,monto:Number(n.value||0)}));
-     if(cantidades.some(p=>!Number.isSafeInteger(p.monto)||p.monto<0)||
-        cantidades.reduce((v,p)=>v+p.monto,0)!==data.total||
-        (cantidades.some(p=>p.medio==='Transferencia'&&p.monto>0)&&!check.checked)){
-      error.textContent='Los montos deben sumar el total. Si hubo transferencia, confirma que la revisaste.';return;
-     }
-     return accionUi('romo-cambiar',{accion:'cobrar',partes:cantidades.filter(p=>p.monto>0),transferenciaRevisada:check.checked});
-    }));c.append(grupo);
-   }
-   if(data.cobrado)c.append(btn('Marcar entregado',()=>accionUi('romo-cambiar',{accion:'entregar'})));
+    enviar.classList.add('ok');
+    const confirmar=btn('✓ Confirmar que lo envié',()=>accionUi('romo-cambiar',{accion:'timbre'}));
+    confirmar.disabled=true;
+    const nota=el('p','Después de pulsar Enviar en WhatsApp, confirma manualmente. Abrir WhatsApp no prueba el envío.');
+    nota.className='muted';timbre.append(nota,enviar,confirmar);
+   }else timbre.append(el('p','Sin WhatsApp registrado · no bloquea el pedido.'));
+   c.append(timbre);
    if(!data.cobrado){
     const cancelar=el('details');cancelar.className='inner-details uki-cancelar-pedido';
-    const texto=el('textarea');texto.maxLength=240;texto.rows=2;texto.placeholder='Motivo de la cancelación';
+    const quien=el('select');
+    for(const [v,t] of [['','Selecciona una opción'],['cliente','Lo canceló el cliente'],['local','Lo canceló el local']]){
+     const opcion=el('option',t);opcion.value=v;quien.append(opcion);
+    }
+    const responsable=el('label','¿Quién canceló? · Obligatorio');responsable.append(quien);
+    const texto=el('textarea');texto.maxLength=210;texto.rows=2;texto.placeholder='Motivo de la cancelación';
     const motivo=el('label','¿Por qué se cancela? · Motivo obligatorio');motivo.append(texto);
-    cancelar.append(el('summary','❌ Cancelar pedido'),motivo,btn('Confirmar cancelación del pedido',()=>{
+    cancelar.append(el('summary','❌ Cancelar pedido'),responsable,motivo,btn('Confirmar cancelación del pedido',()=>{
      const motivo=texto.value.trim();
-     if(motivo.length<3){error.textContent='Indica el motivo de la cancelación.';return;}
-     return accionUi('romo-cambiar',{accion:'cancelar',motivo});
+     if(!['cliente','local'].includes(quien.value)||motivo.length<3){error.textContent='Indica quién canceló y el motivo.';return;}
+     return accionUi('romo-cambiar',{accion:'cancelar',motivo:(quien.value==='cliente'?'Cliente · ':'Local · ')+motivo});
     }));
     c.append(cancelar);
    }
   }
   const acciones=el('div');acciones.className='order-actions';
-  acciones.append(btn('Copiar comanda',async()=>{
-   try{await navigator.clipboard.writeText(data.mensaje);aviso('Comanda copiada.');}
+  if(!data.cancelado){
+   const editar=btn('Editar',()=>ukiRomoAbrirFormulario('editar',data));editar.classList.add('ok');
+   acciones.append(editar,btn(data.cobrado?'Quitar pagado':'Marcar pagado',()=>
+    ukiRomoAbrirFormulario(data.cobrado?'quitarCobro':'cobrar',data)));
+   if(data.cobrado&&!data.entregado)
+    acciones.append(btn('✓ Marcar entregado',()=>accionUi('romo-cambiar',{accion:'entregar'})));
+  }
+  if(!data.cancelado)acciones.append(btn('📋 Copiar comanda cocina · '+data.modalidad.toUpperCase(),async()=>{
+   const plano=comanda.replace(/^.*(?:Importe l[ií]nea|Precio unitario)\s*:.*$/gim,'').replace(/\s*\$\s*[0-9.,]+/g,'').trim();
+   const txt=['MODALIDAD: '+data.modalidad.toUpperCase(),'Romo’s Sushi · La Serena',
+    'COCINA · Carta #'+data.codigo+' · Pedido #'+data.folio,plano].join('\n');
+   try{await navigator.clipboard.writeText(txt);error.textContent='✅ Comanda de cocina copiada.';}
    catch{error.textContent='No se pudo copiar. Puedes seleccionar el mensaje original.';}
   }));
   c.append(acciones,error);
@@ -336,52 +348,240 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
  }
  render();
 }
-function ukiRomoDialogoSerena(data){
- const crear=(tag,texto)=>{const el=document.createElement(tag);if(texto)el.textContent=texto;return el;};
- const d=crear('dialog');d.id='ukiRomoRevisionSerena';d.className='card';
- d.setAttribute('aria-labelledby','ukiRomoRevisionTitulo');
- d.style.maxWidth='min(92vw, 560px)';d.style.maxHeight='82vh';d.style.overflow='auto';
- const titulo=crear('h2','Revisar pedido · Romo’s Sushi');titulo.id='ukiRomoRevisionTitulo';
- const detalle=crear('details'),mensaje=crear('pre',data.mensaje);
- mensaje.style.whiteSpace='pre-wrap';mensaje.style.overflowWrap='anywhere';
- detalle.append(crear('summary','Ver productos y mensaje original'),mensaje);
- const tiempo=crear('label','Tiempo de preparación'),select=crear('select');
- for(const value of [30,45,60]){const o=crear('option',value+' minutos');o.value=String(value);select.append(o);}
- select.value='45';tiempo.append(select);
- const error=crear('p');error.setAttribute('role','status');
- const label='Guardar por cobrar en Romo';
- const guardar=crear('button',label),volver=crear('button','Volver a Pedidos');
- guardar.type=volver.type='button';guardar.className='big ok';volver.className='sm';
- let busy=false;
- volver.onclick=()=>d.close();
- d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- d.addEventListener('close',()=>{d.remove();if(ukiRomoRevisionSerena===d)ukiRomoRevisionSerena=null;});
- guardar.onclick=async()=>{
-  if(busy)return;
-  busy=true;guardar.disabled=volver.disabled=select.disabled=true;guardar.textContent='Guardando en Romo…';error.textContent='';
-  try{
-   const pedido=await ukiRomoPedirCajaSerena('romo-aceptar',data.id,{turnoId:data.turnoId,minutos:Number(select.value)});
-   d.close();
-   if(ukiMesaBranch()!=='serena')return;
-   ukiRomoResumenSerena=ukiRomoResumenSerena.filter(x=>x.id!==data.id);
-   aviso('Pedido de Romo #'+pedido.folio+(pedido.porCobrar?' guardado por cobrar.':' guardado.'));
-   void ukiCartaRemotasActualizar(true,{soloLectura:true});
-  }catch(e){
-   error.textContent=e?.message||'No se pudo confirmar el guardado.';
+function ukiRomoTimbreURL(data){
+ const numero=ukiNumeroTimbreWhatsApp(data.telefono);
+ return numero?'https://wa.me/'+numero+'?text='+encodeURIComponent(
+  'Hola '+data.cliente+', registramos tu pedido #'+data.folio+' de Romo’s Sushi La Serena. Gracias por tu pedido.'):'';
+}
+function ukiRomoSalirFormulario(){
+ if(ukiRomoFormularioSerena?.busy)return false;
+ ukiRomoFormularioSerena=null;
+ return true;
+}
+function ukiRomoAbrirFormulario(tipo,data){
+ if(S.vista!=='pedidos'||ukiMesaBranch()!=='serena'||ukiRomoFormularioSerena?.busy)return;
+ const original=extraerMensajeCartaUki(data.mensaje);
+ const envio=data.modalidad==='Delivery'?(data.envio??original.delivery):0;
+ const subtotal=data.subtotal??(Number.isSafeInteger(envio)?data.total-envio:null);
+ const comanda=data.comanda??original.lineasCocina.join('\n');
+ if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(envio)||subtotal<=0||subtotal+envio!==data.total||!comanda){
+  aviso('No se pudo comprobar el detalle y total del pedido de Romo. Actualiza Pedidos antes de continuar.');return;
+ }
+ const borrador={cliente:data.cliente,telefono:data.telefono??original.telefono,modalidad:data.modalidad,comanda,subtotal,envio};
+ const referencia={edenred:'Edenred',junaeb:'Junaeb'}[data.medioDeclarado]||
+  UKI_ROMO_MEDIOS.find(m=>original.pago.toLowerCase().startsWith(m.toLowerCase()))||'Efectivo';
+ ukiRomoFormularioSerena={tipo,data,borrador:{...borrador},original:borrador,minutos:45,pago:{
+  medio:referencia,medioEnvio:referencia,pagosProductos:[],pagosEnvio:[],mixtoProductos:false,mixtoEnvio:false,
+  completo:false,verificado:false},responsable:'',motivo:'',error:'',busy:false};
+ S.vista='nuevo';S.msg='';render();window.scrollTo({top:0,behavior:'instant'});
+}
+function ukiRomoPagoGrupo(tipo){
+ return tipo==='productos'?['mixtoProductos','pagosProductos','medio']:['mixtoEnvio','pagosEnvio','medioEnvio'];
+}
+function ukiRomoToggleMixto(tipo,activo){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ const [flag,key,single]=ukiRomoPagoGrupo(tipo);
+ f.pago[flag]=activo;
+ f.pago[key]=activo?[{medio:f.pago[single],monto:''},{medio:'Efectivo',monto:''}]:[];
+ ukiRomoCambioMedio();
+}
+function ukiRomoAgregarPago(tipo){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ const lines=f.pago[ukiRomoPagoGrupo(tipo)[1]];
+ if(lines.length<6)lines.push({medio:'Efectivo',monto:''});
+ ukiRomoCambioMedio();
+}
+function ukiRomoQuitarPago(tipo,i){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ const lines=f.pago[ukiRomoPagoGrupo(tipo)[1]];
+ if(lines.length>2)lines.splice(i,1);
+ ukiRomoCambioMedio();
+}
+function ukiRomoCambioMedio(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ f.pago.verificado=false;f.error='';render();
+}
+function ukiRomoRepintarPago(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ f.pago.verificado=false;
+ const host=document.getElementById('ukiRomoRevisionBanco');
+ if(host)host.innerHTML=ukiRomoBancoUI(f);
+}
+function ukiRomoPagos(f,tipo){
+ const total=tipo==='productos'?f.original.subtotal:f.original.envio;
+ if(!total)return [];
+ const [flag,key,single]=ukiRomoPagoGrupo(tipo),p=f.pago;
+ return p[flag]?p[key].map(l=>({medio:l.medio,monto:Number(l.monto)})):[{medio:p[single],monto:total}];
+}
+function ukiRomoBancoUI(f){
+ const lineas=[...ukiRomoPagos(f,'productos'),...ukiRomoPagos(f,'envio')];
+ const transferencias=lineas.filter(x=>x.medio==='Transferencia');
+ if(!transferencias.length)return '';
+ return '<section class="card"><h2>Verificación de transferencia</h2><p class="muted">Comprueba en la cuenta de Romo que el abono real coincida con este pedido.</p>'+
+  '<p><b>Monto por transferencia · '+fmt(transferencias.reduce((n,x)=>n+x.monto,0))+'</b></p>'+
+  '<label class="check"><input type="checkbox" '+(f.pago.verificado?'checked':'')+
+  ' onchange="ukiRomoFormularioSerena.pago.verificado=this.checked"><b>Confirmo que verifiqué el abono en la cuenta de Romo</b></label></section>';
+}
+function ukiRomoTimbreFormulario(f){
+ const wa=ukiRomoTimbreURL(f.data);
+ if(f.data.timbre)return '<div class="card uki-timbre-confirmado"><h2>✅ Timbre enviado · NO reenviar</h2><p>El timbre ya está registrado para este pedido.</p></div>';
+ if(!wa)return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado · no bloquea el pedido.</p></div>';
+ return '<div class="card uki-timbre-obligatorio"><h2>🎫 PASO OBLIGATORIO ANTES DE GUARDAR</h2>'+
+  '<p>Envía el timbre al cliente desde aquí. Luego confirma que pulsaste Enviar.</p>'+
+  '<button type="button" class="big" onclick="ukiRomoAbrirTimbreFormulario()">📲 Enviar timbre por WhatsApp</button>'+
+  '<button type="button" class="sm ok" '+(f.timbreAbierto?'':'disabled')+
+  ' onclick="ukiRomoConfirmarTimbreFormulario()">✓ Confirmar que lo envié</button></div>';
+}
+function ukiRomoAbrirTimbreFormulario(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy||f.data.timbre||ukiMesaBranch()!=='serena')return;
+ const url=ukiRomoTimbreURL(f.data);
+ if(url){window.open(url,'_blank','noopener,noreferrer');f.timbreAbierto=true;render();}
+}
+async function ukiRomoConfirmarTimbreFormulario(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy||!f.timbreAbierto||f.data.timbre)return;
+ f.busy=true;f.error='';render();
+ try{
+  f.opTimbre||=crypto.randomUUID();
+  const p=await ukiRomoPedirCajaSerena('romo-cambiar',f.data.id,{accion:'timbre',opId:f.opTimbre});
+  if(p.cobrado||p.cancelado||p.seguimiento?.revision!==f.data.seguimiento?.revision){
+   f.error='El pedido cambió en otro equipo. Vuelve a Pedidos para abrir su estado actual.';
+   f.cambioExterno=true;
   }
-  finally{busy=false;guardar.disabled=volver.disabled=select.disabled=false;guardar.textContent=label;}
- };
- d.append(titulo,crear('p','Carta #'+data.codigo+' · '+data.cliente),
-  crear('p',data.modalidad+' · '+new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(data.total)),
-  detalle,tiempo,crear('p','Este pedido queda en la caja de Romo. No se marca pagado.'),guardar,volver,error);
- document.body.append(d);ukiRomoRevisionSerena=d;d.showModal();
+  f.data=p;
+ }catch(e){f.error=e.message;}
+ finally{f.busy=false;if(ukiRomoFormularioSerena===f)render();}
+}
+function ukiRomoCambiarEntrega(modo){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy||!['Retiro','Delivery','Consumo en local'].includes(modo))return;
+ f.borrador.modalidad=modo;
+ f.borrador.envio=modo==='Delivery'?(f.original.envio||0):0;
+ render();
+}
+function ukiRomoTotalesFormulario(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy)return;
+ const el=document.getElementById('ukiRomoTotalFormulario');
+ if(el)el.textContent=fmt(Number(f.borrador.subtotal||0)+Number(f.borrador.envio||0));
+}
+function ukiRomoFormularioUI(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||ukiMesaBranch()!=='serena'||S.vista!=='nuevo')return null;
+ const {tipo,data,borrador:d,original}=f,recibir=tipo==='aceptar',cobrar=tipo==='cobrar',editar=tipo==='editar';
+ const puedeEditar=recibir||editar,puedeEditarMonto=recibir||editar&&!data.cobrado;
+ const titulo=recibir?'Revisar solicitud':'Editar pedido #'+data.folio;
+ const descripcion=recibir?'Solicitud recibida. Verifica el detalle y la forma de entrega. Todavía no es un pedido registrado ni un pago confirmado.':
+  'Guardar cambios no genera otro pedido ni otro cobro.';
+ const guardado=recibir?'✅ Guardar pedido · por cobrar':cobrar?'💾 Guardar cambios y confirmar pago #'+data.folio:'💾 Guardar cambios #'+data.folio;
+ const campo=(k,label,max)=>'<label>'+label+'</label><input maxlength="'+max+'" value="'+esc(d[k])+'" '+
+  (puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.'+k+'=this.value"':'readonly')+'>';
+ const monto=(k,label)=>'<label>'+label+'</label><input type="number" min="'+(k==='subtotal'?1:0)+'" step="1" inputmode="numeric" value="'+esc(d[k])+'" '+
+  (puedeEditarMonto?'oninput="ukiRomoFormularioSerena.borrador.'+k+'=Number(this.value);ukiRomoTotalesFormulario()"':'readonly')+'>';
+ const entrega=puedeEditarMonto?'<label>Tipo de entrega</label><div class="chips">'+['Retiro','Delivery','Consumo en local'].map(m=>
+  '<button type="button" class="chip'+(d.modalidad===m?' on':'')+'" onclick="ukiRomoCambiarEntrega(this.textContent)">'+m+'</button>').join('')+'</div>':
+  '<p><b>Tipo de entrega</b> · '+esc(d.modalidad)+'</p>';
+ return '<div class="section-head"><h2>'+esc(titulo)+'</h2><p>'+esc(descripcion)+'</p>'+
+  '<p class="muted">Origen · Romo’s Sushi La Serena</p></div>'+
+  '<fieldset style="border:0;padding:0;min-width:0;margin:0" '+(f.busy?'disabled':'')+'>'+
+  '<details class="uki-modos-ingreso" style="margin:10px 0"><summary><b>Ver mensaje original</b></summary>'+
+  '<div class="card"><textarea rows="5" readonly>'+esc(data.mensaje)+'</textarea></div></details>'+
+  '<div class="card"><h2>1 · Cliente y entrega</h2>'+entrega+
+  '<div class="mini-help"><b>📋 Carta #'+esc(data.codigo)+'</b><p class="muted">Código original de la carta. No se modifica.</p></div>'+
+  campo('cliente','Nombre del cliente',80)+campo('telefono','WhatsApp',30)+
+  (d.modalidad==='Delivery'?monto('envio','Delivery'):'')+'</div>'+
+  '<div class="card" id="ukiResumenProductosPedido"><h2>2 · Productos y total</h2><label>Detalle de los productos</label>'+
+  '<textarea rows="4" maxlength="'+Math.max(1500,original.comanda.length)+'" '+(puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.comanda=this.value"':'readonly')+'>'+esc(d.comanda)+'</textarea>'+
+  monto('subtotal','Pago de los productos')+
+  '<div class="row"><b>Total a cobrar</b><strong id="ukiRomoTotalFormulario">'+fmt(Number(d.subtotal||0)+Number(d.envio||0))+'</strong></div></div>'+
+  (recibir?'<div class="card"><h2>Tiempo de preparación</h2><div class="chips">'+[30,45,60].map(n=>
+   '<button type="button" class="chip'+(f.minutos===n?' on':'')+'" onclick="ukiRomoFormularioSerena.minutos='+n+';render()">'+n+' minutos</button>').join('')+
+   '</div></div><div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Primero acepta el pedido. Después confirma el pago desde Pedidos. No se registra un cobro al aceptar.</p></div>':
+   cobrar?'<div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Solo confirma después de recibir el pago completo.</p>'+
+   '<label>Pago de los productos · '+fmt(original.subtotal)+'</label>'+ukiPagoUI('productos',original.subtotal,true)+
+   (original.envio?'<label>Pago del delivery · '+fmt(original.envio)+'</label>'+ukiPagoUI('envio',original.envio,true):'')+
+   '<label class="check"><input type="checkbox" '+(f.pago.completo?'checked':'')+
+   ' onchange="ukiRomoFormularioSerena.pago.completo=this.checked"> <b>Pago completo confirmado</b></label></div>'+
+   '<div id="ukiRomoRevisionBanco">'+ukiRomoBancoUI(f)+'</div>'+ukiRomoTimbreFormulario(f):
+   tipo==='quitarCobro'?'<div class="card"><h2>3 · Quitar pagado</h2><p>Esto corrige el registro de caja y deja el pedido por cobrar. No hace una devolución ni modifica el banco. Antes de guardar, confirma que corresponde corregir el cobro.</p>'+
+   '<label>Motivo obligatorio</label><textarea maxlength="240" oninput="ukiRomoFormularioSerena.motivo=this.value">'+esc(f.motivo)+'</textarea></div>':
+   '<div class="card"><h2>3 · Pago del pedido</h2><p>El pedido conserva su estado de pago. Para corregirlo, vuelve a Pedidos y elige Marcar pagado o Quitar pagado.</p></div>')+
+  (!recibir?'<div class="card"><label for="ukiRomoResponsable">¿Quién hizo este cambio? · Obligatorio</label>'+
+   '<input id="ukiRomoResponsable" maxlength="80" autocomplete="off" aria-required="true" placeholder="Nombre de quien edita" value="'+
+   esc(f.responsable)+'" oninput="ukiRomoFormularioSerena.responsable=this.value"></div>':'')+
+  (f.error?'<p class="card" role="alert" id="ukiRomoErrorFormulario">'+esc(f.error)+'</p>':'')+
+  '<button class="big" id="ukiRomoGuardarPedido" type="button" '+(f.cambioExterno?'disabled':'')+' onclick="ukiRomoGuardarFormulario()">'+
+  (f.busy?'Guardando…':esc(guardado))+'</button>'+
+  '<button class="big" style="background:#8a6f5a" type="button" onclick="ir(\'pedidos\')">'+
+  (recibir?'Volver a Pedidos':'❌ Cancelar edición (no cancela el pedido)')+'</button></fieldset>';
+}
+async function ukiRomoGuardarFormulario(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy||f.cambioExterno||S.vista!=='nuevo'||ukiMesaBranch()!=='serena')return;
+ const {tipo,data,borrador,original}=f;
+ const responsable=f.responsable.trim(),correccion={revision:data.seguimiento?.revision,responsable};
+ const error=txt=>{f.error=txt;render();document.getElementById('ukiRomoErrorFormulario')?.scrollIntoView({block:'nearest'});};
+ if(tipo!=='aceptar'&&!responsable)return error('Escribe el nombre de quien hizo este cambio.');
+ let extra,action='romo-cambiar';
+ if(tipo==='aceptar'||tipo==='editar'){
+  if(!borrador.cliente.trim()||!borrador.comanda.trim()||!Number.isSafeInteger(borrador.subtotal)||
+      borrador.subtotal<1||borrador.subtotal+borrador.envio>3000000||
+      (borrador.modalidad==='Delivery'&&(!Number.isSafeInteger(borrador.envio)||borrador.envio<1||borrador.envio>4000)))
+   return error('Revisa cliente, productos y montos antes de guardar.');
+  if(tipo==='aceptar'){
+   action='romo-aceptar';extra={turnoId:data.turnoId,minutos:f.minutos};
+   if(JSON.stringify(borrador)!==JSON.stringify(original))extra.borrador=borrador;
+  }else{
+   if(JSON.stringify(borrador)===JSON.stringify(original))return error('No hay cambios para guardar.');
+   extra={accion:'editar',borrador,...correccion};
+  }
+ }else if(tipo==='quitarCobro'){
+  const motivo=f.motivo.trim();if(motivo.length<3)return error('Escribe el motivo para quitar el pago.');
+  extra={accion:'quitarCobro',motivo,...correccion};
+ }else if(tipo==='cobrar'){
+  if(!f.pago.completo)return error('Marca Pago completo confirmado después de recibir el pago.');
+  const porMedio=new Map();
+  for(const [grupo,total] of [['productos',original.subtotal],['envio',original.envio]]){
+   const pagos=ukiRomoPagos(f,grupo);
+   if(pagos.some(x=>!UKI_ROMO_MEDIOS.includes(x.medio)||!Number.isSafeInteger(x.monto)||x.monto<1)||
+      pagos.reduce((n,x)=>n+x.monto,0)!==total)
+    return error('Los medios de '+(grupo==='envio'?'delivery':'productos')+' deben sumar '+fmt(total)+'.');
+   for(const x of pagos)porMedio.set(x.medio,(porMedio.get(x.medio)||0)+x.monto);
+  }
+  if(porMedio.has('Transferencia')&&!f.pago.verificado)return error('Confirma que verificaste el abono en la cuenta de Romo.');
+  if(ukiRomoTimbreURL(data)&&!data.timbre)return error('Envía el timbre por WhatsApp y confirma que pulsaste Enviar. No repitas el cobro.');
+  extra={accion:'cobrar',partes:[...porMedio].map(([medio,monto])=>({medio,monto})),
+   transferenciaRevisada:porMedio.has('Transferencia')&&f.pago.verificado,...correccion};
+ }else return;
+ if(action==='romo-cambiar'){
+  const huella=JSON.stringify(extra);
+  if(f.reintento?.huella!==huella)f.reintento={huella,id:crypto.randomUUID()};
+  extra={...extra,opId:f.reintento.id};
+ }
+ f.busy=true;f.error='';render();
+ try{
+  const pedido=await ukiRomoPedirCajaSerena(action,data.id,extra);
+  if(ukiRomoFormularioSerena!==f||ukiMesaBranch()!=='serena')return;
+  ukiRomoFormularioSerena=null;
+  ukiRomoResumenSerena=ukiRomoResumenSerena.filter(x=>x.id!==data.id);
+  S.vista='pedidos';S.msg=tipo==='aceptar'?'Pedido de Romo #'+pedido.folio+(pedido.porCobrar?' guardado por cobrar.':' ya guardado.'):
+   tipo==='cobrar'?'Pago confirmado en la caja de Romo.':tipo==='quitarCobro'?'Pago corregido en la caja de Romo.':'Cambios guardados en Romo.';
+  render();void ukiCartaRemotasActualizar(true,{soloLectura:true});
+ }catch(e){f.error=e?.message||'No se confirmó el guardado. Revisa el pedido antes de repetir.';}
+ finally{f.busy=false;if(ukiRomoFormularioSerena===f)render();}
 }
 async function ukiRomoRevisarEnSerena(id){
  if(ukiRomoRevisionSerena||!ukiRomoResumenSerena.some(x=>x.id===id))return;
  const intento={};ukiRomoRevisionSerena=intento;
  try{
   const data=await ukiRomoPedirCajaSerena('romo-revisar',id);
-  if(ukiRomoRevisionSerena===intento&&ukiMesaBranch()==='serena'&&S.vista==='pedidos')ukiRomoDialogoSerena(data);
+  if(ukiRomoRevisionSerena===intento&&ukiMesaBranch()==='serena'&&S.vista==='pedidos')ukiRomoAbrirFormulario('aceptar',data);
  }catch(e){
   if(ukiMesaBranch()==='serena'&&S.vista==='pedidos')aviso(e?.message||'No se pudo revisar la solicitud.');
  }finally{if(ukiRomoRevisionSerena===intento)ukiRomoRevisionSerena=null;}
