@@ -55,9 +55,9 @@ async function prepare(b,force=false){
  if(preparing.has(b)||ready.has(b)||!force&&prepareError.has(b))return;
  preparing.add(b);prepareError.delete(b);
  try{
-  const [{publicKey},r]=await Promise.all([request(b),worker()]);
+  const [{publicKey,pruebaRomo},r]=await Promise.all([request(b),worker()]);
   if(typeof publicKey!=='string')throw Error('No se pudo confirmar el servicio de avisos.');
-  ready.set(b,{r,key:bytes(publicKey)});
+  ready.set(b,{r,key:bytes(publicKey),pruebaRomo:b==='serena'&&pruebaRomo===true});
  }catch(e){prepareError.set(b,e.message||'No se pudo abrir el servicio de avisos.');}
  finally{preparing.delete(b);renderBox();}
 }
@@ -68,14 +68,15 @@ async function activate(b,sub){
 }
 async function act(op,b,subTask){
  if(working||branch()!==b)return;
- working=true;status(op==='activar'?'Activando…':op==='prueba'?'Enviando prueba…':'Desactivando…',b);
+ working=true;status(op==='activar'?'Activando…':op==='desactivar'?'Desactivando…':'Enviando prueba…',b);
  try{
   if(op==='activar'){await activate(b,await subTask);status('Avisos activos en este equipo para '+names[b]+'.',b);}
   else{
    const sub=await currentFor(b);
    await request(b,{operacion:op,endpoint:sub.endpoint});
    if(op==='desactivar'){await sub.unsubscribe();remember(null);status('Avisos desactivados en este equipo.',b);}
-   else status('Prueba enviada. Busca el aviso del sistema, no dentro del panel.',b);
+   else status(op==='prueba-romo'?'Prueba enviada a este equipo. Busca «Prueba de avisos · Romo La Serena».':
+    'Prueba enviada. Busca el aviso del sistema, no dentro del panel.',b);
   }
  }catch(e){status(e.message||'No se confirmó la configuración de avisos.',b);}
  finally{working=false;renderBox();}
@@ -109,7 +110,7 @@ function mount(){
  const hint=isAppleMobile&&!homeApp();
  const unusable=!supported()&&!hint;
  const msg=feedbackBranch===b?feedback:'';
- if(!hint&&!unusable&&!active)void prepare(b);
+ if(!hint&&!unusable&&(!active||b==='serena'))void prepare(b);
  const signature=JSON.stringify([b,active,hint,unusable,msg,working,stored?.branch,routeHandled,ready.has(b),prepareError.get(b)]);
  if(attached?.isConnected&&signature===previous)return;
  previous=signature;
@@ -140,7 +141,11 @@ function mount(){
    if(issue)desc.textContent=issue;
    attached.append(enable);
   }
-  else attached.append(button('Enviar aviso de prueba',()=>void act('prueba',b)),button('Desactivar en este equipo',()=>void act('desactivar',b)));
+  else{
+   attached.append(button('Enviar aviso de prueba',()=>void act('prueba',b)));
+   if(ready.get(b)?.pruebaRomo===true)attached.append(button('Probar aviso de Romo',()=>void act('prueba-romo',b)));
+   attached.append(button('Desactivar en este equipo',()=>void act('desactivar',b)));
+  }
  }
  const output=document.createElement('div');output.setAttribute('role','status');
  if(incoming&&incoming!==b&&!routeHandled)output.textContent='Este aviso corresponde a '+(names[incoming]||'otro local')+'. Abre esa sucursal para ver sus pedidos.';
