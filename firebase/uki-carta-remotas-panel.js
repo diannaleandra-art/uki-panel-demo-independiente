@@ -266,7 +266,10 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
    try{
     const updated=await ukiRomoPedirCajaSerena(action,data.id,extra);
     if(!d.isConnected)return;
-    data=updated;reintento=null;
+    const anterior=data;
+    data={...updated,timbresVista:updated.timbresVista??
+     (action==='romo-seguir'&&updated.telefono===anterior.telefono?anterior.timbresVista:null)};
+    reintento=null;
     const row=ukiRomoActivosSerena.find(r=>r.id===data.id);
     if(row){row.estadoCaja=data.cancelado?'Cancelado':data.entregado?'Entregado':'Pendiente';row.pagado=data.cobrado;}
     if(ficha){
@@ -300,15 +303,28 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
    timbre.append(el('b',data.timbre?'✅ Timbre enviado':'🎫 Recuerda enviar el timbre al cliente'));
    if(data.timbre)timbre.append(el('p','✅ Ya enviado · no volver a compartir por cambio de pago.'));
    else if(telefono){
-    const enviar=btn('📲 Enviar timbre por WhatsApp',()=>{
-     window.open(ukiRomoTimbreURL(data),'_blank','noopener,noreferrer');
-     confirmar.disabled=false;
-    });
-    enviar.classList.add('ok');
-    const confirmar=btn('✓ Confirmar que lo envié',()=>accionUi('romo-cambiar',{accion:'timbre'}));
-    confirmar.disabled=true;
-    const nota=el('p','Después de pulsar Enviar en WhatsApp, confirma manualmente. Abrir WhatsApp no prueba el envío.');
-    nota.className='muted';timbre.append(nota,enviar,confirmar);
+    const destino=ukiRomoTimbreURL(data);
+    const nota=el('p',destino?'Después de pulsar Enviar en WhatsApp, confirma manualmente. Abrir WhatsApp no prueba el envío.':
+     'No se pudo verificar la tarjeta de Romo. Vuelve a cargarla antes de enviar.');
+    nota.className='muted';timbre.append(nota);
+    if(destino){
+     let preparado=false;
+     const confirmar=btn('✓ Confirmar que lo envié',()=>{
+      if(preparado)return accionUi('romo-cambiar',{accion:'timbre'});
+     });
+     confirmar.disabled=true;
+     const preparadoAhora=()=>{preparado=true;confirmar.disabled=false;};
+     const enviar=btn('📲 Enviar timbre por WhatsApp',()=>{
+      window.open(destino,'_blank','noopener,noreferrer');
+      preparadoAhora();
+     });
+     enviar.classList.add('ok');
+     const imagen=btn('Compartir imagen del timbre',()=>ukiRomoMostrarTarjeta(data,
+      ()=>d.isConnected&&S.vista==='pedidos'&&!busy&&!data.timbre,preparadoAhora));
+     timbre.append(enviar,imagen,confirmar);
+    }else timbre.append(btn('Volver a cargar tarjeta',()=>{
+     d.dataset.carga='';void ukiRomoAbrirGestionSerena(data.id,ficha);
+    }));
    }else timbre.append(el('p','Sin WhatsApp registrado · no bloquea el pedido.'));
    c.append(timbre);
    if(!data.cobrado){
@@ -348,10 +364,18 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
  }
  render();
 }
+const UKI_ROMO_MARCA_TIMBRE={marca:'ROMO’S SUSHI',sucursal:'Romo’s Sushi La Serena',gracias:'¡Gracias por elegir Romo’s Sushi!'};
 function ukiRomoTimbreURL(data){
  const numero=ukiNumeroTimbreWhatsApp(data.telefono);
- return numero?'https://wa.me/'+numero+'?text='+encodeURIComponent(
-  'Hola '+data.cliente+', registramos tu pedido #'+data.folio+' de Romo’s Sushi La Serena. Gracias por tu pedido.'):'';
+ if(!numero||data.timbre||data.cancelado||!Number.isInteger(data.timbresVista)||data.timbresVista<1||data.timbresVista>10)return '';
+ return 'https://wa.me/'+numero+'?text='+encodeURIComponent(
+  ukiTimbreTextoPedido(data.cliente,data.timbresVista,UKI_ROMO_MARCA_TIMBRE));
+}
+function ukiRomoMostrarTarjeta(data,vigente,preparada){
+ if(!ukiRomoTimbreURL(data))return;
+ if(typeof window.ukiTarjetaMostrar!=='function')return aviso('No se pudo cargar la tarjeta. Puedes enviar el timbre en texto.');
+ return window.ukiTarjetaMostrar({nombre:data.cliente,timbres:data.timbresVista,sucursal:UKI_ROMO_MARCA_TIMBRE.sucursal,modoPedido:true},
+  {telefonoChat:ukiNumeroTimbreWhatsApp(data.telefono),vigente:()=>ukiMesaBranch()==='serena'&&vigente(),preparada});
 }
 function ukiRomoSalirFormulario(){
  if(ukiRomoFormularioSerena?.busy)return false;
@@ -430,18 +454,38 @@ function ukiRomoBancoUI(f){
 function ukiRomoTimbreFormulario(f){
  const wa=ukiRomoTimbreURL(f.data);
  if(f.data.timbre)return '<div class="card uki-timbre-confirmado"><h2>✅ Timbre enviado · NO reenviar</h2><p>El timbre ya está registrado para este pedido.</p></div>';
- if(!wa)return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado · no bloquea el pedido.</p></div>';
+ if(!ukiNumeroTimbreWhatsApp(f.data.telefono))return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado · no bloquea el pedido.</p></div>';
+ if(!wa)return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">No se pudo verificar la tarjeta de Romo. Vuelve a cargarla antes de enviar.</p>'+
+  '<button type="button" class="sm" onclick="ukiRomoRecargarTarjetaFormulario()">Volver a cargar tarjeta</button></div>';
  return '<div class="card uki-timbre-obligatorio"><h2>🎫 PASO OBLIGATORIO ANTES DE GUARDAR</h2>'+
   '<p>Envía el timbre al cliente desde aquí. Luego confirma que pulsaste Enviar.</p>'+
   '<button type="button" class="big" onclick="ukiRomoAbrirTimbreFormulario()">📲 Enviar timbre por WhatsApp</button>'+
+  '<button type="button" class="sm" onclick="ukiRomoAbrirTimbreFormulario(true)">Compartir imagen del timbre</button>'+
   '<button type="button" class="sm ok" '+(f.timbreAbierto?'':'disabled')+
   ' onclick="ukiRomoConfirmarTimbreFormulario()">✓ Confirmar que lo envié</button></div>';
 }
-function ukiRomoAbrirTimbreFormulario(){
+function ukiRomoAbrirTimbreFormulario(comoImagen=false){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy||f.data.timbre||ukiMesaBranch()!=='serena')return;
  const url=ukiRomoTimbreURL(f.data);
- if(url){window.open(url,'_blank','noopener,noreferrer');f.timbreAbierto=true;render();}
+ if(!url)return;
+ const lista=()=>{f.timbreAbierto=true;render();};
+ if(comoImagen)return ukiRomoMostrarTarjeta(f.data,()=>ukiRomoFormularioSerena===f&&S.vista==='nuevo'&&!f.busy&&!f.data.timbre,lista);
+ window.open(url,'_blank','noopener,noreferrer');lista();
+}
+async function ukiRomoRecargarTarjetaFormulario(){
+ const f=ukiRomoFormularioSerena;
+ if(!f||f.busy||f.cambioExterno)return;
+ f.busy=true;f.error='';render();
+ try{
+  const actual=await ukiRomoPedirCajaSerena('romo-gestion',f.data.id);
+  if(actual.cancelado||actual.cobrado||actual.telefono!==f.data.telefono||actual.seguimiento?.revision!==f.data.seguimiento?.revision){
+   f.cambioExterno=true;f.error='El pedido cambió. Vuelve a Pedidos para abrirlo actualizado.';return;
+  }
+  f.data=actual;
+  if(!actual.timbre&&!ukiRomoTimbreURL(actual))f.error='No se pudo verificar la tarjeta de Romo. No se abrió WhatsApp.';
+ }catch(e){f.error=e.message;}
+ finally{f.busy=false;if(ukiRomoFormularioSerena===f)render();}
 }
 async function ukiRomoConfirmarTimbreFormulario(){
  const f=ukiRomoFormularioSerena;
@@ -555,7 +599,7 @@ async function ukiRomoGuardarFormulario(){
    for(const x of pagos)porMedio.set(x.medio,(porMedio.get(x.medio)||0)+x.monto);
   }
   if(porMedio.has('Transferencia')&&!f.pago.verificado)return error('Confirma que verificaste el abono en la cuenta de Romo.');
-  if(ukiRomoTimbreURL(data)&&!data.timbre)return error('Envía el timbre por WhatsApp y confirma que pulsaste Enviar. No repitas el cobro.');
+  if(ukiNumeroTimbreWhatsApp(data.telefono)&&!data.timbre)return error('Envía el timbre por WhatsApp y confirma que pulsaste Enviar. No repitas el cobro.');
   extra={accion:'cobrar',partes:[...porMedio].map(([medio,monto])=>({medio,monto})),
    transferenciaRevisada:porMedio.has('Transferencia')&&f.pago.verificado,...correccion};
  }else return;

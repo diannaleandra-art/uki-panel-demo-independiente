@@ -6,7 +6,7 @@
   const ROMO={crema:"#21171C",papel:"#2F2026",tinta:"#FFF5E9",rojo:"#B81831",naranja:"#F4CF83",borde:"#875D55",gris:"#F2D5C3"};
   const TARJETAS={
     uki:{nombre:"UKI SUSHI",archivo:"uki-timbres",logo:"./uki-logo-timbres.jpeg"},
-    romo:{nombre:"ROMO’S SUSHI",archivo:"romo-timbres",logo:""}
+    romo:{nombre:"ROMO’S SUSHI",archivo:"romo-timbres",logo:"./romo-logo-timbres.jpeg"}
   };
   const rect=(c,x,y,w,h,r,fill,stroke,sw=1)=>{
     c.beginPath();c.roundRect(x,y,w,h,r);

@@ -1640,16 +1640,16 @@ function ukiRecuperarTimbreEdicionQA(d,p){
  const datos=ukiTimbresEdicionQA.get(ukiClaveTimbreEdicionQA(d,p));
  if(datos)Object.assign(d,datos);
 }
-function ukiTimbreTextoPedido(nombre,cantidad){
+function ukiTimbreTextoPedido(nombre,cantidad,{marca="UKI SUSHI",sucursal=S.suc,gracias="¡Gracias por preferir Uki Sushi!"}={}){
  const n=Math.min(10,Math.max(0,Number(cantidad)||0));
- return ["🍣 *UKI SUSHI · TARJETA DE TIMBRES*",
+ return ["🍣 *"+marca+" · TARJETA DE TIMBRES*",
    "Hola, "+String(nombre||"cliente").trim()+" 👋",
    "Tu compra suma 1 timbre. Tienes *"+n+"/10 timbres* acumulados.",
    "🎁 6 compras = 12 piezas gratis.",
    "🎁 10 compras = 36 piezas + 2 korokes gratis.",
    "Los timbres tienen vigencia de 3 meses desde cada compra.",
-   "Sucursal: "+S.suc,
-   "¡Gracias por preferir Uki Sushi!"].join("\n");
+   "Sucursal: "+sucursal,
+   gracias].join("\n");
 }
 function ukiMostrarImagenTimbrePedidoQA(p,timbres,telefonoChat,vigente,preparada){
  if(!window.ukiTarjetaMostrar)return aviso("No se pudo cargar la tarjeta. Puedes enviar el timbre en texto.");
@@ -7312,7 +7312,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
   document.getElementById('app').innerHTML = '<div class="card"><h2>No se puede abrir el panel en este navegador</h2><p>Abre el enlace directamente en Safari. Esta copia no ha borrado tus datos.</p><button class="big" onclick="location.reload()">Reintentar</button></div>';
 }
 </script>
-<script src="./uki-tarjeta-cliente.js?v=imagen-en-pedido-v2" defer></script>
+<script src="./uki-tarjeta-cliente.js?v=imagen-en-pedido-romo-v3" defer></script>
 <script src="./uki-cierre-detallado.js" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261202-prueba-romo" defer></script>
 <script src="./uki-resumen-turno-live.js?v=1" defer></script>
@@ -7328,7 +7328,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-flujo" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-timbres" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
