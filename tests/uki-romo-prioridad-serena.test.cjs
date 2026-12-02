@@ -3,7 +3,9 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {createContext,runInContext}=require('node:vm');
 const {readFileSync}=require('node:fs');
-const context=createContext({setInterval(){},ukiMesaBranch:()=>'serena',esc:s=>String(s).replaceAll('<','&lt;').replaceAll('>','&gt;')});
+const context=createContext({setInterval(){},ukiMesaBranch:()=>'serena',esc:s=>String(s).replaceAll('<','&lt;').replaceAll('>','&gt;'),
+ S:{suc:'Uki La Serena'},ukiWhatsAppDatosDesdeTexto:()=>({}),ukiWhatsAppFicha:()=>'<p>Ficha compartida</p>',
+ ukiCodigoWhatsApp:()=>null,fmt:s=>'$'+s,fechaTxt:s=>String(s)});
 runInContext(readFileSync(require.resolve('../firebase/uki-carta-remotas-panel.js'),'utf8'),context);
 const romo={id:'49688ebf-e744-4070-9b37-e73c54dcd8d9',estado:'pendiente',marca:'romo',
  codigo_pedido:'R123',creado_en:'2026-12-01T20:01:00Z'};
@@ -28,8 +30,16 @@ test('Regimiento Arica y el panel sin la conexión mantienen su bandeja sin Romo
 test('Aceptar y revisar aparece solo con autorización para la caja de Romo y en La Serena',()=>{
  runInContext('ukiRomoPuedeAceptarSerena=true',context);
  try{
-  assert.match(context.ukiCartaRomoResumenFicha(romo),/Aceptar y revisar/);
+  assert.match(context.ukiCartaRomoResumenFicha(romo),/Rechazar solicitud.+Aceptar y revisar/s);
   context.ukiMesaBranch=()=>'arica';
-  assert.doesNotMatch(context.ukiCartaRomoResumenFicha(romo),/Aceptar y revisar/);
+  assert.equal(context.ukiRomoResumenDeLaSerena({ok:true,orders:[romo]},'arica').length,0);
  }finally{context.ukiMesaBranch=()=>'serena';runInContext('ukiRomoPuedeAceptarSerena=false',context);}
+});
+test('Los registrados de ambas marcas se ordenan juntos. Romo usa la misma tarjeta de Pedidos',()=>{
+ const r={...romo,folio:1,cliente:'Cliente Romo',pagado:false,estadoCaja:'Pendiente',fechaISO:'2026-12-01T22:06:00Z',total_indicado:2500};
+ const uki={id:1,fechaISO:'2026-12-01T22:07:00Z'};
+ assert.deepEqual(Array.from(context.ukiRomoMezclarRegistrados([uki],[r]),x=>x.marca),['uki','romo']);
+ assert.match(context.ukiRomoCardRegistrada(r),/data-uki-pedido-id="romo-.+order-head.+Origen: Romo’s Sushi.+Por cobrar/s);
+ assert.equal(context.ukiRomoCategoriaRegistrado(r,'sin-pago'),true);
+ assert.equal(context.ukiRomoCategoriaRegistrado(r,'pagados'),false);
 });

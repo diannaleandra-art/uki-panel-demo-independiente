@@ -7,6 +7,7 @@ let ukiCartaRemotaActiva=null;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiRomoResumenSerena=[];
 let ukiRomoActivosSerena=[];
+let ukiRomoRechazadosSerena=[],ukiRomoCierreSerena=null;
 let ukiRomoPuedeAceptarSerena=false,ukiRomoRevisionSerena=null;
 let ukiRomoSesionSerena=0;
 let ukiCartaRecuperacionPuedeQA=false;
@@ -130,21 +131,56 @@ function ukiRomoResumenDeLaSerena(data,branch,estado='pendiente'){
      !Number.isFinite(Date.parse(p.creado_en||''))||ids.has(p.id)||
      (estado==='aceptada'&&(!Number.isSafeInteger(p.folio)||p.folio<1)))return false;
   ids.add(p.id);return true;
- }).map(({id,codigo_pedido,creado_en,folio})=>({id,codigo_pedido,creado_en,marca:'romo',
-  ...(estado==='aceptada'?{folio}:{})}));
+ }).map(p=>({id:p.id,codigo_pedido:p.codigo_pedido,creado_en:p.creado_en,marca:'romo',estado,
+  cliente:p.cliente||'',telefono:p.telefono||'',mensaje:p.mensaje||'',modalidad:p.modalidad||'',
+  total_indicado:p.total_indicado,motivo_rechazo:p.motivo_rechazo||'',en_reserva:p.en_reserva===true,
+  ...(estado==='aceptada'?{folio:p.folio,fechaISO:p.registrado_en||p.creado_en,pagado:p.pagado===true,
+   estadoCaja:p.estadoCaja||'Pendiente'}:{})}));
 }
 function ukiCartaOrdenPrioridad(uki,romo){
  if(!romo.length)return uki.map(p=>({p,marca:'uki'}));
  return [...uki.map(p=>({p,marca:'uki'})),...romo.map(p=>({p,marca:'romo'}))]
   .sort((a,b)=>(Date.parse(b.p.creado_en||'')||0)-(Date.parse(a.p.creado_en||'')||0));
 }
+function ukiRomoMezclarRegistrados(uki,romo){
+ const rows=uki.map(p=>({p,marca:'uki'}));
+ if(!romo.length)return rows;
+ const fecha=({p})=>Number(p.registradoEn)||Date.parse(p.fechaISO||'')||0;
+ return [...rows,...romo.map(p=>({p,marca:'romo'}))].sort((a,b)=>fecha(b)-fecha(a));
+}
+function ukiRomoCategoriaRegistrado(p,id){
+ return id==='todos'||(id==='cancelados'&&p.estadoCaja==='Cancelado')||
+  (p.estadoCaja!=='Cancelado'&&((id==='pendientes'&&p.estadoCaja==='Pendiente')||
+    (id==='sin-pago'&&!p.pagado)||(id==='pagados'&&p.pagado)||(id==='entregados'&&p.estadoCaja==='Entregado')));
+}
+function ukiRomoResumenEnCierre(totalUki){
+ const uk=('Efectivo|Transferencia|Débito|Edenred|Otros|Uber Eats|PedidosYa|Rappi').split('|');
+ function tabla(nombre,filas){
+  return '<section class="card"><h2>'+esc(nombre)+'</h2><table style="width:100%;border-collapse:collapse"><tbody>'+
+   filas.map(([n,v])=>'<tr><th scope="row" style="text-align:left;font-weight:500;padding:6px 0">'+esc(n)+
+    '</th><td style="text-align:right;padding:6px 0">'+esc(v)+'</td></tr>').join('')+'</tbody></table></section>';
+ }
+ const filaUki=[['Pedidos del día',String(totalUki.n)],['Pedidos pagados',String(totalUki.pagadosN)],
+  ...uk.map(k=>[k,fmt(totalUki.medios[k])]),['Venta total con delivery',fmt(totalUki.totalMedios)],
+  ['Venta sin delivery',fmt(totalUki.ventaSinDelivery)],['Efectivo esperado',fmt(totalUki.efectivoCaja)]];
+ const c=ukiRomoCierreSerena;
+ const f=c?[['Jornada',c.fecha],['Estado',c.estado==='abierto'?'Abierto':'Cerrado'],
+  ['Pedidos registrados',String(c.registrados)],['Por cobrar',String(c.porCobrar)],
+  ...Object.entries(c.totales).map(([nombre,valor])=>[nombre,fmt(valor)]),
+  ['Total cobrado',fmt(Object.values(c.totales).reduce((s,n)=>s+n,0))],
+  ['Efectivo esperado',fmt(c.efectivoEsperado)]]:null;
+ return tabla('Cierre · Uki La Serena',filaUki)+(f?tabla('Cierre · Romo’s Sushi La Serena',f):
+  '<section class="card"><h2>Cierre · Romo’s Sushi La Serena</h2><p class="muted">Aún no se pudo confirmar el resumen de Romo. No se muestra como $0.</p><button class="sm" onclick="ukiRomoRefrescarCierre()">Actualizar resumen</button></section>');
+}
+async function ukiRomoRefrescarCierre(){
+ if(ukiMesaBranch()!=='serena')return;
+ await ukiCartaRemotasActualizar(true,{soloLectura:true});
+ const campo=document.activeElement;
+ if(ukiMesaBranch()==='serena'&&S.vista==='caja'&&cajaTab==='cierre'&&!campo?.matches?.('input,select,textarea'))
+  render();
+}
 function ukiCartaRomoResumenFicha(r){
- const puede=ukiRomoPuedeAceptarSerena&&ukiMesaBranch()==='serena';
- return '<article class="card order-card uki-carta-solicitud-urgente">'+
-  '<p><b>Romo’s Sushi · Carta por confirmar</b></p>'+
-  '<p><b>Carta #'+esc(r.codigo_pedido||'sin código')+'</b></p>'+
-  (puede?'<button type="button" class="big ok" onclick="ukiRomoRevisarEnSerena(\''+esc(r.id)+'\')">✅ Aceptar y revisar</button>':
-   '<p class="muted">Vista de prueba · aún no disponible para atender.</p>')+'</article>';
+ return ukiCartaRemotaFicha(r);
 }
 async function ukiRomoPedirCajaSerena(action,id,extra={}){
  const sesion=ukiRomoSesionSerena;
@@ -166,41 +202,40 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoSesionSerena++;
  ukiRomoResumenSerena=[];
  ukiRomoActivosSerena=[];
+ ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
  ukiRomoPuedeAceptarSerena=false;
  ukiRomoRevisionSerena?.close?.();
  ukiRomoRevisionSerena=null;
 }
-function ukiRomoActivosEnPedidos(){
- if(ukiMesaBranch()!=='serena'||!ukiRomoPuedeAceptarSerena||!ukiRomoActivosSerena.length)return '';
- return '<section class="card" aria-label="Pedidos registrados de Romo"><h3>Pedidos registrados · Romo’s Sushi</h3>'+
-  ukiRomoActivosSerena.map(r=>'<article class="card order-card"><b>Romo’s Sushi · Pedido #'+esc(r.folio)+'</b>'+
-   '<p><button type="button" class="sm" onclick="ukiRomoAbrirGestionSerena(\''+esc(r.id)+
-   '\')">Ver pedido y cobro</button></p></article>').join('')+'</section>';
+function ukiRomoCardRegistrada(r){
+ const estado=r.estadoCaja,pago=r.pagado;
+ const clase=estado==='Cancelado'?'cancelado':estado==='Entregado'&&pago?'entregado':pago?'pagado':'cobrar';
+ const leyenda=estado==='Cancelado'?'Cancelado':estado==='Entregado'&&pago?'✓ Entregado':pago?'✓ Pagado · por entregar':'$ Por cobrar';
+ return '<details data-uki-pedido-id="romo-'+esc(r.id)+'" class="card order-card uki-pedido-'+clase+'"'+
+  ' ontoggle="if(this.open)void ukiRomoAbrirGestionSerena(\''+esc(r.id)+'\',this)">'+
+  '<summary><div class="order-head"><div><b>Pedido #'+esc(r.folio)+' · '+esc(r.cliente||'Sin nombre')+
+  '</b><span class="muted">'+esc(fechaTxt(r.fechaISO))+' · '+esc(r.modalidad||'')+' · Origen: Romo’s Sushi</span></div>'+
+  '<div class="order-right"><strong>'+(r.total_indicado==null?'':fmt(r.total_indicado))+'</strong><small class="uki-estado-badge">'+
+  leyenda+'</small></div></div></summary><div class="order-body" data-romo-contenido></div></details>';
 }
-async function ukiRomoAbrirGestionSerena(id){
- if(ukiRomoRevisionSerena||!ukiRomoActivosSerena.some(r=>r.id===id))return;
- const marker={};ukiRomoRevisionSerena=marker;
+async function ukiRomoAbrirGestionSerena(id,ficha){
+ const host=ficha?.querySelector('[data-romo-contenido]');
+ if(!host||host.dataset.carga==='si'||!ukiRomoActivosSerena.some(r=>r.id===id))return;
+ host.dataset.carga='si';host.textContent='Cargando pedido…';
  try{
   const data=await ukiRomoPedirCajaSerena('romo-gestion',id);
-  if(ukiRomoRevisionSerena===marker&&S.vista==='pedidos')ukiRomoGestionDialogo(data);
- }catch(e){if(ukiRomoRevisionSerena===marker)aviso(e.message);}
- finally{if(ukiRomoRevisionSerena===marker)ukiRomoRevisionSerena=null;}
+  if(host.isConnected&&S.vista==='pedidos')ukiRomoGestionEnFicha(data,host,ficha);
+ }catch(e){if(host.isConnected)host.textContent=e.message;host.dataset.carga='';}
 }
-function ukiRomoGestionDialogo(datos){
+function ukiRomoGestionEnFicha(datos,d,ficha){
  let data=datos,busy=false,reintento=null;
  const el=(tag,texto)=>{const n=document.createElement(tag);if(texto)n.textContent=texto;return n;};
- const d=el('dialog');d.className='card';d.setAttribute('aria-label','Atender pedido de Romo');
- d.style.maxWidth='min(92vw, 560px)';d.style.maxHeight='85vh';d.style.overflow='auto';
  const error=el('p');error.setAttribute('role','status');
- d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- d.addEventListener('close',()=>{d.remove();if(ukiRomoRevisionSerena===d)ukiRomoRevisionSerena=null;});
  function render(){
   const c=document.createDocumentFragment();
   const moneda=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(n);
   const btn=(s,f)=>{const n=el('button',s);n.type='button';n.className='sm';n.onclick=f;return n;};
-  c.append(el('h2','Romo’s Sushi · Pedido #'+data.folio),
-    el('p',data.cliente+' · '+data.modalidad+' · '+moneda(data.total)),
-    el('p',data.cancelado?'Cancelado':data.entregado?'Entregado':data.cobrado?'Pagado · por entregar':'Por cobrar'));
+  c.append(el('p',data.modalidad+' · '+moneda(data.total)+(data.telefono?' · '+data.telefono:'')));
   const detalles=el('details'),mensaje=el('pre',data.mensaje);
   mensaje.style.whiteSpace='pre-wrap';mensaje.style.overflowWrap='anywhere';
   detalles.append(el('summary','Ver productos y mensaje original'),mensaje);c.append(detalles);
@@ -217,9 +252,16 @@ function ukiRomoGestionDialogo(datos){
    for(const n of d.querySelectorAll('button,input,select'))n.disabled=true;
    try{
     const updated=await ukiRomoPedirCajaSerena(action,data.id,extra);
-    if(ukiRomoRevisionSerena!==d)return;
+    if(!d.isConnected)return;
     data=updated;reintento=null;
-    if(data.entregado)ukiRomoActivosSerena=ukiRomoActivosSerena.filter(r=>r.id!==data.id);
+    const row=ukiRomoActivosSerena.find(r=>r.id===data.id);
+    if(row){row.estadoCaja=data.cancelado?'Cancelado':data.entregado?'Entregado':'Pendiente';row.pagado=data.cobrado;}
+    if(ficha){
+     const label=ficha.querySelector('.uki-estado-badge');
+     if(label)label.textContent=data.cancelado?'Cancelado':data.entregado?'✓ Entregado':data.cobrado?'✓ Pagado · por entregar':'$ Por cobrar';
+     for(const k of ['cobrar','pagado','entregado','cancelado'])ficha.classList.toggle('uki-pedido-'+k,
+      k===(data.cancelado?'cancelado':data.entregado?'entregado':data.cobrado?'pagado':'cobrar'));
+    }
     render();void ukiCartaRemotasActualizar(true,{soloLectura:true});
    }catch(e){
     error.textContent=e?.message||'No se confirmó el cambio.';
@@ -233,7 +275,7 @@ function ukiRomoGestionDialogo(datos){
    else{
     if(prep?.estimadoEn)c.append(el('p',(prep.demora?'Demora · ':'Tiempo estimado · ')+
      new Date(prep.estimadoEn).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',timeZone:'America/Santiago'})));
-    const tiempos=el('div');
+    const tiempos=el('div');tiempos.className='order-actions';
     for(const n of [30,45,60])tiempos.append(btn(n+' minutos',()=>seguir('actualizar_preparacion',n)));
     if(prep?.estimadoEn)tiempos.append(btn('Avisar demora',()=>seguir('actualizar_preparacion','demora')));
     if(data.modalidad==='Retiro')tiempos.append(btn('Listo para retirar',()=>seguir('actualizar_preparacion','lista')));
@@ -249,7 +291,7 @@ function ukiRomoGestionDialogo(datos){
      btn('Confirmar timbre enviado',()=>accionUi('romo-cambiar',{accion:'timbre'})));
    }
    if(!data.cobrado&&(data.timbre||telefono.length<8)){
-    const grupo=el('fieldset');grupo.append(el('legend','Cobrar en caja de Romo'));
+    const grupo=el('fieldset');grupo.append(el('legend','Marcar pagado'));
     const medios=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
     if(['edenred','junaeb'].includes(data.medioDeclarado)){
      const m=data.medioDeclarado==='junaeb'?'Junaeb':'Edenred';
@@ -272,11 +314,27 @@ function ukiRomoGestionDialogo(datos){
     }));c.append(grupo);
    }
    if(data.cobrado)c.append(btn('Marcar entregado',()=>accionUi('romo-cambiar',{accion:'entregar'})));
+   if(!data.cobrado){
+    const cancelar=el('details');cancelar.className='inner-details uki-cancelar-pedido';
+    const texto=el('textarea');texto.maxLength=240;texto.rows=2;texto.placeholder='Motivo de la cancelación';
+    const motivo=el('label','¿Por qué se cancela? · Motivo obligatorio');motivo.append(texto);
+    cancelar.append(el('summary','❌ Cancelar pedido'),motivo,btn('Confirmar cancelación del pedido',()=>{
+     const motivo=texto.value.trim();
+     if(motivo.length<3){error.textContent='Indica el motivo de la cancelación.';return;}
+     return accionUi('romo-cambiar',{accion:'cancelar',motivo});
+    }));
+    c.append(cancelar);
+   }
   }
-  c.append(btn('Volver a Pedidos',()=>d.close()),error);
+  const acciones=el('div');acciones.className='order-actions';
+  acciones.append(btn('Copiar comanda',async()=>{
+   try{await navigator.clipboard.writeText(data.mensaje);aviso('Comanda copiada.');}
+   catch{error.textContent='No se pudo copiar. Puedes seleccionar el mensaje original.';}
+  }));
+  c.append(acciones,error);
   d.replaceChildren(c);
  }
- render();document.body.append(d);ukiRomoRevisionSerena=d;d.showModal();
+ render();
 }
 function ukiRomoDialogoSerena(data){
  const crear=(tag,texto)=>{const el=document.createElement(tag);if(texto)el.textContent=texto;return el;};
@@ -421,7 +479,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
  const sesionRomo=ukiRomoSesionSerena;
  const presentacion=ukiCartaRefrescoSilencioso();
  let leidas=null;
- const antes=JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status,ukiRomoResumenSerena,ukiRomoActivosSerena,ukiRomoPuedeAceptarSerena]);
+ const antes=JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status,ukiRomoResumenSerena,ukiRomoActivosSerena,ukiRomoRechazadosSerena,ukiRomoPuedeAceptarSerena]);
  ukiCartaRemotas.busy=true;ukiCartaRemotas.used=true;
  try{
   const token=await ukiCartaApiSesion();
@@ -437,6 +495,8 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
    ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
     ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
    ukiRomoActivosSerena=ukiRomoResumenDeLaSerena(romo,branch,'aceptada');
+   ukiRomoRechazadosSerena=ukiRomoResumenDeLaSerena(romo,branch,'rechazada');
+   ukiRomoCierreSerena=romo?.cierre??null;
     ukiRomoPuedeAceptarSerena=branch==='serena'&&romo?.ok===true&&romo?.puedeAceptar===true;
    ukiCartaRemotas.branch=branch;
    ukiCartaRemotas.status=ukiCartaRemotas.rows.filter(x=>x.estado==='pendiente').length+
@@ -453,12 +513,13 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
  }catch(e){if(S.suc&&branch===ukiMesaBranch()&&sesionRomo===ukiRomoSesionSerena){
   ukiRomoResumenSerena=[];
   ukiRomoActivosSerena=[];
+  ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
   ukiRomoPuedeAceptarSerena=false;
   ukiCartaRemotas.status='Recepción de carta no disponible: '+String(e?.message||e);
  }}
  finally{
   ukiCartaRemotas.busy=false;
-   presentacion?.complete(branch,leidas,antes!==JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status,ukiRomoResumenSerena,ukiRomoActivosSerena,ukiRomoPuedeAceptarSerena]),!automatico);
+   presentacion?.complete(branch,leidas,antes!==JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status,ukiRomoResumenSerena,ukiRomoActivosSerena,ukiRomoRechazadosSerena,ukiRomoPuedeAceptarSerena]),!automatico);
  }
  // Conserva la conciliación existente solo en bandeja libre. La consulta de fondo no hace PATCH.
  if(!soloLectura&&S.vista==='pedidos'&&!presentacion?.blocked())void ukiCartaConfirmarRespaldados();
@@ -486,20 +547,22 @@ async function ukiCartaRemotasVerificarCierre(){
  }));
 }
 function ukiCartaRemotaFicha(r){
+ const romo=r.marca==='romo',atendible=!romo||(ukiMesaBranch()==='serena'&&ukiRomoPuedeAceptarSerena===true);
  const d=ukiWhatsAppDatosDesdeTexto(r.mensaje||'');
  d.codigoCarta=String(r.codigo_pedido||d.codigoCarta||'');
  d.cliente=String(r.cliente||d.cliente||'');
  d.telefono=String(r.telefono||d.telefono||'');
+ if(romo&&r.modalidad)d.modalidad=r.modalidad;
  const pendiente=r.estado==='pendiente';
  const reservado=pendiente&&r.en_reserva===true;
  const recibido=Date.parse(r.creado_en||'');
- const detalle=ukiWhatsAppFicha({id:r.id,suc:S.suc,estado:pendiente?'pendiente':'rechazada',
+ const detalle=ukiWhatsAppFicha({id:r.id,suc:romo?'Romo’s Sushi · La Serena':S.suc,estado:pendiente?'pendiente':'rechazada',
   codigoCarta:d.codigoCarta,cliente:d.cliente,telefono:d.telefono,
   codigoCliente:ukiCodigoWhatsApp(d.telefono),datos:d,
   creadoEn:Number.isFinite(recibido)?recibido:Date.now(),
   fechaISO:Number.isFinite(recibido)?new Date(recibido).toLocaleString('es-CL'):'Fecha por confirmar',
-  motivo:r.motivo_rechazo||''},false);
- return '<div class="card order-card uki-carta-compacta"><p class="muted"><b>📲 Carta normal · '+
+  motivo:r.motivo_rechazo||'',...(romo?{totalCartaVerificado:r.total_indicado}: {})},false);
+ return '<div class="card order-card uki-carta-compacta"><p class="muted"><b>📲 '+(romo?'Romo’s Sushi · Carta normal':'Carta normal')+' · '+
    (pendiente?'Por confirmar':'Rechazado')+'</b></p>'+
    '<p class="muted uki-whatsapp-check">Verifica el mensaje en WhatsApp antes de aceptarlo.</p>'+
    detalle+(reservado?ukiCartaReservaRelojHTMLQA(r)+'<p class="muted"><b>'+(
@@ -508,14 +571,25 @@ function ukiCartaRemotaFicha(r){
     ukiCartaReservaVencidaQA(r)?'No se libera sola: comprueba que nadie haya registrado el pedido.':
     'Actualiza la bandeja antes de continuar. No ingreses este pedido de nuevo.'
    )+'</p>'+(
-    ukiCartaReservaVencidaQA(r)&&ukiCartaRecuperacionPuedeQA?
+    !romo&&ukiCartaReservaVencidaQA(r)&&ukiCartaRecuperacionPuedeQA?
     '<button class="sm uki-accion-recuperar" type="button" onclick="ukiCartaRecuperarReservaQA('+esc(JSON.stringify(r.id))+')">🔓 Recuperar solicitud</button>':''
-   ):pendiente?'<div class="uki-solicitud-acciones">'+
+   ):pendiente&&atendible?'<div class="uki-solicitud-acciones">'+
    '<label class="uki-motivo-rechazo">Motivo del rechazo<select id="ukiCartaMotivo'+esc(r.id)+'" onchange="ukiMotivoRechazoCambio(this)"><option value="">Selecciona un motivo</option>'+
    ['Cliente canceló','Cliente no respondió','Producto no disponible','Otro motivo'].map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')+'</select></label>'+
-   '<button class="sm uki-accion-rechazar" type="button" disabled onclick="ukiCartaRemotaRechazar('+esc(JSON.stringify(r.id))+')">✕ Rechazar solicitud</button>'+
+   '<button class="sm uki-accion-rechazar" type="button" disabled onclick="'+(romo?'ukiRomoRechazarSolicitud':'ukiCartaRemotaRechazar')+'('+esc(JSON.stringify(r.id))+')">✕ Rechazar solicitud</button>'+
    '<div class="uki-separador-acciones" aria-hidden="true">o, si vas a preparar el pedido</div>'+
-   '<button class="sm ok uki-accion-aceptar" type="button" onclick="ukiCartaRemotaAbrir('+esc(JSON.stringify(r.id))+')">✅ Aceptar y revisar</button></div>':'')+'</div>';
+   '<button class="sm ok uki-accion-aceptar" type="button" onclick="'+(romo?'ukiRomoRevisarEnSerena':'ukiCartaRemotaAbrir')+'('+esc(JSON.stringify(r.id))+')">✅ Aceptar y revisar</button></div>':'')+'</div>';
+}
+async function ukiRomoRechazarSolicitud(id){
+ const sel=document.getElementById('ukiCartaMotivo'+id);
+ if(sel?.disabled||!sel?.value||!ukiRomoResumenSerena.some(r=>r.id===id))return;
+ const btn=sel.closest('.uki-solicitud-acciones')?.querySelector('.uki-accion-rechazar');
+ sel.disabled=true;if(btn)btn.disabled=true;
+ try{
+  await ukiRomoPedirCajaSerena('romo-rechazar',id,{motivo:sel.value});
+  if(ukiMesaBranch()==='serena'){aviso('Solicitud de Romo rechazada. No se registró en caja.');await ukiCartaRemotasActualizar();}
+ }catch(e){aviso(e.message);}
+ finally{sel.disabled=false;if(btn)btn.disabled=!sel.value;}
 }
 function ukiCartaRemotaAbrir(id){
  const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.estado==='pendiente');
