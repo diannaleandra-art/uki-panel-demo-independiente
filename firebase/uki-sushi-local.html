@@ -1940,19 +1940,29 @@ async function ukiCargarCatalogoManual(force){
  finally{if(ukiCatalogoManual.suc===suc){ukiCatalogoManual.ocupado=false;ukiDibujarCatalogoManual();ukiDibujarNotaRetiro();}}
 }
 function ukiDibujarCatalogoManual(){
- const root=document.getElementById('ukiCatalogoManualRoot');if(!root||ukiCatalogoManual.suc!==S.suc)return;
+ const root=document.getElementById('ukiCatalogoManualRoot');
+ ukiDibujarSelectorCatalogo({root,estado:ukiCatalogoManual,
+  actual:()=>ukiCatalogoManual.suc===S.suc&&document.getElementById('ukiCatalogoManualRoot')===root,
+  recargar:()=>void ukiCargarCatalogoManual(true),agregar:(p,cant,det)=>{
+   D.items=D.items.filter(x=>x.nombre);
+   D.items.push({nombre:p.nombre,cant,precio:p.precio,det,skuCarta:p.sku,...(p.piezas!==null?{piezasUnidad:p.piezas,rollsUnidad:p.rolls}:{})});
+   ukiConfirmarProductoAgregado(D.items[D.items.length-1]);
+  }});
+}
+function ukiDibujarSelectorCatalogo({root,estado,actual,recargar,agregar,notaMax=300}){
+ if(!root||!actual())return;
  const mk=(tag,t)=>{const e=document.createElement(tag);if(t)e.textContent=t;return e;};
  root.replaceChildren(mk('h3','Seleccionar producto de la carta'));
- const refresh=mk('button','Actualizar carta');refresh.type='button';refresh.className='sm';refresh.disabled=ukiCatalogoManual.ocupado;refresh.onclick=()=>void ukiCargarCatalogoManual(true);
- if(ukiCatalogoManual.ocupado){root.append(mk('p','Consultando precios…'));return;}
- if(ukiCatalogoManual.error){root.append(mk('p','No se pudo confirmar la carta: '+ukiCatalogoManual.error),refresh);return;}
+ const refresh=mk('button','Actualizar carta');refresh.type='button';refresh.className='sm';refresh.disabled=estado.ocupado;refresh.onclick=recargar;
+ if(estado.ocupado){root.append(mk('p','Consultando precios…'));return;}
+ if(estado.error){root.append(mk('p','No se pudo confirmar la carta: '+estado.error),refresh);return;}
  const search=mk('input');search.type='search';search.placeholder='Buscar, ej.: 60 piezas, handroll';search.setAttribute('aria-label','Buscar producto');
  const grid=mk('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0';
  const chosen=mk('div');chosen.id='ukiProductoSeleccionActual';chosen.setAttribute('role','status');chosen.style.cssText='scroll-margin-top:150px;background:var(--card);border:2px solid var(--accent);padding:14px;border-radius:12px;margin:12px 0';
  const drawSelection=()=>{
-  chosen.replaceChildren();const p=ukiCatalogoManual.items[ukiCatalogoManual.seleccion];chosen.hidden=!p;if(!p)return;
+  chosen.replaceChildren();const p=estado.items[estado.seleccion];chosen.hidden=!p;if(!p)return;
    for(const tile of grid.querySelectorAll('button[data-catalog-index]')){
-    const selected=Number(tile.dataset.catalogIndex)===ukiCatalogoManual.seleccion;
+    const selected=Number(tile.dataset.catalogIndex)===estado.seleccion;
     tile.setAttribute('aria-pressed',String(selected));
     tile.style.border=selected?'3px solid var(--accent)':'';
    }
@@ -1963,20 +1973,18 @@ function ukiDibujarCatalogoManual(){
   info.className='muted';chosen.append(info);
   const lab=mk('label','Cantidad'),qty=mk('input');qty.type='number';qty.min='1';qty.max='100';qty.step='1';qty.value='1';qty.inputMode='numeric';lab.append(qty);chosen.append(lab);
   const importe=mk('p');importe.style.fontWeight='750';const actualizarImporte=()=>{const n=Number(qty.value);importe.textContent=Number.isSafeInteger(n)&&n>0&&n<=100?fmt(n*p.precio)+(p.piezas!==null?' · '+n*p.piezas+' piezas · '+n*p.rolls+' rolls':''):'Revisa cantidad';};qty.oninput=actualizarImporte;actualizarImporte();chosen.append(importe);
-  const d=mk('details'),sum=mk('summary','Indicaciones opcionales'),note=mk('textarea');note.rows=2;note.maxLength=300;note.placeholder='Ej.: sin cebollín';d.append(sum,note);chosen.append(d);
+  const d=mk('details'),sum=mk('summary','Indicaciones opcionales'),note=mk('textarea');note.rows=2;note.maxLength=notaMax;note.placeholder='Ej.: sin cebollín';d.append(sum,note);chosen.append(d);
   const add=mk('button','+ Agregar al pedido');add.type='button';add.className='big';add.onclick=()=>{
-   if(S.suc!==ukiCatalogoManual.suc||!document.getElementById('ukiCatalogoManualRoot')||!ukiCatalogoManual.items.includes(p)||Date.now()-ukiCatalogoManual.cargado>=120000){aviso('Actualiza la carta antes de agregar.');void ukiCargarCatalogoManual(true);return;}
+   if(!actual()||!root.isConnected||!estado.items.includes(p)||Date.now()-estado.cargado>=120000){if(actual())recargar();return;}
    const cant=Number(qty.value);if(!Number.isSafeInteger(cant)||cant<1||cant>100){aviso('Cantidad inválida.');return;}
-   D.items=D.items.filter(x=>x.nombre);
-   D.items.push({nombre:p.nombre,cant,precio:p.precio,det:note.value.trim(),skuCarta:p.sku,...(p.piezas!==null?{piezasUnidad:p.piezas,rollsUnidad:p.rolls}:{})});
-   ukiCatalogoManual.seleccion=-1;ukiConfirmarProductoAgregado(D.items[D.items.length-1]);
+   estado.seleccion=-1;agregar(p,cant,note.value.trim());
   };
   chosen.append(add);
  };
  let more=false;
- function drawGrid(){grid.replaceChildren();const q=search.value.toLocaleLowerCase('es').trim();const rows=ukiCatalogoManual.items.map((p,i)=>({p,i})).filter(({p})=>!q||(p.nombre+' '+(p.piezas===null?'':p.piezas+' piezas')).toLocaleLowerCase('es').includes(q));
-  for(const {p,i} of rows.slice(0,more?rows.length:14)){const b=mk('button');b.type='button';b.className='sm';b.style.cssText='white-space:normal;text-align:left;min-height:56px';b.append(mk('b',p.piezas!==null?p.piezas+' piezas · '+(p.kind==='classic'?'Clásico':p.kind==='premium'?'Premium':p.nombre):p.nombre),mk('div',fmt(p.precio)));b.dataset.catalogIndex=String(i);b.setAttribute('aria-pressed',String(i===ukiCatalogoManual.seleccion));
-    b.onclick=()=>{ukiCatalogoManual.seleccion=i;drawSelection();requestAnimationFrame(()=>chosen.scrollIntoView({behavior:'smooth',block:'start'}));};grid.append(b);}
+ function drawGrid(){grid.replaceChildren();const q=search.value.toLocaleLowerCase('es').trim();const rows=estado.items.map((p,i)=>({p,i})).filter(({p})=>!q||(p.nombre+' '+(p.piezas===null?'':p.piezas+' piezas')).toLocaleLowerCase('es').includes(q));
+  for(const {p,i} of rows.slice(0,more?rows.length:14)){const b=mk('button');b.type='button';b.className='sm';b.style.cssText='white-space:normal;text-align:left;min-height:56px';b.append(mk('b',p.piezas!==null?p.piezas+' piezas · '+(p.kind==='classic'?'Clásico':p.kind==='premium'?'Premium':p.nombre):p.nombre),mk('div',fmt(p.precio)));b.dataset.catalogIndex=String(i);b.setAttribute('aria-pressed',String(i===estado.seleccion));
+    b.onclick=()=>{estado.seleccion=i;drawSelection();requestAnimationFrame(()=>chosen.scrollIntoView({behavior:'smooth',block:'start'}));};grid.append(b);}
   if(rows.length>14&&!more){const b=mk('button','Ver más productos');b.type='button';b.className='sm';b.onclick=()=>{more=true;drawGrid();};grid.append(b);}
   if(!rows.length)grid.append(mk('p','No hay coincidencias.'));
  }
@@ -7338,7 +7346,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-manual-reportes" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261202-romo-catalogo-manual" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

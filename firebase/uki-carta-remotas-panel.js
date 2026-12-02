@@ -459,8 +459,71 @@ async function ukiRomoAbrirManualSerena(){
  if(c?.estado!=='abierto'||!c.turnoId){aviso('Para ingresar un pedido de Romo, primero debe estar abierta su caja.');return;}
  const borrador={cliente:'',telefono:'',modalidad:'Retiro',comanda:'',subtotal:0,envio:0};
  ukiRomoFormularioSerena={tipo:'manual',data:{id:crypto.randomUUID(),turnoId:c.turnoId},borrador,original:{...borrador},
+  catalogo:{items:[],cargado:0,ocupado:false,error:'',seleccion:-1},productosCarta:[],usarCarta:false,
   minutos:45,responsable:'',motivo:'',error:'',busy:false};
  S.msg='';render();window.scrollTo({top:0,behavior:'instant'});
+}
+function ukiRomoModoCatalogo(destino){
+ const f=ukiRomoFormularioSerena;
+ if(f?.tipo!=='manual'||f.busy||S.vista!=='nuevo'||ukiMesaBranch()!=='serena')return;
+ f.usarCarta=destino===true;f.error='';render();
+ if(f.usarCarta&&!f.catalogo.cargado)void ukiRomoCargarCatalogo(f);
+}
+async function ukiRomoCargarCatalogo(f){
+ const sesion=ukiRomoSesionSerena;
+ const actual=()=>ukiRomoFormularioSerena===f&&sesion===ukiRomoSesionSerena&&S.vista==='nuevo'&&ukiMesaBranch()==='serena';
+ if(!actual()||f.tipo!=='manual'||!f.usarCarta||f.catalogo.ocupado||f.busy)return;
+ const e=f.catalogo;e.ocupado=true;e.error='';ukiRomoDibujarCatalogo(f);
+ try{
+  const token=await ukiCartaApiSesion();if(!actual())return;
+  const resp=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',signal:AbortSignal.timeout(15000),
+   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify({action:'romo-catalogo-manual',branch:'serena'})});
+  const d=await resp.json().catch(()=>null);if(!actual())return;
+  if(!resp.ok||d?.ok!==true||d.storeId!=='romo:serena'||d.branch!=='serena'||!Number.isSafeInteger(d.revision)||d.revision<1||
+     !/^[a-f0-9]{64}$/.test(d.baseSha256||'')||!Array.isArray(d.items)||d.items.length>150)
+   throw Error('No se pudo confirmar la carta vigente de Romo.');
+  const items=d.items.map(raw=>{
+   const p=ukiFichaCatalogoManual(raw);return p?{...p,modos:Array.isArray(raw.modos)?raw.modos:[]}:null;
+  });
+  if(!items.length||items.some(x=>!x))throw Error('La carta contiene referencias que no se pudieron confirmar.');
+  if(f.productosCarta.length&&(e.revision!==d.revision||e.baseSha256!==d.baseSha256)){
+   f.productosCarta=[];f.error='Cambió la carta de Romo. Vuelve a seleccionar los productos con sus precios vigentes.';
+  }
+  Object.assign(e,{items,revision:d.revision,baseSha256:d.baseSha256,cargado:Date.now(),seleccion:-1});
+ }catch(e){if(actual()){f.catalogo.error=e.message;f.catalogo.cargado=0;}}
+ finally{e.ocupado=false;if(actual()&&f.usarCarta)render();}
+}
+function ukiRomoDibujarCatalogo(f){
+ const root=document.getElementById('ukiRomoCatalogoRoot');
+ const actual=()=>ukiRomoFormularioSerena===f&&f.usarCarta&&!f.busy&&S.vista==='nuevo'&&ukiMesaBranch()==='serena'&&
+  document.getElementById('ukiRomoCatalogoRoot')===root;
+ if(!root||!actual()||typeof ukiDibujarSelectorCatalogo!=='function')return;
+ const modo=({'Retiro':'retiro','Delivery':'delivery','Consumo en local':'consumo-local'})[f.borrador.modalidad];
+ const estado={...f.catalogo,items:f.catalogo.items.filter(p=>!p.modos.length||p.modos.includes(modo)),seleccion:-1};
+ ukiDibujarSelectorCatalogo({root,estado,actual,notaMax:160,recargar:()=>void ukiRomoCargarCatalogo(f),agregar:(p,cantidad,nota)=>{
+  if(!actual()||!f.catalogo.items.includes(p)||f.productosCarta.length>=20){aviso('Revisa la selección. Puedes guardar hasta 20 líneas de la carta.');return;}
+  f.productosCarta.push({sku:p.sku,nombre:p.nombre,precio:p.precio,cantidad,nota:nota.replace(/\s+/g,' ').trim(),modos:p.modos});
+  f.error='';render();
+ }});
+}
+function ukiRomoQuitarProductoCarta(i){
+ const f=ukiRomoFormularioSerena;
+ if(f?.tipo!=='manual'||!f.usarCarta||f.busy||!Number.isInteger(i)||i<0||i>=f.productosCarta.length)return;
+ f.productosCarta.splice(i,1);f.error='';render();
+}
+function ukiRomoSubtotalCarta(f){return f.productosCarta.reduce((n,p)=>n+p.cantidad*p.precio,0);}
+function ukiRomoProductosManualesUI(f){
+ const modo=f.usarCarta;
+ if(modo&&f.catalogo.cargado)setTimeout(()=>ukiRomoDibujarCatalogo(f),0);
+ return '<div class="chips" role="group" aria-label="Origen de los productos">'+
+  '<button type="button" class="chip'+(modo?' on':'')+'" onclick="ukiRomoModoCatalogo(true)">Elegir de la carta de Romo</button>'+
+  '<button type="button" class="chip'+(!modo?' on':'')+'" onclick="ukiRomoModoCatalogo(false)">Escribir detalle manual</button></div>'+
+  (!modo?'':'<div id="ukiRomoCatalogoRoot" class="mini-help"><p class="muted">'+esc(f.catalogo.error||(f.catalogo.ocupado?'Consultando precios de Romo…':'Seleccionar productos de Romo'))+'</p>'+
+   '<button type="button" class="sm" '+(f.catalogo.ocupado?'disabled':'')+' onclick="ukiRomoCargarCatalogo(ukiRomoFormularioSerena)">Actualizar carta</button></div>'+
+   '<p class="muted">Las promociones exclusivas de un medio de pago se atienden desde la carta.</p>'+
+   f.productosCarta.map((p,i)=>'<div class="row"><span>'+p.cantidad+' × '+esc(p.nombre)+(p.nota?' · '+esc(p.nota):'')+'</span><b>'+fmt(p.cantidad*p.precio)+
+    ' <button type="button" class="sm" onclick="ukiRomoQuitarProductoCarta('+i+')" aria-label="Quitar producto">✕</button></b></div>').join(''));
 }
 function ukiRomoAbrirFormulario(tipo,data){
  if(S.vista!=='pedidos'||ukiMesaBranch()!=='serena'||ukiRomoFormularioSerena?.busy)return;
@@ -593,7 +656,7 @@ function ukiRomoTotalesFormulario(){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy)return;
  const el=document.getElementById('ukiRomoTotalFormulario');
- if(el)el.textContent=fmt(Number(f.borrador.subtotal||0)+Number(f.borrador.envio||0));
+ if(el)el.textContent=fmt((f.usarCarta?ukiRomoSubtotalCarta(f):Number(f.borrador.subtotal||0))+Number(f.borrador.envio||0));
 }
 function ukiRomoFormularioUI(){
  const f=ukiRomoFormularioSerena;
@@ -620,10 +683,10 @@ function ukiRomoFormularioUI(){
   (manual||data.origenManual?'<div class="mini-help"><b>📝 Pedido manual de Romo</b></div>':'<div class="mini-help"><b>📋 Carta #'+esc(data.codigo)+'</b><p class="muted">Código original de la carta. No se modifica.</p></div>')+
   campo('cliente','Nombre del cliente',80)+campo('telefono','WhatsApp',30)+
   (d.modalidad==='Delivery'?monto('envio','Delivery'):'')+'</div>'+
-  '<div class="card" id="ukiResumenProductosPedido"><h2>2 · Productos y total</h2><label>Detalle de los productos</label>'+
-  '<textarea rows="4" maxlength="'+Math.max(1500,original.comanda.length)+'" '+(puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.comanda=this.value"':'readonly')+'>'+esc(d.comanda)+'</textarea>'+
-  monto('subtotal','Pago de los productos')+
-  '<div class="row"><b>Total a cobrar</b><strong id="ukiRomoTotalFormulario">'+fmt(Number(d.subtotal||0)+Number(d.envio||0))+'</strong></div></div>'+
+  '<div class="card" id="ukiResumenProductosPedido"><h2>2 · Productos y total</h2>'+(manual?ukiRomoProductosManualesUI(f):'')+
+  (manual&&f.usarCarta?'':'<label>Detalle de los productos</label><textarea rows="4" maxlength="'+Math.max(1500,original.comanda.length)+'" '+
+   (puedeEditar?'oninput="ukiRomoFormularioSerena.borrador.comanda=this.value"':'readonly')+'>'+esc(d.comanda)+'</textarea>'+monto('subtotal','Pago de los productos'))+
+  '<div class="row"><b>Total a cobrar</b><strong id="ukiRomoTotalFormulario">'+fmt((f.usarCarta?ukiRomoSubtotalCarta(f):Number(d.subtotal||0))+Number(d.envio||0))+'</strong></div></div>'+
   (alta?'<div class="card"><h2>Tiempo de preparación</h2><div class="chips">'+[30,45,60].map(n=>
    '<button type="button" class="chip'+(f.minutos===n?' on':'')+'" onclick="ukiRomoFormularioSerena.minutos='+n+';render()">'+n+' minutos</button>').join('')+
    '</div></div><div class="card"><h2>3 · Pago del pedido</h2><p class="muted">'+(manual?'Primero guarda el pedido. Confirma el pago después desde Pedidos.':'Primero acepta el pedido. Después confirma el pago desde Pedidos. No se registra un cobro al aceptar.')+'</p></div>':
@@ -648,9 +711,20 @@ function ukiRomoFormularioUI(){
 async function ukiRomoGuardarFormulario(){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy||f.cambioExterno||S.vista!=='nuevo'||ukiMesaBranch()!=='serena')return;
- const {tipo,data,borrador,original}=f;
+ const {tipo,data,original}=f;
+ let borrador=f.borrador,seleccionCatalogo=null;
  const responsable=f.responsable.trim(),correccion={revision:data.seguimiento?.revision,responsable};
  const error=txt=>{f.error=txt;render();document.getElementById('ukiRomoErrorFormulario')?.scrollIntoView({block:'nearest'});};
+ if(tipo==='manual'&&f.usarCarta){
+  if(!f.catalogo.cargado||!f.productosCarta.length||f.catalogo.ocupado)return error('Carga la carta de Romo y agrega los productos antes de guardar.');
+  const modo=({'Retiro':'retiro','Delivery':'delivery','Consumo en local':'consumo-local'})[borrador.modalidad];
+  if(f.productosCarta.some(p=>p.modos.length&&!p.modos.includes(modo)))return error('Revisa los productos. Uno no está disponible para la modalidad elegida.');
+  const comanda=f.productosCarta.map(p=>p.cantidad+' × '+p.nombre+(p.nota?' · '+p.nota:'')).join('\n');
+  if(comanda.length>1500)return error('Reduce las indicaciones para que la comanda no se corte.');
+  borrador={...borrador,comanda,subtotal:ukiRomoSubtotalCarta(f)};
+  seleccionCatalogo={revision:f.catalogo.revision,baseSha256:f.catalogo.baseSha256,
+   items:f.productosCarta.map(({sku,cantidad,nota})=>({sku,cantidad,nota}))};
+ }
  if(tipo!=='aceptar'&&tipo!=='manual'&&!responsable)return error('Escribe el nombre de quien hizo este cambio.');
  let extra,action='romo-cambiar';
  if(tipo==='aceptar'||tipo==='manual'||tipo==='editar'){
@@ -661,6 +735,7 @@ async function ukiRomoGuardarFormulario(){
   if(tipo==='aceptar'||tipo==='manual'){
    action=tipo==='manual'?'romo-manual':'romo-aceptar';extra={turnoId:data.turnoId,minutos:f.minutos};
    if(tipo==='manual'||JSON.stringify(borrador)!==JSON.stringify(original))extra.borrador=borrador;
+   if(seleccionCatalogo)extra.seleccionCatalogo=seleccionCatalogo;
   }else{
    if(JSON.stringify(borrador)===JSON.stringify(original))return error('No hay cambios para guardar.');
    extra={accion:'editar',borrador,...correccion};
