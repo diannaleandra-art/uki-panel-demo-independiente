@@ -220,6 +220,12 @@ async function ukiRomoCargarResumenTurno({forzar=false}={}){
  const vigente=()=>sesion===ukiRomoSesionSerena&&e===ukiRomoResumenTurnoDetalle&&ukiMesaBranch()==='serena';
  render();
  try{
+  const x=await ukiRomoLeerResumenTurno(vigente);
+  if(vigente()){e.ok=true;e.info=x;}
+ }catch(err){if(vigente())e.error=err.message;}
+ finally{e.busy=false;if(vigente()&&ukiRomoEstaEnResumen())render();}
+}
+async function ukiRomoLeerResumenTurno(vigente){
   const token=await ukiCartaApiSesion();if(!vigente())return;
   const r=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',signal:AbortSignal.timeout(15000),
    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -233,15 +239,15 @@ async function ukiRomoCargarResumenTurno({forzar=false}={}){
     ![x.delivery.pedidos,x.delivery.manuales,x.movimientos].every(a=>Array.isArray(a)&&a.length<=500)||
     !ukiRomoDesgloseValido(x.gastos)||!ukiRomoExtrasValidos(x.extra)||!ukiRomoValidaComplementos(x.complementos)))
    throw Error('No se pudo comprobar el detalle de Romo.');
-  if(vigente()){e.ok=true;e.info=x;}
- }catch(err){if(vigente())e.error=err.message;}
- finally{e.busy=false;if(vigente()&&ukiRomoEstaEnResumen())render();}
+  return x;
 }
 function ukiRomoResumenTurnoVista({cierre=false}={}){
  const e=ukiRomoResumenTurnoDetalle,x=e?.info;
  const rep='<button type="button" class="sm" '+(e?.busy?'disabled':'')+' onclick="void ukiRomoCargarResumenTurno()">'+
   (e?.busy?'Consultando Romo…':'Actualizar resumen')+'</button>';
  const cab='<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">'+(cierre?'Cierre · Romo’s Sushi La Serena':'Resumen de caja · Romo')+'</h2>';
+ if(x?.estado==='cerrado')return cab+'<p class="muted">No hay un turno de Romo abierto para '+(cierre?'cerrar.':'mostrar.')+
+  ' Los cierres guardados están en Historial.</p><button type="button" class="sm ok" onclick="ukiRomoAbrirHistorial(\''+esc(x.fecha)+'\')">Ver último cierre en Historial</button> '+rep+'</section>';
  if(!x)return cab+'<p class="muted" role="status">'+esc(e?.error||
   (e?.busy?'Consultando el turno…':e?.ok?'No hay un turno registrado en Romo.':'Consulta el resumen de Romo.'))+'</p>'+rep+'</section>';
  const d=x.delivery,g=x.gastos,c=x.complementos,extra=x.extra;
@@ -262,11 +268,10 @@ function ukiRomoResumenTurnoVista({cierre=false}={}){
    return row(k,fmt(v))+(pagos.length?'<details class="inner-details"><summary>Ver pedidos · '+pagos.length+'</summary>'+
     pagos.map(p=>row(ukiRomoRefCierre(p),fmt(p.medios[k]))).join('')+'</details>':'');
   }).join(''));
- return (cierre?cab+'<p class="muted">Turno '+esc(x.fecha)+' · '+(x.estado==='abierto'?'Abierto':'Cerrado')+'</p>'+
+ return (cierre?cab+'<p class="muted">Turno '+esc(x.fecha)+' · Abierto</p>'+
   row('Pedidos del día',x.registrados)+row('Pedidos pagados',x.pagados)+Object.entries(x.medios).map(([m,n])=>row(m,fmt(n))).join('')+
-  row('Venta total con delivery',fmt(x.venta),'sub')+row('Venta sin delivery',fmt(x.ventaSinDelivery))+rep+'</section>'+
-  (x.estado==='cerrado'&&x.confirmado?ukiRomoAccionesCierreGuardado(x):''):
-  cab+'<p class="muted">Turno '+esc(x.fecha)+' · '+(x.estado==='abierto'?'Abierto':'Cerrado')+'</p>'+kpis+rep+'</section>'+
+  row('Venta total con delivery',fmt(x.venta),'sub')+row('Venta sin delivery',fmt(x.ventaSinDelivery))+rep+'</section>':
+  cab+'<p class="muted">Turno '+esc(x.fecha)+' · Abierto</p>'+kpis+rep+'</section>'+
   tarjeta('Resumen del turno',row('Pedidos registrados',x.registrados)+row('Pedidos cobrados',x.pagados)+row('Por cobrar',x.porCobrar)+
    row('Por entregar',x.porEntregar)+row('Deliverys registrados para el repartidor',fmt(d.total))+
    row('Delivery cobrado en Romo',fmt(d.cobradoEnRomo))+row('Delivery cobrado en otro local',fmt(d.cobradoFuera))+
@@ -361,10 +366,6 @@ function ukiRomoTextoCuadre(x,contado){
 }
 function ukiRomoCuadreCierre(x){
  const b=ukiRomoPlanDraft(x),pend=x.pedidosPendientes||[],sol=x.solicitudes;
- if(x.estado==='cerrado')return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">Cierre definitivo · Romo</h2>'+
-  '<p class="muted">Turno cerrado de Romo. Se consulta en Mi Administración sin mezclarlo con Uki.</p>'+
-  (x.confirmado?row('Efectivo contado',fmt(x.confirmado.contado))+row('Diferencia',fmt(x.confirmado.diferencia)):
-   '<p class="muted">Usa Historial para consultar el cierre guardado.</p>')+'</section>';
  const solicitudes=Array.isArray(sol)?(sol.length?'<h2>⛔ No se puede cerrar: '+sol.length+' solicitud(es) sin confirmar</h2>'+
   sol.map(p=>row(ukiRomoRefCierre(p),'Por confirmar')).join('')+
   '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\'romo\')">Ir a Pedidos y resolver solicitudes</button>':'<p class="muted">✅ Sin solicitudes pendientes en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p>'):
@@ -386,43 +387,42 @@ function ukiRomoCuadreCierre(x){
   '<p class="muted">Al confirmar aparecerá «Compartir por WhatsApp». Para reenviar un cierre anterior, usa <button type="button" class="sm" onclick="cambiarCajaTab(\'historial\')">Historial</button>.</p>'+
   (b.error?'<p role="alert">'+esc(b.error)+'</p>':'')+'</section>';
 }
-function ukiRomoExportarCierre(tipo){
- const x=ukiRomoResumenTurnoDetalle?.info;
- if(!ukiRomoEstaEnResumen()||cajaTab!=='cierre'||x?.estado!=='cerrado'||!x.confirmado||
-    !['pdf','excel','whatsapp','copiar'].includes(tipo))return;
- if(tipo==='whatsapp'||tipo==='copiar')return ukiRomoCompartirMensaje(ukiRomoMensajeCierre(x),tipo);
- const p=x.reparto||{},g=x.gastos,fecha=x.fecha;
- const dels=[...x.delivery.pedidos.map(o=>({referencia:ukiRomoRefCierre(o),monto:o.monto})),
-  ...x.delivery.manuales.map(m=>({referencia:'Manual · '+m.concepto,monto:m.monto}))];
- const gastos=x.movimientos.filter(m=>m.tipo==='gasto'&&!m.reversado);
- const datos=[['Fecha operativa',fecha],['Responsable',p.responsable||'No indicado'],['Pedidos cobrados',x.pagados],
-  ['Venta con delivery',x.venta],['Venta sin delivery',x.ventaSinDelivery],...Object.entries(x.medios),
-  ['Repartidor',p.repartidor||'No indicado'],['Base diaria',p.base??'Sin configurar'],['Total deliverys',x.delivery.total],
-  ['Pago repartidor del día',g.repartidorDia],['Abono saldos anteriores',g.repartidorAnterior],['Gastos',g.gastos],
-  ['Total final',x.final],['Efectivo esperado',x.efectivoEsperado],['Efectivo contado',x.confirmado.contado],
-  ['Diferencia',x.confirmado.diferencia],['Propinas (aparte)',x.complementos.propinas],['Observaciones',p.observaciones||'']];
+function ukiRomoExportarCierre(tipo,c,x){
+ const p=c.reparto||{},g=c.desgloseMovimientos,fecha=c.fecha,medios=ukiRomoMediosArchivados(c),venta=ukiRomoVentaArchivada(c);
+ const dels=x?[...x.delivery.pedidos.map(o=>({referencia:ukiRomoRefCierre(o),monto:o.monto})),
+  ...x.delivery.manuales.map(m=>({referencia:'Manual · '+m.concepto,monto:m.monto}))]:null;
+ const gastos=x?.movimientos.filter(m=>m.tipo==='gasto'&&!m.reversado);
+ const pago=g?g.repartidorDia+g.repartidorAnterior:null;
+ const final=g?venta-g.gastos-pago:null;
+ const hora=horarioSeguroRomo(c.cerradoMs),nombre='romo-cierre-'+fecha+(c.cerradoMs?'-'+c.cerradoMs:'');
+ const datos=[['Fecha operativa',fecha],['Cerrado',hora||'No indicado'],['Responsable',p.responsable||'No indicado'],
+  ['Pedidos registrados',c.registrados],['Venta con delivery',venta],...(x?[['Venta sin delivery',x.ventaSinDelivery]]:[]),...Object.entries(medios),
+  ['Repartidor',p.repartidor||'No indicado'],['Base diaria',p.base??'Sin configurar'],...(x?[['Total deliverys',x.delivery.total]]:[]),
+  ...(g?[['Pago repartidor del día',g.repartidorDia],['Abono saldos anteriores',g.repartidorAnterior],['Gastos',g.gastos],['Total final',final]]:[]),
+  ['Efectivo esperado',c.esperado],['Efectivo contado',c.contado],['Diferencia',c.diferencia],
+  ...(c.complementosCobro?[['Propinas (aparte)',c.complementosCobro.propinas]]:[]),['Observaciones',p.observaciones||'']];
  if(tipo==='pdf'){
-  const f=Number.isSafeInteger(x.confirmado.cerradoMs)?new Date(x.confirmado.cerradoMs):null;
-  const c={suc:'Romo La Serena',fechaOperativa:fecha,fechaISO:f?.toISOString()||'',resp:p.responsable,obs:p.observaciones,
-   venta:x.venta,ventaSinDelivery:x.ventaSinDelivery,pedidos:x.pagados,medios:x.medios,repartidorNombre:p.repartidor,
-   envios:x.delivery.total,base:p.base,dels,pagadoDelivery:x.delivery.pagoRepartidor,pagoDeliveryDia:g.repartidorDia,
-   pagoDeliveryAnterior:g.repartidorAnterior,pagoDeliveryMedio:'ver movimientos',gastos:g.gastos,final:x.final,efectivo:x.efectivoEsperado,
-   efectivoContado:x.confirmado.contado,diferenciaEfectivo:x.confirmado.diferencia,propinas:x.complementos.propinas,detalle:{version:1,gastos,pedidos:[]}};
-  return descargarTextoArchivo('romo-cierre-'+fecha+'.pdf',ukiCrearPdfCierreLocal(c,{romo:true}),'application/pdf');
+  const fechaISO=hora?new Date(c.cerradoMs).toISOString():'';
+  const doc={suc:'Romo La Serena',fechaOperativa:fecha,fechaISO,fecha:hora,resp:p.responsable,obs:p.observaciones,
+   venta,ventaSinDelivery:x?.ventaSinDelivery,pedidos:c.registrados,medios,repartidorNombre:p.repartidor,
+   envios:x?.delivery.total,base:p.base,dels,pagadoDelivery:pago,pagoDeliveryDia:g?.repartidorDia,
+   pagoDeliveryAnterior:g?.repartidorAnterior,pagoDeliveryMedio:'movimientos registrados',gastos:g?.gastos,final,efectivo:c.esperado,
+   efectivoContado:c.contado,diferenciaEfectivo:c.diferencia,propinas:c.complementosCobro?.propinas,detalle:gastos?{version:1,gastos,pedidos:[]}:null};
+  return descargarTextoArchivo(nombre+'.pdf',ukiCrearPdfCierreLocal(doc,{romo:true}),'application/pdf');
  }
  if(tipo==='excel'){
-  const lineas=[['Cierre Romo La Serena','Importe o dato'],...datos,...dels.map(o=>['Delivery · '+o.referencia,o.monto]),
-   ...gastos.map(m=>['Gasto · '+m.concepto+' · '+m.medio,m.monto])];
+  const lineas=[['Cierre Romo La Serena','Importe o dato'],...datos,...(dels||[]).map(o=>['Delivery · '+o.referencia,o.monto]),
+   ...(gastos||[]).map(m=>['Gasto · '+m.concepto+' · '+m.medio,m.monto])];
   const seguro=v=>typeof v==='number'?String(v):csvSeguro(/^[\s]*[=+\-@]/.test(v)?"'"+v:v);
-  return descargarTextoArchivo('romo-cierre-'+fecha+'.csv','\uFEFF'+lineas.map(r=>r.map(seguro).join(';')).join('\r\n'),'text/csv;charset=utf-8');
+  return descargarTextoArchivo(nombre+'.csv','\uFEFF'+lineas.map(r=>r.map(seguro).join(';')).join('\r\n'),'text/csv;charset=utf-8');
  }
 }
-function ukiRomoAccionesCierreGuardado(x){
- return '<section class="card uki-romo-cierre" role="status"><h2 class="uki-romo-cierre-encabezado">✅ Cierre guardado · Romo</h2>'+
-  '<p>'+esc(x.fecha)+' · Elige el chat y pulsa Enviar en WhatsApp.</p>'+
-  '<div class="order-actions">'+ukiRomoBotonesCompartir('ukiRomoExportarCierre')+
-  '<button type="button" class="sm" onclick="ukiRomoExportarCierre(\'pdf\')">📄 PDF · Guardar o compartir</button>'+
-  '<button type="button" class="sm" onclick="ukiRomoExportarCierre(\'excel\')">📊 Descargar Excel</button></div></section>';
+function ukiRomoCierreRecienteUI(){
+ const dia=ukiRomoCierreReciente;
+ if(!dia||ukiMesaBranch()!=='serena'||movimientoMarca!=='romo'||cajaTab!=='resumen')return '';
+ return '<section class="card" role="status" style="border:2px solid #238636"><h2>✅ Cierre guardado · Romo</h2>'+
+  '<p>'+esc(dia)+'</p><button type="button" class="sm ok" onclick="ukiRomoAbrirHistorial(\''+esc(dia)+'\')">Ver cierre en Historial</button> '+
+  '<button type="button" class="sm" onclick="ukiRomoCierreReciente=null;render()">Volver a Caja</button></section>';
 }
 function ukiRomoBotonesCompartir(fn,sufijo=''){
  return '<button type="button" class="sm ok" style="background:#25D366;color:#fff" onclick="'+fn+'(\'whatsapp\''+sufijo+')">📲 Compartir por WhatsApp</button>'+
@@ -441,23 +441,23 @@ function ukiRomoCompartirMensaje(mensaje,tipo){
   ventana.opener=null;
  }catch{return manual();}
 }
-function ukiRomoMensajeCierre(x,{historico=false}={}){
+function ukiRomoMensajeCierre(x,{historico=false,detalle=null}={}){
  const p=x.reparto||{},g=historico?x.desgloseMovimientos:x.gastos,c=historico?x.complementosCobro:x.complementos;
- const medios=historico?Object.fromEntries([...UKI_ROMO_MEDIOS_REPORTE.map(k=>[k,x.medios[k]]),
-  ...UKI_ROMO_APPS.map(k=>[k,x.movimientosExtra?.apps[k]||0])]):x.medios;
+ const medios=historico?ukiRomoMediosArchivados(x):x.medios;
  const venta=historico?Object.values(medios).reduce((a,b)=>a+b,0):x.venta;
  const esperado=historico?x.esperado:x.efectivoEsperado,conteo=historico?x:x.confirmado;
- const gastos=historico?[]:x.movimientos.filter(m=>m.tipo==='gasto'&&!m.reversado);
+ const desglose=historico?detalle:x;
+ const gastos=desglose?.movimientos.filter(m=>m.tipo==='gasto'&&!m.reversado)||[];
  const hora=horarioSeguroRomo(conteo.cerradoMs);
  return [
   '🍣 *ROMO’S SUSHI LA SERENA · CIERRE GUARDADO*','Turno: '+x.fecha,...(hora?['Fecha y hora de cierre: '+hora]:[]),
   'Responsable: '+(p.responsable||'No indicado'),'',
   '*VENTAS Y MEDIOS DE PAGO*',(historico?'Pedidos registrados: '+x.registrados:'Pedidos cobrados: '+x.pagados),
-  'Venta total con delivery: '+fmt(venta),...(!historico?['Venta sin delivery: '+fmt(x.ventaSinDelivery)]:[]),
+  'Venta total con delivery: '+fmt(venta),...(desglose?['Venta sin delivery: '+fmt(desglose.ventaSinDelivery)]:[]),
   ...Object.entries(medios).map(([k,v])=>k+': '+fmt(v)),'','*REPARTIDOR*','Repartidor: '+(p.repartidor||'No indicado'),
   'Base diaria: '+(p.base==null?'Sin configurar':fmt(p.base)),
-  ...(!historico?['Deliverys registrados: '+(x.delivery.pedidos.length+x.delivery.manuales.length),
-   'Importe deliverys: '+fmt(x.delivery.total),...(p.base==null?[]:['Total calculado para el repartidor: '+fmt(p.base+x.delivery.total)])]:[]),
+  ...(desglose?['Deliverys registrados: '+(desglose.delivery.pedidos.length+desglose.delivery.manuales.length),
+   'Importe deliverys: '+fmt(desglose.delivery.total),...(p.base==null?[]:['Total calculado para el repartidor: '+fmt(p.base+desglose.delivery.total)])]:[]),
   ...(g?['Repartos del día pagados: '+fmt(g.repartidorDia),'Abonos de saldos anteriores: '+fmt(g.repartidorAnterior)]:[]),
   '','*CUADRE DE CAJA*','Gastos: '+(g?fmt(g.gastos):'Sin dato verificado'),
   ...gastos.slice(0,6).map(m=>'  • '+m.concepto+' · '+m.medio+' · '+fmt(m.monto)),
@@ -581,8 +581,9 @@ function ukiRomoMontarConfirmacion(x,preparacion){
   }
   if(d.type==='romo-caja-cerrada'&&d.turnoId===preparacion.turnoId){
    limpiar();ukiRomoReporte=ukiRomoHistorialCierres=null;
-   window.scrollTo({top:0,behavior:'instant'});
-   void ukiRomoCargarResumenTurno({forzar:true});void ukiRomoRefrescarCierre();
+   ukiRomoCierreReciente=x.fecha;ukiRomoResumenTurnoDetalle=null;ukiRomoBorradorCierre=null;
+   S.msg='✅ Turno '+x.fecha+' de Romo cerrado y guardado';
+   cambiarCajaTab('resumen');void ukiRomoRefrescarCierre();
   }
  }
  ukiRomoConfirmacionActiva={root,sesion,limpiar};
@@ -620,7 +621,7 @@ async function ukiRomoRefrescarCierre(){
  if(ukiMesaBranch()==='serena'&&(S.vista==='inicio'||S.vista==='caja'&&cajaTab==='cierre')&&!campo?.matches?.('input,select,textarea'))
   render();
 }
-let ukiRomoMarcaReporte='uki',ukiRomoReporte=null,ukiRomoHistorialCierres=null;
+let ukiRomoMarcaReporte='uki',ukiRomoReporte=null,ukiRomoHistorialCierres=null,ukiRomoCierreReciente=null;
 const UKI_ROMO_MOV_TAB={gastos:['gasto'],apps:['app'],delivery:['delivery-manual'],repartidor:['reparto-dia','reparto-anterior'],
  propinas:['propina-manual'],retiros:['retiro'],chica:['chica-inicial','chica-gasto']};
 const UKI_ROMO_MOV_NOMBRE={gasto:'Gasto',retiro:'Retiro','reparto-dia':'Pago al repartidor del día','reparto-anterior':'Abono de un turno anterior',
@@ -954,6 +955,8 @@ async function ukiRomoConsultarCierres(desde,hasta,vigente){
   const d=await r.json().catch(()=>null);if(!vigente())return;
   if(!r.ok||d?.ok!==true||d.storeId!=='romo:serena'||d.desde!==desde||d.hasta!==hasta||!Array.isArray(d.cierres)||d.cierres.length>500||
      d.cierres.some(c=>!c||c.fecha<desde||c.fecha>hasta||!/^\d{4}-\d{2}-\d{2}$/.test(c.fecha)||
+      (c.id!==undefined&&!/^[a-f0-9-]{36}$/i.test(c.id))||
+      (c.cerradoMs!==undefined&&(!Number.isSafeInteger(c.cerradoMs)||c.cerradoMs<=0||c.cerradoMs>8640000000000000))||
       !['registrados','porCobrar','contado','esperado','diferencia'].every(k=>Number.isSafeInteger(c[k]))||
       !UKI_ROMO_MEDIOS_REPORTE.every(k=>Number.isSafeInteger(c.medios?.[k])&&c.medios[k]>=0)||
       !ukiRomoValidaComplementos(c.complementosCobro)||!ukiRomoDesgloseValido(c.desgloseMovimientos)||
@@ -962,39 +965,110 @@ async function ukiRomoConsultarCierres(desde,hasta,vigente){
   return d.cierres;
 }
 function ukiRomoEnHistorialCierres(){
- return ukiMesaBranch()==='serena'&&S.vista==='caja'&&cajaTab==='historial';
+ return ukiMesaBranch()==='serena'&&S.vista==='caja'&&cajaTab==='historial'&&movimientoMarca==='romo';
+}
+function ukiRomoHoyChile(){
+ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'})
+  .formatToParts().filter(x=>x.type!=='literal');
+ const t=Object.fromEntries(p.map(x=>[x.type,x.value]));
+ return t.year+'-'+t.month+'-'+t.day;
+}
+function ukiRomoAbrirHistorial(dia=''){
+ if(ukiMesaBranch()!=='serena'||S.vista!=='caja')return;
+ movimientoMarca='romo';ukiRomoCierreReciente=null;
+ cambiarCajaTab('historial',{dia});
+}
+function ukiRomoMediosArchivados(c){
+ return Object.fromEntries([...UKI_ROMO_MEDIOS_REPORTE.map(k=>[k,c.medios[k]]),
+  ...UKI_ROMO_APPS.map(k=>[k,c.movimientosExtra?.apps[k]||0])]);
+}
+function ukiRomoVentaArchivada(c){return Object.values(ukiRomoMediosArchivados(c)).reduce((a,b)=>a+b,0);}
+function ukiRomoDetalleArchivado(c,e=ukiRomoHistorialCierres){
+ const x=e?.detalle||ukiRomoResumenTurnoDetalle?.info;
+ return x?.estado==='cerrado'&&c.id&&x.id===c.id&&x.fecha===c.fecha&&x.confirmado?.cerradoMs===c.cerradoMs&&
+  x.confirmado?.contado===c.contado&&x.confirmado?.diferencia===c.diferencia&&x.efectivoEsperado===c.esperado&&
+  x.venta===ukiRomoVentaArchivada(c)?x:null;
+}
+function ukiRomoFilaHistorial(c,i,e){
+ const x=ukiRomoDetalleArchivado(c,e),p=c.reparto||{},g=c.desgloseMovimientos,venta=ukiRomoVentaArchivada(c);
+ const hora=horarioSeguroRomo(c.cerradoMs),cuadre=c.diferencia===0?'Caja exacta':(c.diferencia>0?'Sobrante ':'Faltante ')+fmt(Math.abs(c.diferencia));
+ const movimientos=x?.movimientos.filter(m=>m.tipo==='gasto'&&!m.reversado);
+ const medios=Object.entries(ukiRomoMediosArchivados(c)).filter(([,v])=>v).map(([k,v])=>row(k,fmt(v))).join('');
+ const pago=g?g.repartidorDia+g.repartidorAnterior:null;
+ return '<details class="card history-entry" '+(e.dia&&e.datos.length===1?'open':'')+'><summary>'+esc(hora||c.fecha)+' · '+
+  esc(p.responsable||'Romo')+(e.datos.filter(a=>a.fecha===c.fecha).length>1&&!hora?' · Cierre '+(i+1):'')+'</summary>'+
+  '<p class="muted">Turno: '+esc(c.fecha)+'</p>'+row('Hora exacta del cierre',hora||'No indicada')+
+  '<h3>💳 Desglose pagos</h3>'+(medios||'<p class="muted">Sin importes registrados.</p>')+row('Pedidos',c.registrados)+
+  row('Venta total con delivery',fmt(venta),'sub')+(x?row('Venta sin delivery',fmt(x.ventaSinDelivery)):'')+
+  '<h3>🛵 Repartidor</h3>'+row('Repartidor del turno',p.repartidor||'Sin indicar')+row('Base diaria',p.base==null?'Sin configurar':fmt(p.base))+
+  (x?row('Deliverys registrados',x.delivery.pedidos.length+x.delivery.manuales.length)+row('Total deliverys',fmt(x.delivery.total))+
+    '<details class="inner-details"><summary>Ver deliverys uno por uno</summary>'+
+    x.delivery.pedidos.map(v=>row(ukiRomoRefCierre(v),fmt(v.monto))).join('')+
+    x.delivery.manuales.map(m=>row('Manual · '+m.concepto,fmt(m.monto))).join('')+'</details>':
+    '<p class="muted">Este informe muestra los montos guardados. El detalle individual no está disponible aquí.</p>')+
+  (g?row('Pago repartidor del día',fmt(g.repartidorDia))+row('Abono de saldos anteriores',fmt(g.repartidorAnterior)):'')+
+  '<h3>💰 Efectivo</h3>'+row('Efectivo esperado',fmt(c.esperado))+row('Efectivo contado',fmt(c.contado))+row('Diferencia de caja',cuadre)+
+  '<h3>📊 Resultado</h3>'+(g?row('Gastos',fmt(g.gastos),'neg')+row('Retiros',fmt(g.retiros))+
+    (movimientos?.length?'<details class="inner-details"><summary>Ver detalle de gastos</summary>'+
+     movimientos.map(m=>row(m.concepto+' · '+m.medio,fmt(m.monto))).join('')+'</details>':'')+
+    row('Total final',fmt(venta-g.gastos-pago),'final'):'')+
+  (c.complementosCobro?row('Propinas (aparte)',fmt(c.complementosCobro.propinas)):'')+
+  (c.porCobrar?row('Pedidos pendientes al cerrar',c.porCobrar):'')+(p.observaciones?'<p class="muted">'+esc(p.observaciones)+'</p>':'')+
+  '<div class="order-actions">'+ukiRomoBotonesCompartir('ukiRomoCompartirCierreHistorial',','+i)+
+  '<button type="button" class="sm" onclick="ukiRomoCompartirCierreHistorial(\'pdf\','+i+')">📄 PDF · Guardar o compartir</button>'+
+  '<button type="button" class="sm" onclick="ukiRomoCompartirCierreHistorial(\'excel\','+i+')">📊 Descargar Excel</button></div></details>';
 }
 function ukiRomoHistorialCierresVista(){
  if(!ukiRomoEnHistorialCierres())return '';
- const e=ukiRomoHistorialCierres,dia=e?.dia||fechaOperativaActual();
- return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">Cierres guardados · Romo</h2>'+
-  '<p class="muted">Busca un cierre confirmado de Romo para volver a compartirlo por WhatsApp.</p>'+
-  '<label for="ukiRomoDiaCierreHistorial">Día operativo del cierre de Romo</label><input id="ukiRomoDiaCierreHistorial" type="date" value="'+esc(dia)+'">'+
-  '<button type="button" class="sm" '+(e?.busy?'disabled ':'')+'onclick="void ukiRomoBuscarCierresHistorial(document.getElementById(\'ukiRomoDiaCierreHistorial\').value)">'+
-  (e?.busy?'Consultando…':'Buscar cierres de Romo')+'</button>'+
-  (e?.error?'<p role="alert">'+esc(e.error)+'</p>':'')+
-  (e?.datos?.length?e.datos.map((c,i)=>'<details class="inner-details" '+(e.datos.length===1?'open':'')+'><summary>'+
-   esc(c.fecha)+(e.datos.length>1?' · Cierre '+(i+1):'')+'</summary>'+
-   row('Venta total con delivery',fmt(Object.values(c.medios).reduce((a,b)=>a+b,0)+ukiRomoTotalApps(c.movimientosExtra)))+
-   row('Efectivo contado',fmt(c.contado))+'<div class="order-actions">'+ukiRomoBotonesCompartir('ukiRomoCompartirCierreHistorial',','+i)+
-   '</div></details>').join(''):e?.datos?'<p>No hay cierres confirmados de Romo para ese día.</p>':'')+'</section>';
+ const e=ukiRomoHistorialCierres,dia=e?.dia||'',cursor=dia||e?.datos?.[0]?.fecha||ukiRomoHoyChile();
+ return '<section class="card"><h2>Buscar por día · Romo</h2>'+
+  '<label for="ukiRomoDiaCierreHistorial">Calendario</label><input id="ukiRomoDiaCierreHistorial" type="date" style="min-width:0;max-width:100%" value="'+esc(dia)+'" '+
+  'onchange="void ukiRomoBuscarCierresHistorial(this.value,{forzar:true})">'+
+  '<div class="uki-fecha-flechas" role="group" aria-label="Cambiar fecha de cierres de Romo">'+
+  '<button type="button" aria-label="Cierre del día anterior" onclick="ukiRomoMoverDiaCierres(-1)">⏪</button><span>📅 '+esc(cursor)+'</span>'+
+  '<button type="button" aria-label="Cierre del día siguiente" onclick="ukiRomoMoverDiaCierres(1)">⏩</button></div>'+
+  '<p class="muted">Los cierres guardados quedan aquí. Abre un cierre para compartirlo por WhatsApp o descargarlo.</p>'+
+  (e?.busy?'<p role="status">Consultando cierres de Romo…</p>':e?.error?'<p role="alert">'+esc(e.error)+'</p>':
+   e?.datos?.length?row(dia?'Cierres del día':'Cierres recientes',e.datos.length):'')+
+  '<button type="button" class="sm" onclick="void ukiRomoBuscarCierresHistorial(\'\',{forzar:true})">Ver cierres recientes</button>'+
+  (e?.error?'<button type="button" class="sm" onclick="void ukiRomoBuscarCierresHistorial(\''+esc(dia)+'\',{forzar:true})">Reintentar</button>':'')+
+  '</section>'+(e?.datos?.length?e.datos.map((c,i)=>ukiRomoFilaHistorial(c,i,e)).join(''):
+   e?.datos?'<section class="card muted">'+(dia?'No hay cierres confirmados de Romo para ese día.':'No hay cierres de Romo en los últimos 31 días. Puedes elegir otra fecha en el calendario.')+'</section>':'');
 }
-async function ukiRomoBuscarCierresHistorial(dia){
- if(!ukiRomoEnHistorialCierres()||ukiRomoHistorialCierres?.busy)return;
- if(!/^\d{4}-\d{2}-\d{2}$/.test(dia)){aviso('Elige un día para buscar el cierre de Romo.');return;}
- const e={dia,busy:true,error:'',datos:null},sesion=ukiRomoSesionSerena;
+function ukiRomoMoverDiaCierres(dias){
+ if(!ukiRomoEnHistorialCierres())return;
+ const e=ukiRomoHistorialCierres,fecha=ukiDesplazarFechaISO(e?.dia||e?.datos?.[0]?.fecha||ukiRomoHoyChile(),dias);
+ if(fecha)void ukiRomoBuscarCierresHistorial(fecha,{forzar:true});
+}
+async function ukiRomoBuscarCierresHistorial(dia='',{forzar=false}={}){
+ if(!ukiRomoEnHistorialCierres())return;
+ if(dia&&!/^\d{4}-\d{2}-\d{2}$/.test(dia)){aviso('Elige un día válido para buscar el cierre de Romo.');return;}
+ const hoy=ukiRomoHoyChile(),desde=dia||ukiDesplazarFechaISO(hoy,-30),hasta=dia||hoy;
+ const anterior=ukiRomoHistorialCierres;
+ if(!forzar&&anterior?.dia===dia&&anterior.hasta===hasta&&(anterior.busy||Array.isArray(anterior.datos)))return;
+ const e={dia,desde,hasta,busy:true,error:'',datos:null},sesion=ukiRomoSesionSerena;
  ukiRomoHistorialCierres=e;render();
  const vigente=()=>e===ukiRomoHistorialCierres&&sesion===ukiRomoSesionSerena&&ukiRomoEnHistorialCierres();
  try{
-  const datos=await ukiRomoConsultarCierres(dia,dia,vigente);
-  if(vigente())e.datos=datos;
+  const datos=await ukiRomoConsultarCierres(desde,hasta,vigente);
+  if(vigente())e.datos=datos.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||(b.cerradoMs||0)-(a.cerradoMs||0));
  }catch(err){if(vigente())e.error=err.message;}
  finally{e.busy=false;if(vigente())render();}
+ // El detalle del último cierre solo complementa una fila archivada si los datos coinciden.
+ if(!vigente()||!e.datos?.[0]?.id||e.datos.some(c=>ukiRomoDetalleArchivado(c,e)))return;
+ try{
+  const detalle=await ukiRomoLeerResumenTurno(vigente);
+  if(vigente()&&detalle?.estado==='cerrado'&&e.datos.some(c=>c.id===detalle.id)){
+   e.detalle=detalle;render();
+  }
+ }catch{/* El histórico confirmado sigue disponible aunque no se pueda ampliar. */}
 }
 function ukiRomoCompartirCierreHistorial(tipo,i){
  const c=ukiRomoHistorialCierres?.datos?.[i];
- if(!ukiRomoEnHistorialCierres()||!Number.isInteger(i)||!c||!['whatsapp','copiar'].includes(tipo))return;
- return ukiRomoCompartirMensaje(ukiRomoMensajeCierre(c,{historico:true}),tipo);
+ if(!ukiRomoEnHistorialCierres()||!Number.isInteger(i)||!c||!['whatsapp','copiar','pdf','excel'].includes(tipo))return;
+ const x=ukiRomoDetalleArchivado(c);
+ if(tipo==='pdf'||tipo==='excel')return ukiRomoExportarCierre(tipo,c,x);
+ return ukiRomoCompartirMensaje(ukiRomoMensajeCierre(c,{historico:true,detalle:x}),tipo);
 }
 function ukiRomoReporteVista(desde,hasta){
  const e=ukiRomoReporte?.desde===desde&&ukiRomoReporte.hasta===hasta?ukiRomoReporte:null;
@@ -1056,7 +1130,7 @@ function ukiRomoCerrarSesionSerena(){
  if(typeof filtroMarcaPedidos!=='undefined')filtroMarcaPedidos='uki';
  ukiRomoConfirmacionActiva?.limpiar();
  ukiRomoCierreDialogo?.close();
- ukiRomoReporte=null;ukiRomoHistorialCierres=null;ukiRomoMarcaReporte='uki';
+ ukiRomoReporte=null;ukiRomoHistorialCierres=null;ukiRomoCierreReciente=null;ukiRomoMarcaReporte='uki';
  ukiRomoFormularioSerena=null;ukiRomoManualPausado=null;ukiRomoCambioMarca++;
  ukiRomoPrecierre=null;
  ukiRomoMovimientos=null;

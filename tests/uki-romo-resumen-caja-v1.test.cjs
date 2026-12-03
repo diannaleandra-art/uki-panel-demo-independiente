@@ -24,7 +24,7 @@ test('Caja y Cierre dan acceso al mismo detalle de Romo sin sustituir el resumen
  assert.match(ctx.ukiRomoResumenTurnoVista({cierre:true}),/Cierre · Romo’s Sushi La Serena[\s\S]+deliverys uno por uno/);
  assert.doesNotMatch(html.slice(html.indexOf('function vCierre(){'),html.indexOf('// Fechas independientes:')),/ukiRomoResumenEnCierre/);
  ctx.S.suc='Uki La Serena';ctx.vCierre=()=>'<p>Detalle y cierre exclusivo de Uki</p>';
- vm.runInContext(html.slice(html.indexOf('function vCierrePorMarca(){'),html.indexOf('function vCierre(){')),ctx);
+ vm.runInContext(html.slice(html.indexOf('function ukiSelectorMarcaCierre(label){'),html.indexOf('function vCierre(){')),ctx);
  const cierreRomo=ctx.vCierrePorMarca();
  assert.match(cierreRomo,/Pago al repartidor de Romo[\s\S]+Base diaria[\s\S]+deliverys uno por uno[\s\S]+Ver detalle de gastos[\s\S]+Resultado final[\s\S]+Cuadre de efectivo/);
  assert.doesNotMatch(cierreRomo,/cierre exclusivo de Uki/);
@@ -36,60 +36,79 @@ test('Caja y Cierre dan acceso al mismo detalle de Romo sin sustituir el resumen
  ctx.movimientoMarca='romo';ctx.cajaTab='cierre';
  data.estado='cerrado';data.confirmado={contado:8000,diferencia:0};
  const cerrado=ctx.vCierrePorMarca();
- assert.match(cerrado,/Cierre guardado · Romo[\s\S]+Compartir por WhatsApp[\s\S]+PDF[\s\S]+Excel[\s\S]+Pago al repartidor de Romo/);
+ assert.match(cerrado,/No hay un turno de Romo abierto para cerrar[\s\S]+Ver último cierre en Historial/);
+ assert.doesNotMatch(cerrado,/Venta total|Cierre guardado|Compartir por WhatsApp|Cuadre de efectivo|Pago al repartidor/);
 });
 
-test('WhatsApp solo abre un borrador del cierre confirmado de Romo y permite copiar si se bloquea',async()=>{
- const opened=[],prompts=[],clipboard=[];
- const ctx=vm.createContext({setInterval(){},S:{suc:'Uki La Serena',vista:'caja'},cajaTab:'cierre',movimientoMarca:'romo',
-  ukiMesaBranch:()=>'serena',fmt:v=>'$'+v,aviso(){},
-  navigator:{clipboard:{writeText:s=>{clipboard.push(s);return Promise.resolve();}}},
-  window:{open:(url,target)=>{opened.push([url,target]);return {};},prompt:(...a)=>prompts.push(a)}});
- vm.runInContext(js,ctx);
- ctx.dato={estado:'abierto',fecha:'2026-12-03',venta:19500,ventaSinDelivery:17000,efectivoEsperado:8000,final:16000,
-  medios:{Efectivo:19500},pagados:1,gastos:{gastos:1000,repartidorDia:2500,repartidorAnterior:0,retiros:0},
-  complementos:{propinas:150},reparto:{responsable:'Encargada',repartidor:'Reparto Romo',base:17000},
-  movimientos:[{tipo:'gasto',concepto:'Palta',medio:'Efectivo',monto:1000},{tipo:'gasto',concepto:'Reversado',reversado:true}],
-  delivery:{pedidos:[{}],manuales:[],total:2500},confirmado:{contado:8000,diferencia:0,cerradoMs:1796313000000}};
- vm.runInContext('ukiRomoResumenTurnoDetalle={ok:true,info:dato}',ctx);
- ctx.ukiRomoExportarCierre('whatsapp');assert.equal(opened.length,0);
- ctx.dato.estado='cerrado';
- ctx.ukiRomoExportarCierre('whatsapp');assert.equal(opened.length,1);
- const [url,target]=opened[0].map((v,i)=>i===0?new URL(v):v), body=url.searchParams.get('text');
- assert.equal(url.origin,'https://api.whatsapp.com');assert.equal(url.pathname,'/send');assert.equal(target,'_blank');
- assert.equal(url.searchParams.has('phone'),false);
- for(const re of [/ROMO’S SUSHI LA SERENA/,/Fecha y hora de cierre/,/Total calculado para el repartidor: \$19500/,/Palta · Efectivo · \$1000/,/Efectivo contado: \$8000/])assert.match(body,re);
- assert.doesNotMatch(body,/Reversado|UKI SUSHI/);
- await ctx.ukiRomoExportarCierre('copiar');assert.equal(clipboard[0],body);
- ctx.window.open=()=>null;ctx.ukiRomoExportarCierre('whatsapp');assert.equal(prompts[0][1],body);
- ctx.movimientoMarca='uki';ctx.ukiRomoExportarCierre('whatsapp');assert.equal(prompts.length,1);
-});
-
-test('historial reenvía el cierre confirmado elegido, no el turno actual ni otra marca',async()=>{
- const calls=[],opened=[];
- const fecha='2026-12-02',medios={Efectivo:8000,Transferencia:10000,'Débito':0,'Crédito':0,Edenred:0,Junaeb:0,Otro:0};
- let caja={fecha,contado:8000,esperado:7800,diferencia:200,registrados:2,porCobrar:0,medios,
-  reparto:{base:16000},movimientosExtra:{apps:{'Uber Eats':4000,PedidosYa:0,Rappi:0,Otros:0},deliveryManual:0,chicaInicial:null,chicaGastos:0}};
- let branch='serena';
- const ctx=vm.createContext({setInterval(){},S:{suc:'Uki La Serena',vista:'caja'},cajaTab:'historial',
-  ukiMesaBranch:()=>branch,fechaOperativaActual:()=>fecha,render(){},esc:String,row:(k,v)=>k+' '+v,fmt:v=>'$'+v,
-  AbortSignal,fetch:async(url,o)=>{
-   calls.push([o.method,JSON.parse(o.body)]);
-   return {ok:true,json:async()=>({ok:true,storeId:'romo:serena',desde:fecha,hasta:fecha,cierres:[caja]})};
-  },window:{open:url=>{opened.push(new URL(url).searchParams.get('text'));return {};}}});
- vm.runInContext(js,ctx);
- ctx.ukiCartaApiSesion=async()=>'fake';
- assert.match(ctx.ukiRomoHistorialCierresVista(),/Buscar cierres de Romo/);
+const medios={Efectivo:8000,Transferencia:10000,'Débito':0,'Crédito':0,Edenred:0,Junaeb:0,Otro:0};
+const id='10000000-0000-4000-8000-000000000001',fecha='2026-12-01',hoy='2026-12-02',cerradoMs=1796230200000;
+const reparto={responsable:'Encargada',repartidor:'Reparto Romo',base:17000};
+const gastos={gastos:1000,gastosEfectivo:1000,repartidorDia:2500,repartidorDiaEfectivo:2500,repartidorAnterior:0,repartidorAnteriorEfectivo:0,retiros:0};
+const caja={id,fecha,cerradoMs,contado:8000,esperado:7800,diferencia:200,registrados:2,porCobrar:0,medios,reparto,desgloseMovimientos:gastos,
+ complementosCobro:{propinas:150,propinasEfectivo:0,otroLocal:0},movimientosExtra:{apps:{'Uber Eats':4000,PedidosYa:0,Rappi:0,Otros:0},deliveryManual:0,chicaInicial:null,chicaGastos:0}};
+const inicial=()=>{
+ const calls=[],opened=[],prompts=[],clipboard=[],descargas=[];
+ const ctx=vm.createContext({setInterval(){},S:{suc:'Uki La Serena',vista:'caja'},cajaTab:'historial',movimientoMarca:'romo',
+  ukiMesaBranch:()=>'serena',render(){},esc:String,row:(k,v)=>k+' '+v,fmt:v=>'$'+v,aviso(){},
+  ukiCrearPdfCierreLocal:(c,{romo})=>{assert.equal(romo,true);return {c};},
+  descargarTextoArchivo:(...args)=>descargas.push(args),csvSeguro:v=>'"'+String(v).replaceAll('"','""')+'"',
+  navigator:{clipboard:{writeText:s=>{clipboard.push(s);return Promise.resolve();}}},AbortSignal,
+  window:{open:(url,target)=>{opened.push([url,target]);return {};},prompt:(...args)=>prompts.push(args)}});
+ vm.runInContext(js+'\n'+html.slice(html.indexOf('function ukiDesplazarFechaISO('),html.indexOf('function ukiMoverDiaPedidos(')),ctx);
+ ctx.ukiRomoHoyChile=()=>hoy;ctx.ukiCartaApiSesion=async()=>'fake';
+ ctx.archivados=[caja];ctx.act=null;
+ ctx.fetch=async(_url,o)=>{
+  const j=JSON.parse(o.body);calls.push([o.method,j]);
+  const body=j.action==='romo-reporte'?{ok:true,storeId:'romo:serena',desde:j.desde,hasta:j.hasta,
+   cierres:ctx.archivados.filter(c=>j.desde<=c.fecha&&j.hasta>=c.fecha)}:{ok:true,storeId:'romo:serena',branch:'serena',resumen:ctx.act};
+  return {ok:true,json:async()=>body};
+ };
+ return {ctx,calls,opened,prompts,clipboard,descargas};
+};
+test('Historial abre con el cierre del día anterior aunque no haya cierre hoy, y cada marca conserva su vista',async()=>{
+ const {ctx,calls,opened}=inicial();
+ ctx.vHistorialCompacto=()=>'<p>Historial exclusivo de Uki</p>';
+ vm.runInContext(html.slice(html.indexOf('function ukiSelectorMarcaCierre(label){'),html.indexOf('function vCierre(){'))+'\n'+
+  html.slice(html.indexOf('function vHistorialPorMarca(){'),html.indexOf('function vHistorialCompacto(){')),ctx);
+ assert.match(ctx.vHistorialPorMarca(),/Buscar por día · Romo/);
  ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(opened.length,0);
+ await ctx.ukiRomoBuscarCierresHistorial();
+ assert.deepEqual(calls[0],['PATCH',{action:'romo-reporte',branch:'serena',desde:'2026-11-02',hasta:hoy}]);
+ assert.match(ctx.vHistorialPorMarca(),/history-entry[\s\S]+Turno: 2026-12-01[\s\S]+\$22000[\s\S]+Compartir por WhatsApp[\s\S]+PDF[\s\S]+Excel/);
+ assert.doesNotMatch(ctx.vHistorialPorMarca(),/Historial exclusivo de Uki|No hay cierres/);
+ await ctx.ukiRomoBuscarCierresHistorial(hoy);
+ assert.match(ctx.ukiRomoHistorialCierresVista(),/No hay cierres confirmados de Romo para ese día/);
  await ctx.ukiRomoBuscarCierresHistorial(fecha);
- assert.deepEqual(calls,[['PATCH',{action:'romo-reporte',branch:'serena',desde:fecha,hasta:fecha}]]);
- assert.match(ctx.ukiRomoHistorialCierresVista(),/Cierres guardados · Romo[\s\S]+\$22000[\s\S]+Compartir por WhatsApp/);
- ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);
- for(const re of [/Turno: 2026-12-02/,/Uber Eats: \$4000/,/Venta total con delivery: \$22000/,/Base diaria: \$16000/])assert.match(opened[0],re);
- assert.doesNotMatch(opened[0],/Venta sin delivery|Fecha y hora de cierre/);
- caja={...caja,diferencia:0};await ctx.ukiRomoBuscarCierresHistorial(fecha);
- assert.match(ctx.ukiRomoHistorialCierresVista(),/No se pudo confirmar/);
+ assert.match(ctx.ukiRomoHistorialCierresVista(),/class="card history-entry" open/);
+ ctx.movimientoMarca='uki';
+ assert.match(ctx.vHistorialPorMarca(),/Historial exclusivo de Uki/);
+ assert.doesNotMatch(ctx.vHistorialPorMarca(),/Buscar por día · Romo/);
+ ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(opened.length,0);
+ ctx.S.suc='Uki Regimiento Arica';ctx.movimientoMarca='romo';ctx.ukiMesaBranch=()=>'regimiento';
+ assert.equal(ctx.vHistorialPorMarca(),'<p>Historial exclusivo de Uki</p>');
+});
+test('WhatsApp, PDF y Excel salen de Historial, conservan los montos confirmados y no mezclan el turno actual',async()=>{
+ const {ctx,opened,prompts,clipboard,descargas}=inicial();
+ const act={id,estado:'cerrado',fecha,venta:22000,ventaSinDelivery:19500,efectivoEsperado:7800,final:18500,
+  medios:{Efectivo:8000},gastos,complementos:caja.complementosCobro,extra:caja.movimientosExtra,
+  movimientos:[{tipo:'gasto',concepto:'Palta',medio:'Efectivo',monto:1000},{tipo:'gasto',concepto:'Reversado',reversado:true}],
+  delivery:{pedidos:[{folio:1,monto:2500}],manuales:[],total:2500},confirmado:{contado:8000,diferencia:200,cerradoMs}};
+ ctx.act={...act,id:'10000000-0000-4000-8000-000000000002'};
+ await ctx.ukiRomoBuscarCierresHistorial(fecha);
+ ctx.ukiRomoCompartirCierreHistorial('pdf',0);
+ assert.equal(descargas[0][1].c.dels,null);
+ assert.equal(descargas[0][1].c.ventaSinDelivery,undefined);
+ ctx.act=act;
+ await ctx.ukiRomoBuscarCierresHistorial(fecha,{forzar:true});
  ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(opened.length,1);
- branch='regimiento';assert.equal(ctx.ukiRomoHistorialCierresVista(),'');
- await ctx.ukiRomoBuscarCierresHistorial(fecha);assert.equal(calls.length,2);
+ const url=new URL(opened[0][0]),body=url.searchParams.get('text');
+ assert.equal(url.origin,'https://api.whatsapp.com');assert.equal(url.searchParams.has('phone'),false);
+ for(const re of [/ROMO’S SUSHI LA SERENA/,/Fecha y hora de cierre/,/Uber Eats: \$4000/,/Venta total con delivery: \$22000/,/Total calculado para el repartidor: \$19500/,/Palta · Efectivo · \$1000/,/Efectivo contado: \$8000/])assert.match(body,re);
+ assert.doesNotMatch(body,/Reversado|UKI SUSHI/);
+ await ctx.ukiRomoCompartirCierreHistorial('copiar',0);assert.equal(clipboard[0],body);
+ ctx.window.open=()=>null;ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(prompts[0][1],body);
+ ctx.ukiRomoCompartirCierreHistorial('pdf',0);ctx.ukiRomoCompartirCierreHistorial('excel',0);
+ assert.equal(descargas[1][1].c.dels[0].monto,2500);
+ assert.match(descargas[2][1],/Cierre Romo La Serena[\s\S]+2026-12-01[\s\S]+22000[\s\S]+8000/);
+ ctx.cajaTab='cierre';ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(prompts.length,1);
 });
