@@ -20,7 +20,9 @@ function config(env){
      env.ROMO_CARTA_CAMBIOS_PUBLICOS_QA_ENABLED!=='true')return null;
   const panel=String(env.ROMO_PANEL_ALLOWED_ORIGIN||'');
   const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||'');
-  const usarFirebase=env.ROMO_CAJA_UNICA_UKI!=='true'&&env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
+  const cajaUnica=env.VERCEL_ENV==='production'&&env.ROMO_CAJA_UNICA_UKI==='true'&&
+   /^\d{13}$/.test(env.ROMO_CAJA_UNICA_UKI_DESDE_MS||'')&&Date.now()>=Number(env.ROMO_CAJA_UNICA_UKI_DESDE_MS);
+  const usarFirebase=!cajaUnica&&env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
    panel==='https://romos-sushi-panel.vercel.app'&&carta==='https://romos-sushi-serena.vercel.app';
   const host=String(env.ROMO_PRIVATE_DATABASE_HOST||'').toLowerCase();
   if(!validOrigin(panel)||!validOrigin(carta)||panel===carta)return null;
