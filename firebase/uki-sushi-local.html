@@ -822,7 +822,7 @@ function ukiEscribiendoCancelacion(){
 function render(){
   // Una notificación de nube no debe destruir el campo mientras se está escribiendo.
   // La validación al pulsar Confirmar usa siempre S actualizado y la revisión de nube.
-  if(ukiEscribiendoCancelacion()){void guardarEnLocalStorage();return;}
+  if(ukiEscribiendoCancelacion()||(typeof ukiRomoConservarConfirmacion==='function'&&ukiRomoConservarConfirmacion())){void guardarEnLocalStorage();return;}
   const ukiVistaAnterior=ukiCapturarVistaAntesRender();
   try{
   $("suc").innerHTML=S.suc?`<span>${esc(S.suc)}</span><a href="#" onclick="salirSuc();return false;" class="salir">Salir</a>`:"Selecciona una sucursal para empezar";
@@ -4790,7 +4790,7 @@ function vCierre(){
    '<h2 style="color:#a52d18">⛔ No se puede cerrar: '+pendientesSolicitudes.length+' solicitud(es) sin confirmar</h2>'+
    '<p>Antes de cerrar, acepta y guarda cada pedido o rechaza la solicitud indicando el motivo. No se sumarán a ventas hasta aceptarlas.</p>'+
    pendientesSolicitudes.map(x=>'<p style="margin:5px 0"><b>'+esc(x.codigo)+'</b> · '+esc(x.cliente)+'</p>').join('')+
-   '<button type="button" class="big" onclick="ir(\'pedidos\')">Ir a Pedidos y resolver solicitudes</button></div>':
+   '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\'uki\')">Ir a Pedidos y resolver solicitudes</button></div>':
    '<div class="card"><p style="margin:4px 0">✅ Sin solicitudes pendientes en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p></div>'}
   <div class="card"><h2>💵 Cuadre de efectivo</h2>
     ${row("Efectivo esperado sin propinas",fmt(t.efectivoCaja))}
@@ -4883,7 +4883,7 @@ function renderIncidencia(x,contexto="lista"){
 }
 // Categorías visuales: no cambian ni el estado del pedido ni su caja.
 let filtroCategoriaPedidos="todos";
-let filtroMarcaPedidos='todas';
+let filtroMarcaPedidos='uki';
 function ukiFiltrarMarcaPedidos(marca){
  if(S.suc!=='Uki La Serena'||!['todas','uki','romo'].includes(marca))return;
  filtroMarcaPedidos=marca;render();
@@ -4891,7 +4891,12 @@ function ukiFiltrarMarcaPedidos(marca){
 }
 function ukiAbrirPedidosRomo(){
  if(S.suc!=='Uki La Serena')return;
- filtroMarcaPedidos='romo';filtroCategoriaPedidos='todos';filtroCodigoCarta=filtroDiaPedidos=pedidosArchivoDia='';ir('pedidos');
+ ukiAbrirPedidosMarcaCierre('romo','todos');
+}
+function ukiAbrirPedidosMarcaCierre(marca,categoria='por-confirmar'){
+ if(!['uki','romo'].includes(marca))return;
+ if(S.suc==='Uki La Serena')filtroMarcaPedidos=marca;
+ filtroCategoriaPedidos=categoria;filtroCodigoCarta=filtroDiaPedidos=pedidosArchivoDia='';ir('pedidos');
 }
 const UKI_CATEGORIAS_PEDIDOS=[
  ["todos","Todos"],["cuentas","Cuentas abiertas"],["sin-pago","Por cobrar"],["pagados","Pagados"],
@@ -5729,7 +5734,7 @@ function vPedidos(){
     return !Number.isFinite(recibido)||recibido>corteDelDiaMs();
   });
   // El turno muestra solo rechazos de hoy. El archivo queda separado y colapsable.
-  const rechazadosArchivo=!buscando&&!pedidosArchivoDia?ukiWhatsAppSolicitudesSucursal().filter(x=>{
+  const rechazadosArchivo=mostrarUki&&!buscando&&!pedidosArchivoDia?ukiWhatsAppSolicitudesSucursal().filter(x=>{
     if(x.estado!=='rechazada')return false;
     const creado=Number(x.creadoEn)||Date.parse(x.fechaISO||'')||0;
     return creado>0&&fechaTurnoRegistro({...x,registradoEn:creado})!==fechaTurno;
@@ -5753,11 +5758,13 @@ function vPedidos(){
   const diaConsultado=pedidosArchivoDia||filtroDiaPedidos;
   const archivoRomo=mostrarRomo&&diaConsultado&&ukiRomoDiaPedidos?.fecha===diaConsultado&&ukiRomoDiaPedidos.ok?ukiRomoDiaPedidos:null;
   const romoSeleccion=!mostrarRomo?[]:(archivoRomo?archivoRomo.aceptadas:ukiRomoActivosSerena).filter(r=>{
-    if(diaConsultado&&!archivoRomo&&ukiRomoFechaPedido(r)!==diaConsultado)return false;
-    if(buscando)return ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.folio,r.codigo_pedido]);
-    return !!diaConsultado||ukiRomoPedidoEnTurno(r,ukiRomoCierreSerena);
+    if(diaConsultado?!archivoRomo:!ukiRomoPedidoEnTurno(r,ukiRomoCierreSerena))return false;
+    return !buscando||ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.folio,r.codigo_pedido]);
   });
   const visiblesRomo=romoSeleccion.filter(p=>ukiRomoCategoriaRegistrado(p,filtroCategoriaPedidos));
+  const romoAnteriores=mostrarRomo&&!buscando&&!pedidosArchivoDia&&ukiRomoCierreSerena?.turnoId?
+   ukiRomoActivosSerena.filter(p=>p.turnoId&&!ukiRomoPedidoEnTurno(p,ukiRomoCierreSerena)&&
+    p.estadoCaja!=='Cancelado'&&(!p.pagado||p.estadoCaja==='Pendiente')):[];
   const romoSecundarias=!mostrarRomo?[]:archivoRomo?archivoRomo.solicitudes.filter(r=>!buscando||
     ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.codigo_pedido])):diaConsultado?[]:buscando?
     [...ukiRomoResumenSerena,...ukiRomoRechazadosSerena].filter(r=>ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.codigo_pedido])):
@@ -5782,7 +5789,7 @@ function vPedidos(){
   const categoriaExtraActiva=!filtrosPrincipales.has(filtroCategoriaPedidos);
   const titulo=buscando?"Resultados de búsqueda":pedidosArchivoDia?"Pedidos del turno "+pedidosArchivoDia:"Pedidos del turno · "+fechaVista;
   return `<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
-  ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['todas','Ambas marcas'],['uki','Uki La Serena'],['romo','Romo']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
+  ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['uki','Uki La Serena'],['romo','Romo'],['todas','Ambas marcas']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
   ${mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista completa de Romo.</p>':''}
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
     <div class="uki-urgentes-titulo">🔔 ${prioridadCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
@@ -5855,6 +5862,8 @@ function vPedidos(){
   ${romoRechazosVisibles.map(r=>ukiCartaRemotaFicha(r)).join('')}
   ${visiblesSolicitudes.filter(r=>!mostrarPrioridad||r.estado!=='pendiente').map(s=>'<div class="card order-card"><p class="muted"><b>Origen: WhatsApp · '+(s.estado==="rechazada"?"RECHAZADO":"Pendiente de confirmación")+'</b></p>'+ukiWhatsAppFicha(s,s.estado==="pendiente")+'</div>').join('')}
   ${!unificados.length&&!visiblesSolicitudes.length&&!visiblesRemotas.length&&!cuentaRomo(filtroCategoriaPedidos)?'<div class="card muted">'+(todos.length||solicitudes.length||remotas.length||romoSeleccion.length?'No hay pedidos en esta categoría. Selecciona «Todos» para verlos.':'Todavía no hay pedidos. Pulsa Nuevo pedido para comenzar.')+'</div>':''}
+  ${romoAnteriores.length?'<details class="card"><summary>Pendientes de turnos anteriores · Romo ('+romoAnteriores.length+')</summary>'+
+    '<p class="muted">Estos pedidos no pertenecen al turno que estás viendo.</p>'+romoAnteriores.map(ukiRomoCardRegistrada).join('')+'</details>':''}
   <details class="card uki-pedidos-archivo-acceso uki-bloque-archivo" ${pedidosArchivoDia?'open':''}><summary>📚 Pedidos anteriores por día · ${dias.length} turnos</summary>
     <div style="padding-top:10px">${dias.length?dias.slice(0,30).map(([f,n])=>`<button class="sm" style="display:block;width:100%;margin:6px 0;text-align:left" onclick="verArchivoPedidos('${esc(f)}')">📅 ${esc(f)} · ${n} pedido${n===1?'':'s'}</button>`).join(''):'<p class="muted">Todavía no hay turnos anteriores.</p>'}
     ${mostrarRomo||dias.length>30?'<p class="muted">Para fechas más antiguas utiliza el calendario de búsqueda.'+(mostrarRomo?' En La Serena también consulta los pedidos de Romo.':'')+'</p>':''}</div>
@@ -7545,7 +7554,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-romo-whatsapp" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-cierre-mismo-recorrido" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

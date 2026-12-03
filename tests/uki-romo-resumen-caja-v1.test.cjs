@@ -28,13 +28,15 @@ test('Caja y Cierre dan acceso al mismo detalle de Romo sin sustituir el resumen
  const cierreRomo=ctx.vCierrePorMarca();
  assert.match(cierreRomo,/Pago al repartidor de Romo[\s\S]+Base diaria[\s\S]+deliverys uno por uno[\s\S]+Ver detalle de gastos[\s\S]+Resultado final[\s\S]+Cuadre de efectivo/);
  assert.doesNotMatch(cierreRomo,/cierre exclusivo de Uki/);
+ assert.match(cierreRomo,/Pedidos del día[\s\S]+Pedidos pagados[\s\S]+Cobros en otros locales[\s\S]+Pedidos cobrados por medio de pago[\s\S]+Auditoría de timbres[\s\S]+Pago al repartidor[\s\S]+Resultado final[\s\S]+Cuadre de efectivo[\s\S]+Responsable[\s\S]+Observaciones[\s\S]+Revisar cierre definitivo/);
+ assert.doesNotMatch(cierreRomo,/Resumen del turno|Ir al resumen de Romo|ukiRomoAbrirCajaDialogo/);
  ctx.movimientoMarca='uki';
  assert.match(ctx.vCierrePorMarca(),/cierre exclusivo de Uki/);
  assert.doesNotMatch(ctx.vCierrePorMarca(),/Pago al repartidor de Romo/);
  ctx.movimientoMarca='romo';ctx.cajaTab='cierre';
  data.estado='cerrado';data.confirmado={contado:8000,diferencia:0};
  const cerrado=ctx.vCierrePorMarca();
- assert.match(cerrado,/Cierre guardado · Romo[\s\S]+Compartir por WhatsApp[\s\S]+PDF[\s\S]+Excel[\s\S]+Resumen del turno/);
+ assert.match(cerrado,/Cierre guardado · Romo[\s\S]+Compartir por WhatsApp[\s\S]+PDF[\s\S]+Excel[\s\S]+Pago al repartidor de Romo/);
 });
 
 test('WhatsApp solo abre un borrador del cierre confirmado de Romo y permite copiar si se bloquea',async()=>{

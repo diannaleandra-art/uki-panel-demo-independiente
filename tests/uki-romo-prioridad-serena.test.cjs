@@ -72,3 +72,15 @@ test('Inicio muestra el resumen confirmado de Romo por separado y solo en La Ser
   assert.equal(context.ukiRomoInicioResumen(),'');
  }finally{context.ukiMesaBranch=()=>'serena';runInContext('ukiRomoCierreSerena=null',context);}
 });
+
+test('Pedidos abre por marca y separa turnos distintos aunque tengan el mismo día o queden pendientes',()=>{
+ const html=readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'utf8');
+ const caja={turnoId:'actual',fecha:'2026-12-03',estado:'abierto'};
+ assert.equal(context.ukiRomoPedidoEnTurno({turnoId:'actual',estadoCaja:'Pendiente'},caja),true);
+ assert.equal(context.ukiRomoPedidoEnTurno({turnoId:'anterior',fechaTurno:caja.fecha,estadoCaja:'Pendiente'},caja),false);
+ assert.equal(context.ukiRomoPedidoEnTurno({turnoId:'actual'},{...caja,estado:'cerrado'}),false);
+ assert.equal(context.ukiRomoPedidoEnTurno({turnoId:'actual'},null),false);
+ assert.match(html,/let filtroMarcaPedidos='uki'/);
+ assert.match(html,/Pendientes de turnos anteriores · Romo/);
+ assert.match(html,/diaConsultado\?!archivoRomo:!ukiRomoPedidoEnTurno/);
+});
