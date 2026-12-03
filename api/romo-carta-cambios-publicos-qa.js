@@ -89,7 +89,8 @@ module.exports=async function romoCartaCambiosPublicosQA(req,res){
     const feed=await import('../lib/romo-carta-feed-cotizacion-qa.mjs');
     return res.status(200).json(feed.construirFeedRomoQA(base,vista));
   }catch(e){
-    console.error('Cambios públicos Romo no confirmados',String(e?.message||e));
+    const {diagnosticoFirestoreRomo}=await import('../lib/romo-firestore-rest.mjs');
+    console.error('Cambios públicos Romo no confirmados',diagnosticoFirestoreRomo(e));
     return fail(res,503,'No es posible confirmar los precios de Romo');
   }
 };
