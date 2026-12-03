@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {consultarReporteRomo} from '../lib/romo-reportes-desde-uki-v1.mjs';
 import {consultarCajaRomoDueños} from '../lib/romo-duenos-firebase-live.mjs';
 import {ROMO_FIREBASE_PROJECT} from '../lib/romo-firestore-rest.mjs';
 import {limpioMedios} from '../public/romo-firebase/operacion.mjs';
@@ -28,4 +29,23 @@ test('lee el turno y los cierres en solo lectura, sin pasar apps, repartos o caj
 test('si fallan los cierres, no se inventa un total y se puede revisar el turno',async()=>{
  const r=await consultarCajaRomoDueños({db:db({falla:true}),desde:fecha,hasta:fecha});
  assert.equal(r.cierres,null);assert.equal(r.turnoDisponible,true);assert.equal(r.turno.venta,11500);
+});
+
+test('el historial operativo mantiene la fecha del turno, hora real e identidad sin requerir el turno actual',async()=>{
+ const archivado={...cerrado,fecha:'2026-12-01'};
+ const dbArchivo={projectId:ROMO_FIREBASE_PROJECT,runTransaction(fn,opts){
+  assert.equal(opts.readOnly,true);
+  return fn({query:async (path,q)=>{
+   assert.equal(path,'romo_operacion_v1/serena');
+   assert.equal(q.from[0].collectionId,'cierres');
+   const [a,b]=q.where.compositeFilter.filters.map(f=>f.fieldFilter.value.stringValue);
+   return a<=archivado.fecha&&archivado.fecha<=b?[archivado]:[];
+  }});
+ }};
+ const diaSinCierre=await consultarReporteRomo({db:dbArchivo,desde:'2026-12-02',hasta:'2026-12-02'});
+ const recientes=await consultarReporteRomo({db:dbArchivo,desde:'2026-11-03',hasta:'2026-12-03'});
+ assert.deepEqual(diaSinCierre.cierres,[]);
+ assert.deepEqual(recientes.cierres.map(c=>[c.fecha,c.cerradoMs,c.id,c.contado]),[[archivado.fecha,archivado.cerradoMs,id,archivado.contado]]);
+ assert.equal(recientes.cierres[0].abiertoMs,undefined);
+ assert.equal(recientes.cierres[0].version,undefined);
 });
