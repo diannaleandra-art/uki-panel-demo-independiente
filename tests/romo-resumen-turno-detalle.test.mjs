@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {consultarResumenDetalleRomo} from '../lib/romo-resumen-turno-detalle.mjs';
+import {consultarResumenDetalleRomo,guardarPlanCierreRomo,proyectarPlanReparto} from '../lib/romo-resumen-turno-detalle.mjs';
 import {ROMO_FIREBASE_PROJECT} from '../lib/romo-firestore-rest.mjs';
 import {limpioMedios} from '../public/romo-firebase/operacion.mjs';
 const id='00000000-0000-4000-8000-000000000001',propio={marca:'romo',local:'serena'};
@@ -36,4 +36,21 @@ test('entregas una por una: pendientes sí, cancelados no, manuales no son venta
 test('si el listado de gastos o delivery manual no reconcilia, no entrega un desglose parcial',async()=>{
  await assert.rejects(consultarResumenDetalleRomo({db:db(movimientos.slice(1))}),{status:409});
  await assert.rejects(consultarResumenDetalleRomo({db:db(movimientos.filter(m=>m.id!==movimientos[2].id))}),{status:409});
+});
+test('la base de reparto de Romo se guarda sin alterar saldos. Comparar versión y bandeja antes de cerrar.',async()=>{
+ const saves=new Map(),arg={turnoId:id,revision:7,habitual:'Romo fijo',repartidor:'Apoyo',base:17000,responsable:'Jefa',
+  observaciones:'Revisado\nSin diferencias',preparar:true,actor:'a'.repeat(64)};
+ const fake=pending=>({projectId:ROMO_FIREBASE_PROJECT,doc:p=>p,runTransaction(fn){
+  return fn({get:async()=>({exists:true,data:()=>({...u,version:7})}),set:(k,v)=>saves.set(k,v),query:async()=>pending});
+ }});
+ await assert.rejects(guardarPlanCierreRomo({...arg,revision:6,db:fake([])}),{status:409});
+ await assert.rejects(guardarPlanCierreRomo({...arg,db:fake([{id,store_id:'romo:serena',branch:'serena',estado:'pendiente'}])}),{status:409});
+ assert.equal(saves.size,0);
+ const r=await guardarPlanCierreRomo({...arg,db:fake([])});
+ const t=saves.get('romo_operacion_v1/serena/turnos/actual');
+ assert.equal(r.revision,8);assert.equal(t.repartoPlan.base,17000);assert.equal(t.base,u.base);
+ assert.deepEqual(t.totales,u.totales);assert.equal(t.ajustes,u.ajustes);
+ const cfg=saves.get('romo_operacion_v1/serena/configuracion/reparto');
+ assert.deepEqual(proyectarPlanReparto(u,cfg),{habitual:'Romo fijo',repartidor:'Romo fijo',base:17000,responsable:'',observaciones:''});
+ assert.equal(proyectarPlanReparto({...u,estado:'cerrado'},cfg).base,null);
 });

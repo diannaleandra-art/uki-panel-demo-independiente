@@ -48,8 +48,13 @@ function pintar(t){
   ['Gastos de caja chica (aparte)',clp(extra.chicaGastos)],
   ['Saldo de caja chica',extra.chicaInicial===null?'Sin base':clp(extra.chicaInicial-extra.chicaGastos)]);
  if(t.estado==='cerrado')saldo.push(['Efectivo contado',clp(t.contado)],['Diferencia',clp(t.diferencia)]);
+ if(t.repartoPlan)saldo.push(['Responsable registrado',t.repartoPlan.responsable||'Sin indicar'],
+  ['Repartidor del turno',t.repartoPlan.repartidor||'Sin indicar'],
+  ['Base del repartidor',IntegerPlan(t.repartoPlan.base)?clp(t.repartoPlan.base):'Sin configurar'],
+  ['Observaciones',t.repartoPlan.observaciones||'Sin observaciones']);
  rows('resumen',saldo);
 }
+function IntegerPlan(n){return integer(n)&&n>=0;}
 if(location.origin!==O_RO){
  banner('El cierre está disponible en el dominio oficial de Romo.',true);
 }else{
@@ -72,6 +77,24 @@ if(location.origin!==O_RO){
   $('descripcion').textContent='Este saldo y sus movimientos pertenecen solo a Romo’s Sushi La Serena.';
  }
  let epoch=0,api=null,turno=null,cuenta=null,solicitud=null,ocupado=false,responsable='Dueña de Romo';
+ let preparado=null;
+ function aplicarPreparacion(){
+  if(!preparado||!turno||!api||ocupado&&solicitud||turno.estado!=='abierto')return false;
+  const p=preparado;preparado=null;
+  if(turno.id!==p.turnoId||turno.version!==p.version){
+   banner('La caja cambió después de revisar. Vuelve al panel y revisa los montos antes de confirmar.',true);return true;
+  }
+  $('contado').value=String(p.contado);
+  banner('El conteo viene del panel compartido. Verifica el efectivo y continúa para confirmar el cierre.');
+  return true;
+ }
+ window.addEventListener('message',e=>{
+  const p=e.data;
+  if(modoAcumulado||window.parent===window||e.source!==window.parent||e.origin!==O_UKI||p?.type!=='romo-cierre-preparado'||
+     p.storeId!=='romo:serena'||!/^[a-f0-9-]{36}$/i.test(p.turnoId||'')||!integer(p.version)||p.version<1||
+     !IntegerPlan(p.contado)||p.contado>100000000)return;
+  preparado=p;aplicarPreparacion();
+ });
  const error=e=>e?.code==='permission-denied'?'Esta cuenta no tiene permiso para cerrar la caja de Romo.':
   e?.code==='romo-cierre-desactualizado'?e.message:
   'No se pudo confirmar la operación en Romo. Revisa la conexión y el resumen de caja.';
@@ -89,7 +112,7 @@ if(location.origin!==O_RO){
    turno=data;
    if(anterior?.id!==turno.id)$('contado').value='';
    pintar(turno);
-   banner(turno.estado==='cerrado'?'Esta caja de Romo ya está cerrada.':'Revisa los importes y escribe el efectivo que contaste.');
+   if(!aplicarPreparacion())banner(turno.estado==='cerrado'?'Esta caja de Romo ya está cerrada.':'Revisa los importes y escribe el efectivo que contaste.');
   }catch(e){if(actual===epoch)banner(error(e),true);}
   finally{if(actual===epoch){ocupado=false;$('actualizar').disabled=false;}}
  }
@@ -127,7 +150,8 @@ if(location.origin!==O_RO){
   e.preventDefault();
   const n=$('contado').valueAsNumber;
   if(ocupado||!api||turno?.estado!=='abierto'||!integer(n)||n<0||n>100000000)return;
-  solicitud={opId:crypto.randomUUID(),contado:n,esperada:{turnoId:turno.id,version:turno.version},responsableAcumulado:responsable};
+  solicitud={opId:crypto.randomUUID(),contado:n,esperada:{turnoId:turno.id,version:turno.version},responsableAcumulado:turno.repartoPlan?.responsable||responsable};
+  $('confirmo-romocierre').checked=false;
   rows('cuadre',[['Efectivo esperado',clp(esperado(turno))],['Efectivo contado',clp(n)],['Diferencia',clp(n-esperado(turno))]]);
   const pre=estadoAbonoRomo(cuenta,{...turno,contado:n,diferencia:n-esperado(turno),cerradoMs:Date.now()});
   $('detalle-abono').textContent=pre==='acreditable'?'Al confirmar, el efectivo contado se abonará una sola vez al acumulado de Romo.':
@@ -144,6 +168,7 @@ if(location.origin!==O_RO){
  });
  $('confirmar').addEventListener('click',async()=>{
   if(ocupado||!api||!solicitud)return;
+  if(!$('confirmo-romocierre').checked){banner('Marca la confirmación para cerrar definitivamente la caja de Romo.',true);return;}
   const current=epoch;ocupado=true;
   for(const id of ['actualizar','confirmar','volver','salir'])$(id).disabled=true;
   banner('Guardando únicamente el cierre de Romo…');
