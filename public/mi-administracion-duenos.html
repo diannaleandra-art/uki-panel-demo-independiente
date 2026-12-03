@@ -516,10 +516,12 @@ nav button{font-size:10px;min-width:0}
 <div class="welcome owner-welcome"><h2>Ventas y cierres</h2><p class="hint">Revisa cuánto vendió cada local, sus cierres y el efectivo acumulado.</p></div>
 <div class="owner-ops-actions owner-sales-links" aria-label="Dentro de Ventas">
  <button class="soft" type="button" id="ownerSalesCashJump" aria-controls="ownerSalesCash">Efectivo acumulado</button>
+ <button class="soft" type="button" id="ownerRomoTurnoJump" aria-controls="ownerRomoTurno">Caja del turno · Romo</button>
  <button class="soft" type="button" data-go="informes">Informes</button>
  <button class="soft" type="button" data-go="estadisticas">Estadísticas</button>
 </div>
 <div id="ownerVentasFilters"></div>
+<p id="romoCoberturaAviso" class="hint" role="status" hidden></p>
 <section class="card owner-sales-history" id="ukiOwnerListadoVentas">
 <div class="row owner-sales-heading" id="homeActions"><h2>Ventas del período</h2>
 <button class="soft" id="ownerAddSale" type="button">＋ Agregar venta manual</button></div>
@@ -550,11 +552,23 @@ nav button{font-size:10px;min-width:0}
 <p class="hint">Si tu navegador permite reconocer texto en imágenes, se sugerirán las cifras al elegir una foto. En iPhone también puedes copiar el texto de la foto con Texto en Vivo y pegarlo aquí. Verifica todas las cantidades.</p>
 <details><summary>🧾 Pegar o revisar el texto de un cierre</summary><label>Texto del cierre</label><textarea id="saleRawText" placeholder="Efectivo $120.000&#10;Transferencia $85.000&#10;Débito $145.000&#10;Venta total $350.000"></textarea><button type="button" class="soft" id="interpretClose">Interpretar y completar cifras</button><p id="closeReadResult" class="hint"></p></details>
 <div class="fieldset-title">4 · Confirmar</div><p class="steps">Revisa negocio, fecha, total y medios de pago. No se modificarán los cierres existentes de Uki.</p><button class="primary" id="saveSale">✓ Guardar venta o cierre</button></div>
+<section class="card" id="ownerRomoTurno" aria-labelledby="ownerRomoTurnoTitulo">
+ <h2 id="ownerRomoTurnoTitulo" tabindex="-1">Caja del turno · Romo La Serena</h2>
+ <p class="hint">Consulta la misma caja que usa el equipo en el panel compartido. El turno actual se muestra aparte y no se suma dos veces a los cierres del período.</p>
+ <button class="soft" id="ownerRomoTurnoRecargar" type="button">Actualizar caja de Romo</button>
+ <p class="hint" id="ownerRomoTurnoEstado" role="status">Inicia sesión para consultar la caja.</p>
+ <div class="owner-business-list" id="ownerRomoTurnoDatos"></div>
+</section>
 <details class="card" id="romoCierresPrivadosQA" aria-label="Cierres Romo La Serena">
  <summary>🍣 Cierres definitivos de Romo · ver detalle</summary>
  <p class="hint" role="status" id="romoCierresEstadoQA">Inicia sesión privada para consultar los cierres.</p>
  <button class="soft" id="romoCierresActualizarQA" type="button">Actualizar cierres de Romo</button>
  <div class="owner-business-list" id="romoCierresFilasQA"></div>
+ <details id="romoArchivoSeparado" class="owner-hint-collapsible" hidden>
+  <summary>Archivo anterior de Romo · consulta separada</summary>
+  <p class="hint">Estos registros se conservan como referencia y no se suman al total de la caja actual.</p>
+  <div id="romoArchivoFilas" class="owner-business-list"></div>
+ </details>
 </details>
 <section class="card" id="ownerSalesCashPanel" aria-labelledby="ownerSalesCashTitle">
  <h2 id="ownerSalesCashTitle" tabindex="-1">Efectivo acumulado</h2>
@@ -1008,7 +1022,8 @@ import{initializeApp}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-app
 import{getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut}from"https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {crearControlCompras} from "./mi-administracion-compras.js?v=general-v5";
 import {unirVentasDuenos} from "./uki-duenos-ventas-unificadas-qa.mjs";
-import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261122";
+import {conciliarCierresRomoResumenQA} from "./uki-duenos-romo-cierres-conciliados-qa.mjs?v=20261203-firebase";
+import {integrarLecturaRomo,pintarCajaRomoDueños} from "./mi-administracion-romo-caja-v1.mjs?v=20261203";
 import {construirInforme,generarXLSX,generarPDF,compartirWhatsApp} from "./mi-administracion-informes.js?v=duenos-reporte-v1";
 import {crearVistaOperacion} from "./mi-administracion-operacion-v1.mjs?v=3";
 import {crearVistaActividad} from "./mi-administracion-actividad-v1.mjs?v=1";
@@ -1451,23 +1466,33 @@ function pintarGastos(dato=vistaGastosActual){
  host.append(nota);
 }
 
-// Solo lectura: cierres confirmados, sin modificar movimientos manuales.
-// Romo se obtiene de Neon aislado a través de la misma sesión Google + PIN.
-// JAMÁS se añade a cierresConfirmadosUki, fin_movimientos ni a ventas manuales.
+// La caja activa y los cierres actuales vienen de Firebase; el histórico
+// permanece consultable. Ninguna consulta vuelve a registrar una venta.
 const ROMO_CIERRES_PRIVADOS_URL=
  'https://romos-sushi-panel.vercel.app/api/romo-cierres-duenos-consulta-qa';
 let romoCierresPrivadosSecuencia=0;
 let cierresConfirmadosRomoQA=[],romoCierresConsultaValidaQA=false;
+function limpiarCajaRomoDueños(mensaje='Inicia sesión para consultar la caja.'){
+ $('ownerRomoTurnoDatos').replaceChildren();$('ownerRomoTurnoEstado').textContent=mensaje;
+ $('romoArchivoFilas').replaceChildren();$('romoArchivoSeparado').hidden=true;
+ $('romoCoberturaAviso').textContent='';$('romoCoberturaAviso').hidden=true;
+}
 async function cargarCierresRomoQA(desde,hasta,mostrar=true){
  const estado=$('romoCierresEstadoQA'),host=$('romoCierresFilasQA');
  if(!estado||!host)return;
  if(!session||!auth.currentUser){
+  limpiarCajaRomoDueños();
   cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
   estado.textContent='Inicia sesión Google y PIN de Mi Administración para ver Romo.';
   host.replaceChildren();if(mostrar)mostrarVentasFinancieras();return;
  }
  const n=++romoCierresPrivadosSecuencia;
  const sesionConsulta=session;
+ limpiarCajaRomoDueños('Consultando la caja actual de Romo…');
+ const binding=ownerLocalBinding('romo');
+ const verRomo=(!currentBiz()||String(binding?.business.id)===currentBiz())&&
+  (!currentBranch()||String(binding?.branch.id)===currentBranch());
+ for(const id of ['ownerRomoTurno','ownerRomoTurnoJump','romoCierresPrivadosQA'])$(id).hidden=!verRomo;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  $('romoAutoSerena').textContent='Consultando cierres…';
  estado.textContent='Consultando cierres confirmados de Romo…';
@@ -1479,58 +1504,57 @@ async function cargarCierresRomoQA(desde,hasta,mostrar=true){
    method:'POST',cache:'no-store',credentials:'omit',
    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',
     'X-Fin-Session':session},
-   body:JSON.stringify({desde,hasta})
+   body:JSON.stringify({desde,hasta,vista:'actual-v1'})
   });
   const info=await response.json().catch(()=>null);
-  if(!response.ok||info?.ok!==true||info.storeId!=='romo:serena'||
-     !Array.isArray(info.cierres)||info.cierres.length>100)
+  if(!response.ok)
    throw Error(info?.error||'La consulta de Romo todavía no está disponible.');
   if(n!==romoCierresPrivadosSecuencia||session!==sesionConsulta||!auth.currentUser)return;
-  const seen=new Set();
-  // No ocultar silenciosamente cierres inválidos ni mostrar subtotales parciales.
-  if(info.soloLectura!==true||info.incluidoEnContabilidad!==false)
-   throw Error('La consulta privada cambió de modalidad');
-  const permitidos=new Set(['Efectivo','Transferencia','Débito','Edenred','Junaeb',
-   'Otros','Uber Eats','PedidosYa','Rappi']);
-  const monto=v=>Number.isSafeInteger(Number(v))&&Number(v)>=0&&Number(v)<=1000000000;
-  const rows=info.cierres.map(c=>{
-   if(!c||typeof c.turno_ref!=='string'||
-      !/^\d{4}-\d{2}-\d{2}@[1-9]\d{12,14}$/.test(c.turno_ref)||
-      c.source_key!=='romo:serena|'+c.turno_ref||
-      c.fecha_operativa!==c.turno_ref.slice(0,10)||seen.has(c.source_key)||
-      c.estado_contable!=='pendiente_incorporacion'||
-      !monto(c.venta_total)||!monto(c.pedidos)||Number(c.pedidos)>10000||
-      !monto(c.gastos_cierre)||!monto(c.delivery_por_pagar)||!monto(c.propinas)||
-      !Number.isSafeInteger(Number(c.revision_neon))||Number(c.revision_neon)<1||
-      !c.medios||typeof c.medios!=='object'||Array.isArray(c.medios)||
-      Object.entries(c.medios).some(([k,v])=>!permitidos.has(k)||!monto(v))||
-      Object.values(c.medios).reduce((n,v)=>n+Number(v),0)!==Number(c.venta_total))
-    throw Error('Cierre Romo inconsistente: no se presentan resultados parciales');
-   seen.add(c.source_key);return c;
-  });
-  cierresConfirmadosRomoQA=rows;romoCierresConsultaValidaQA=true;
+  const datos=integrarLecturaRomo(info,desde,hasta),rows=datos.cierres;
+  pintarCajaRomoDueños($('ownerRomoTurnoDatos'),datos.turno,pesos);
+  $('ownerRomoTurnoEstado').textContent=!datos.turnoDisponible?'No se pudo consultar el turno de Romo. No se muestra un saldo estimado.':
+   !datos.turno?'Romo aún no tiene un turno registrado.':datos.turno.limitado?'Se muestran los últimos 30 movimientos. Los totales incluyen todo el turno.':
+    'Datos de la caja de Romo. Los movimientos se registran desde el panel operativo.';
+  const cobertura=!datos.periodoDisponible?(datos.limite?'Reduce el rango para consultar todos los cierres de Romo.':'No se pudieron verificar los cierres actuales de Romo. No se sumaron al total.'):
+   !datos.archivoDisponible?'Se verificaron los cierres actuales de Romo, pero el archivo anterior no está disponible.':'';
+  $('romoCoberturaAviso').textContent=cobertura;$('romoCoberturaAviso').hidden=!verRomo||!cobertura;
+  cierresConfirmadosRomoQA=rows;romoCierresConsultaValidaQA=datos.periodoDisponible;
   if(mostrar)mostrarVentasFinancieras();
   const sum=rows.reduce((total,c)=>total+Number(c.venta_total),0);
-  $('romoAutoSerena').textContent=rows.length?(rows.length===1?'Cierre confirmado':rows.length+' cierres confirmados'):'Sin cierres confirmados en el período';
-  estado.textContent=rows.length?
+  $('romoAutoSerena').textContent=!datos.periodoDisponible?'Cierres no verificados':rows.length?(rows.length===1?'Cierre confirmado':rows.length+' cierres confirmados'):'Sin cierres confirmados en el período';
+  estado.textContent=cobertura||(rows.length?
    rows.length+' cierre(s) Romo confirmados · '+pesos(sum)+
    ' · conciliación automática en resumen privado, sin duplicar movimientos':
-   'No hay cierres definitivos confirmados de Romo para estas fechas.';
-  rows.forEach(c=>{
+   'No hay cierres definitivos confirmados de Romo para estas fechas.');
+  const pintarCierre=(c,destino,archivo=false)=>{
    const card=document.createElement('div');card.className='owner-business-item';
    const name=document.createElement('strong');
-   name.textContent='Romo La Serena · '+c.fecha_operativa+' · '+new Date(Number(c.turno_ref.split('@')[1])).toLocaleTimeString('es-CL',{timeZone:'America/Santiago',hour:'2-digit',minute:'2-digit'});
+   name.textContent='Romo La Serena · '+c.fecha_operativa+' · '+new Date(Number(c.turno_ref.split('@')[1])).toLocaleTimeString('es-CL',{timeZone:'America/Santiago',hour:'2-digit',minute:'2-digit'})+(archivo?' · Archivo':'');
    const detail=document.createElement('p');detail.className='hint';
    detail.textContent='Venta: '+pesos(c.venta_total)+' · Pedidos: '+c.pedidos+
     ' · Gastos: '+pesos(c.gastos_cierre)+
     ' · Repartidor pagado según cierre: '+pesos(c.delivery_por_pagar)+
     ' · Propinas: '+pesos(c.propinas);
    const note=document.createElement('p');note.className='hint';
-   note.textContent=(c.version_cierre?'Versión '+c.version_cierre+' · Original: '+pesos(c.venta_original)+' · Diferencia: '+pesos(c.diferencia_venta)+'. ':'')+'Cierre verificado: se incorpora al resumen solo si no coincide con ventas manuales del día. No genera asiento contable.';
-   card.append(name,detail,note);host.append(card);
-  });
+   note.textContent=archivo?'Se conserva como referencia fuera del total del período.':
+    (c.version_cierre?'Versión '+c.version_cierre+' · Original: '+pesos(c.venta_original)+' · Diferencia: '+pesos(c.diferencia_venta)+'. ':'')+
+    'Solo se suma si no coincide con una venta manual del día.';
+   if(c.fuente==='firebase'){
+    const cuadre=document.createElement('p');cuadre.className='hint';
+    cuadre.textContent='Efectivo esperado '+pesos(c.efectivo_esperado)+' · Contado '+pesos(c.efectivo_contado)+' · Diferencia '+pesos(c.diferencia_efectivo)+
+     ' · Retiros '+pesos(c.retiros)+(c.movimientos_extra?' · Delivery manual '+pesos(c.movimientos_extra.deliveryManual)+' · Gastos caja chica '+pesos(c.movimientos_extra.chicaGastos):'');
+    card.append(name,detail,cuadre,note);
+   }else card.append(name,detail,note);
+   destino.append(card);
+  };
+  rows.forEach(c=>pintarCierre(c,host));
+  $('romoArchivoSeparado').hidden=!datos.archivoSeparado.length;
+  datos.archivoSeparado.forEach(c=>pintarCierre(c,$('romoArchivoFilas'),true));
  }catch(error){
   if(n!==romoCierresPrivadosSecuencia||session!==sesionConsulta)return;
+  limpiarCajaRomoDueños('No se pudo consultar la caja de Romo.');
+  $('romoCoberturaAviso').textContent='No se pudieron verificar los cierres actuales de Romo y no se sumaron al total.';
+  $('romoCoberturaAviso').hidden=!verRomo;
   $('romoAutoSerena').textContent='No se pudo consultar Romo';
   cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
   host.replaceChildren();if(mostrar)mostrarVentasFinancieras();
@@ -1538,6 +1562,7 @@ async function cargarCierresRomoQA(desde,hasta,mostrar=true){
  }
 }
 $('romoCierresActualizarQA').onclick=()=>void refresh();
+$('ownerRomoTurnoRecargar').onclick=()=>void refresh();
 const UKI_DUENOS_CIERRES_URL='https://uki-sushi-inventario.vercel.app/api/mi-administracion-live';
 let ukiCierresQAConsulta=0,ownerClosurePeriod=null;
 async function cargarCierresUki(desde,hasta){
@@ -1957,6 +1982,7 @@ function irASeccionDueños(id){
  sectionTitle.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
 }
 $('ownerSalesCashJump').onclick=()=>irASeccionDueños('ownerSalesCashTitle');
+$('ownerRomoTurnoJump').onclick=()=>irASeccionDueños('ownerRomoTurnoTitulo');
 $('ownerTodayCashJump').onclick=()=>irASeccionDueños('ownerTodayCashTitle');
 $('ownerSalesCashReload').onclick=()=>void vistaActividad.consultar('caja',{manual:true});
 $('ownerGoStock').onclick=()=>{
@@ -3403,7 +3429,7 @@ function marcarPeriodoSeleccionado(){
   boton.setAttribute('aria-pressed',String(desde===primero&&hasta===ultimo));
  }
 }
-function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();vistaActividad.limpiar();avisosDuenos?.clear?.();}}
+function show(id){for(const x of ['login','setup','unlock','app'])$(x).hidden=x!==id;$('tabs').hidden=id!=='app';$('exit').hidden=id==='login';if(id==='app')void avisosDuenos?.refresh?.();else {vistaOperacion.limpiar();vistaActividad.limpiar();limpiarCajaRomoDueños();avisosDuenos?.clear?.();}}
 function lock(){session='';limpiarVentasIndicadores();vistaActividad.limpiar();vistaOperacion.limpiar();limpiarPlanillaRecetas();limpiarPlanillaDueños();limpiarFisicoResumen();romoCierresPrivadosSecuencia++;
  cierresConfirmadosRomoQA=[];romoCierresConsultaValidaQA=false;
  movimientosFinancierosCargadosQA=false;
