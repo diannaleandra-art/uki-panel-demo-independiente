@@ -6,10 +6,12 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@google-cloud/firestore": "9.4.1",
     "@neondatabase/serverless": "1.2.0",
     "jose": "6.2.15",
     "@vercel/oidc": "4.0.9",
     "@vercel/functions": "3.11.4",
+    "google-auth-library": "10.9.1",
     "web-push": "4.0.0"
   },
   "scripts": {

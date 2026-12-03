@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/romo-bandeja-eventos.js": {"maxDuration": 300}
+  },
   "rewrites": [
     {
       "source": "/__/auth/:path*",
