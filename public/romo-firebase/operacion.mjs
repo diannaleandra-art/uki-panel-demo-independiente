@@ -20,6 +20,7 @@ export const totalesMediosRomoValidos=totales=>Boolean(totales&&
 export const CAMPOS_COMPLEMENTOS=Object.freeze(['propinas','propinasEfectivo','otroLocal']);
 export const CAMPOS_MOVIMIENTOS=Object.freeze(['gastos','gastosEfectivo','retiros','repartidorDia','repartidorDiaEfectivo',
  'repartidorAnterior','repartidorAnteriorEfectivo']);
+export const APPS_ROMO=Object.freeze(['Uber Eats','PedidosYa','Rappi','Otros']);
 const exactos=(o,ks)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&
  Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k));
 export function totalesComplementosRomo(turno){
@@ -36,6 +37,18 @@ export function totalesMovimientosRomo(turno){
     v.gastosEfectivo>v.gastos||v.repartidorDiaEfectivo>v.repartidorDia||v.repartidorAnteriorEfectivo>v.repartidorAnterior)
   fail('No se pudo comprobar el desglose de movimientos de Romo.');
  return v;
+}
+export function extrasMovimientosRomo(turno){
+ const x=turno.movimientosExtra;
+ if(x===undefined)return {apps:Object.fromEntries(APPS_ROMO.map(m=>[m,0])),deliveryManual:0,chicaInicial:null,chicaGastos:0};
+ if(!exactos(x,['apps','deliveryManual','chicaInicial','chicaGastos'])||!exactos(x.apps,APPS_ROMO)||
+    !APPS_ROMO.every(m=>totalValido(x.apps[m]))||!totalValido(x.deliveryManual)||!totalValido(x.chicaGastos)||
+    (x.chicaInicial===null?x.chicaGastos!==0:!totalValido(x.chicaInicial)||x.chicaInicial<x.chicaGastos))
+  fail('No se pudo comprobar el registro de Apps, delivery o caja chica.');
+ return x;
+}
+export function totalesVentaRomo(turno){
+ return {...Object.fromEntries(MEDIOS.map(m=>[m,saldoMedioRomo(turno.totales,m)])),...extrasMovimientosRomo(turno).apps};
 }
 export const fechaChile=ms=>{
  const d=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
@@ -203,6 +216,7 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
    if(tipo==='cobro'){
     if(p.cobrado)fail('Este pedido ya está cobrado. No repitas el pago.');
     const detalle=detalleCobroRomo(p,detalleCobro);
+    if(detalle?.propina&&p.propinaManualMovimiento)fail('Este pedido ya tiene una propina registrada en Movimientos.');
     const pagos=calcularCobro(p,partes,transferenciaRevisada,detalleCobro);
     if(!detalle?.externo?.productos&&p.telefono.replace(/\D/g,'').length>=8&&p.timbre!==true)
      fail('Confirma el timbre de WhatsApp antes de cobrar.');

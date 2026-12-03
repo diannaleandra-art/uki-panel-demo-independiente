@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,orderBy,limit,runTransaction,getDocFromServer,getDocsFromServer} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
-import {crearOperacionRomo,MEDIOS,saldoMedioRomo,totalesMediosRomoValidos,totalesComplementosRomo,totalesMovimientosRomo} from './operacion.mjs';
+import {crearOperacionRomo,MEDIOS,saldoMedioRomo,totalesMediosRomoValidos,totalesComplementosRomo,totalesMovimientosRomo,extrasMovimientosRomo} from './operacion.mjs';
 import {ACUM_CUENTA,ACUM_MOV,estadoAbonoRomo} from './acumulado.mjs';
 import {montarAcumuladoRomoUI} from './acumulado-ui.mjs';
 
@@ -17,7 +17,7 @@ function rows(id,items){
  }));
 }
 function cajaValida(t){
- try{if(t){totalesComplementosRomo(t);totalesMovimientosRomo(t);}}catch{return false;}
+ try{if(t){totalesComplementosRomo(t);totalesMovimientosRomo(t);extrasMovimientosRomo(t);}}catch{return false;}
  return t?.marca==='romo'&&t.local==='serena'&&['abierto','cerrado'].includes(t.estado)&&
   /^[a-f0-9-]{36}$/i.test(t.id||'')&&integer(t.version)&&t.version>=1&&
   [t.base,t.ajustes,t.emitidos,t.porCobrar,t.porEntregar].every(integer)&&totalesMediosRomoValidos(t.totales);
@@ -30,6 +30,7 @@ function pintar(t){
  if(!t)return;
  const complementos=totalesComplementosRomo(t);
  const mov=totalesMovimientosRomo(t);
+ const extra=extrasMovimientosRomo(t);
  const nota=$('propina-cierre');
  nota.hidden=!complementos.propinasEfectivo;
  nota.textContent=complementos.propinasEfectivo?
@@ -42,6 +43,10 @@ function pintar(t){
   ['Pagado en otro local (no entra a caja)',clp(complementos.otroLocal)]);
  saldo.push(['Gastos registrados',clp(mov.gastos)],['Retiros de caja',clp(mov.retiros)],
   ['Pago al repartidor del día',clp(mov.repartidorDia)],['Abonos anteriores al repartidor',clp(mov.repartidorAnterior)]);
+ saldo.push(...Object.entries(extra.apps).map(([m,v])=>[m+' · venta manual',clp(v)]),
+  ['Delivery manual (no es venta)',clp(extra.deliveryManual)],
+  ['Gastos de caja chica (aparte)',clp(extra.chicaGastos)],
+  ['Saldo de caja chica',extra.chicaInicial===null?'Sin base':clp(extra.chicaInicial-extra.chicaGastos)]);
  if(t.estado==='cerrado')saldo.push(['Efectivo contado',clp(t.contado)],['Diferencia',clp(t.diferencia)]);
  rows('resumen',saldo);
 }
