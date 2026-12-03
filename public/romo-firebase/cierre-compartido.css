@@ -18,3 +18,11 @@ input[type=checkbox]{min-height:0;margin:.75rem .25rem .75rem 0;transform:scale(
 button{margin:.35rem .25rem .35rem 0;background:#fff}
 button:disabled{opacity:.65}
 .primario{background:#9d1731;color:white;border-color:#9d1731;font-weight:700}
+
+.integrado{background:transparent;color:#382419}
+.integrado body{padding:2px 0}
+.integrado main{max-width:none}
+.integrado h1{font-size:1rem}
+.integrado #confirmar-titulo,.integrado #cuadre,.integrado #pendientes{display:none}
+.integrado #advertencia-final{background:#ffe1e1;color:#7a0010;padding:.7rem;border-radius:.65rem}
+.integrado #confirmar{width:100%;background:#8c302b;border-color:#8c302b}

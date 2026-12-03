@@ -23,9 +23,11 @@ function cajaValida(t){
   [t.base,t.ajustes,t.emitidos,t.porCobrar,t.porEntregar].every(integer)&&totalesMediosRomoValidos(t.totales);
 }
 function esperado(t){return t.base+t.totales.Efectivo+t.ajustes;}
+const vista=new URLSearchParams(location.search||'').get('vista');
+const modoIntegrado=vista==='confirmar';
 function pintar(t){
  $('caja').hidden=!t;
- $('borrador').hidden=t?.estado!=='abierto';
+ $('borrador').hidden=modoIntegrado||t?.estado!=='abierto';
  $('confirmacion').hidden=true;
  if(!t)return;
  const complementos=totalesComplementosRomo(t);
@@ -63,7 +65,15 @@ if(location.origin!==O_RO){
   projectId:'romo-sushi-la-serena',messagingSenderId:'357980580915',appId:'1:357980580915:web:d236e34f7b28c4190b4746'});
  const auth=getAuth(app),db=getFirestore(app);
  const base='romo_operacion_v1/serena/',ref=p=>doc(db,base+p);
- const modoAcumulado=new URLSearchParams(location.search||'').get('vista')==='acumulado';
+ const modoAcumulado=vista==='acumulado';
+ const panel=window.parent!==window?window.parent:window.opener;
+ if(modoIntegrado){
+  document.documentElement.classList.add('integrado');
+  $('titulo').textContent='Confirmación del cierre definitivo de Romo';
+  $('descripcion').hidden=true;$('resumen').hidden=true;$('volver').hidden=true;
+  $('advertencia-final').hidden=false;
+  if(!panel)banner('Abre esta confirmación desde Caja → Cierre definitivo → Romo.',true);
+ }
  const leerDoc=async path=>{const s=await getDocFromServer(ref(path));return s.exists()?s.data():null;};
  const router={atomic:work=>runTransaction(db,tx=>work({
   get:async path=>{const s=await tx.get(ref(path));return s.exists()?s.data():null;},
@@ -77,7 +87,20 @@ if(location.origin!==O_RO){
   $('descripcion').textContent='Este saldo y sus movimientos pertenecen solo a Romo’s Sushi La Serena.';
  }
  let epoch=0,api=null,turno=null,cuenta=null,solicitud=null,ocupado=false,responsable='Dueña de Romo';
- let preparado=null;
+ let preparado=null,canal=null,validacion=null;
+ const enviar=(d)=>panel?.postMessage({storeId:'romo:serena',canal,...d},O_UKI);
+ function solicitarVerificacion(){
+  return new Promise((resolve,reject)=>{
+   if(!canal||!panel){reject(Error('Vuelve a revisar el cierre en el panel.'));return;}
+   const intento=crypto.randomUUID();
+   const timer=setTimeout(()=>{validacion=null;reject(Error('No se pudo comprobar la caja. Vuelve a revisar.'));},18000);
+   validacion={intento,terminar:error=>{
+    clearTimeout(timer);validacion=null;
+    if(error)reject(Error(error));else resolve();
+   }};
+   enviar({type:'romo-verificar-cierre',intento});
+  });
+ }
  function aplicarPreparacion(){
   if(!preparado||!turno||!api||ocupado&&solicitud||turno.estado!=='abierto')return false;
   const p=preparado;preparado=null;
@@ -85,16 +108,32 @@ if(location.origin!==O_RO){
    banner('La caja cambió después de revisar. Vuelve al panel y revisa los montos antes de confirmar.',true);return true;
   }
   $('contado').value=String(p.contado);
+  if(modoIntegrado){
+   revisarContado(p.contado);
+   return true;
+  }
   banner('El conteo viene del panel compartido. Verifica el efectivo y continúa para confirmar el cierre.');
   return true;
  }
  window.addEventListener('message',e=>{
   const p=e.data;
-  if(modoAcumulado||window.parent===window||e.source!==window.parent||e.origin!==O_UKI||p?.type!=='romo-cierre-preparado'||
-     p.storeId!=='romo:serena'||!/^[a-f0-9-]{36}$/i.test(p.turnoId||'')||!integer(p.version)||p.version<1||
-     !IntegerPlan(p.contado)||p.contado>100000000)return;
+  if(modoAcumulado||!panel||e.source!==panel||e.origin!==O_UKI||p?.storeId!=='romo:serena')return;
+  if(modoIntegrado&&p.type==='romo-cierre-verificado'&&canal&&p.canal===canal&&validacion?.intento===p.intento){
+   validacion.terminar(typeof p.error==='string'?p.error:'No se pudo comprobar la caja de Romo.');return;
+  }
+  if(p.type!=='romo-cierre-preparado'||!/^[a-f0-9-]{36}$/i.test(p.turnoId||'')||!integer(p.version)||p.version<1||
+     !IntegerPlan(p.contado)||p.contado>100000000||
+     modoIntegrado&&(canal||!/^[-a-f0-9]{36}$/i.test(p.canal||'')))return;
+  if(modoIntegrado)canal=p.canal;
   preparado=p;aplicarPreparacion();
  });
+ if(modoIntegrado&&panel){
+  enviar({type:'romo-confirmacion-lista'});
+  if(window.parent!==window&&typeof ResizeObserver==='function'){
+   const main=document.querySelector('main'),enviarAlto=()=>enviar({type:'romo-confirmacion-alto',alto:main.offsetHeight+8});
+   new ResizeObserver(enviarAlto).observe(main);
+  }
+ }
  const error=e=>e?.code==='permission-denied'?'Esta cuenta no tiene permiso para cerrar la caja de Romo.':
   e?.code==='romo-cierre-desactualizado'?e.message:
   'No se pudo confirmar la operación en Romo. Revisa la conexión y el resumen de caja.';
@@ -112,15 +151,19 @@ if(location.origin!==O_RO){
    turno=data;
    if(anterior?.id!==turno.id)$('contado').value='';
    pintar(turno);
-   if(!aplicarPreparacion())banner(turno.estado==='cerrado'?'Esta caja de Romo ya está cerrada.':'Revisa los importes y escribe el efectivo que contaste.');
+   if(!aplicarPreparacion())banner(turno.estado==='cerrado'?'Esta caja de Romo ya está cerrada.':
+    modoIntegrado?'Esperando el cierre revisado desde el panel.':'Revisa los importes y escribe el efectivo que contaste.');
   }catch(e){if(actual===epoch)banner(error(e),true);}
   finally{if(actual===epoch){ocupado=false;$('actualizar').disabled=false;}}
  }
  $('google').addEventListener('click',async()=>{
   $('google').disabled=true;
   try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await signInWithPopup(auth,p);}
-  catch{banner(window.parent!==window?'No se pudo ingresar aquí. Abre el cierre en otra pestaña e ingresa con Google.':
-   'No se pudo ingresar con Google. Vuelve a intentarlo con la cuenta dueña de Romo.',true);}
+  catch{
+   banner(window.parent!==window?'No se pudo ingresar aquí. Continúa en otra pestaña e ingresa con Google.':
+    'No se pudo ingresar con Google. Vuelve a intentarlo con la cuenta dueña de Romo.',true);
+   if(modoIntegrado&&window.parent!==window)enviar({type:'romo-acceso-en-otra-pestana'});
+  }
   finally{$('google').disabled=false;}
  });
  $('salir').addEventListener('click',async()=>{try{await signOut(auth);}catch{banner('No se pudo cambiar la cuenta.',true);}});
@@ -141,15 +184,20 @@ if(location.origin!==O_RO){
    const actor={uid:u.uid,rol:'duena'};
    const nombre=String(u.displayName||'').trim().slice(0,80);
    responsable=nombre.length>=2?nombre:'Dueña de Romo';
-   $('actualizar').hidden=false;
+   $('actualizar').hidden=modoIntegrado;
    if(acumulada){banner('Acceso de dueña confirmado.');acumulada.cambiarActor(actor);await acumulada.cargar();}
    else{api=crearOperacionRomo({db:router,actor});await leer(current);}
   }catch(e){if(current===epoch)banner(error(e),true);}
  });
  $('borrador').addEventListener('submit',e=>{
   e.preventDefault();
-  const n=$('contado').valueAsNumber;
-  if(ocupado||!api||turno?.estado!=='abierto'||!integer(n)||n<0||n>100000000)return;
+  if(!modoIntegrado)revisarContado($('contado').valueAsNumber);
+ });
+ function revisarContado(n){
+  if(!api||turno?.estado!=='abierto'||!integer(n)||n<0||n>100000000||!modoIntegrado&&ocupado)return;
+  if(modoIntegrado&&n!==esperado(turno)&&String(turno.repartoPlan?.observaciones||'').trim().length<3){
+   banner('Indica el motivo de la diferencia y vuelve a revisar el cierre en el panel.',true);return;
+  }
   solicitud={opId:crypto.randomUUID(),contado:n,esperada:{turnoId:turno.id,version:turno.version},responsableAcumulado:turno.repartoPlan?.responsable||responsable};
   $('confirmo-romocierre').checked=false;
   rows('cuadre',[['Efectivo esperado',clp(esperado(turno))],['Efectivo contado',clp(n)],['Diferencia',clp(n-esperado(turno))]]);
@@ -160,8 +208,9 @@ if(location.origin!==O_RO){
   $('pendientes').hidden=!(turno.porCobrar||turno.porEntregar);
   $('pendientes').textContent='Quedan '+turno.porCobrar+' pedido(s) por cobrar y '+turno.porEntregar+' por entregar. El cierre no los cobra ni los marca como entregados.';
   $('borrador').hidden=true;$('confirmacion').hidden=false;
-  $('confirmar-titulo').focus();
- });
+  if(modoIntegrado)banner('Marca la casilla para confirmar. La caja sigue abierta hasta que pulses el botón.');
+  else $('confirmar-titulo').focus();
+ }
  $('volver').addEventListener('click',()=>{
   if(ocupado)return;
   solicitud=null;pintar(turno);$('contado').focus();
@@ -173,11 +222,17 @@ if(location.origin!==O_RO){
   for(const id of ['actualizar','confirmar','volver','salir'])$(id).disabled=true;
   banner('Guardando únicamente el cierre de Romo…');
   try{
+   if(modoIntegrado){
+    try{await solicitarVerificacion();}
+    catch(e){if(current===epoch)banner(e.message,true);return;}
+    if(current!==epoch)return;
+   }
    const {cierre,acumulacion}=await api.cerrar(solicitud);if(current!==epoch)return;
    turno=cierre;solicitud=null;pintar(turno);
    banner('Cierre de Romo confirmado. '+(acumulacion==='acreditado'?'Efectivo abonado a Romo.':
     acumulacion==='diferencia'?'Queda diferencia pendiente de revisar. No se abonó efectivo.':'No se abonó efectivo al acumulado.'));
-   if(window.parent!==window)window.parent.postMessage({type:'romo-caja-cerrada',storeId:'romo:serena'},O_UKI);
+   if(modoIntegrado)enviar({type:'romo-caja-cerrada',turnoId:cierre.id});
+   else if(window.parent!==window)window.parent.postMessage({type:'romo-caja-cerrada',storeId:'romo:serena'},O_UKI);
   }catch(e){
    if(current!==epoch)return;
    if(e?.code==='romo-cierre-desactualizado'){

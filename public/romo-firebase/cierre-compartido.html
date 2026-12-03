@@ -4,8 +4,8 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Cerrar caja · Romo’s Sushi La Serena</title>
- <link rel="stylesheet" href="./cierre-compartido.css">
-<script type="module" src="./cierre-compartido.mjs?v=20261203-cierre-separado"></script>
+ <link rel="stylesheet" href="./cierre-compartido.css?v=20261203-cierre-mismo-recorrido">
+<script type="module" src="./cierre-compartido.mjs?v=20261203-cierre-mismo-recorrido"></script>
 </head>
 <body>
  <main>
@@ -25,12 +25,13 @@
    </form>
    <section id="confirmacion" hidden aria-labelledby="confirmar-titulo">
     <h2 id="confirmar-titulo" tabindex="-1">Confirma el cierre de Romo</h2>
+    <p id="advertencia-final" hidden>El siguiente botón CIERRA DEFINITIVAMENTE la caja del día. Marca la casilla antes de confirmar.</p>
     <dl id="cuadre"></dl>
     <p id="pendientes" hidden></p>
     <p id="detalle-abono"></p>
     <label><input id="confirmo-romocierre" type="checkbox"> Confirmo que deseo cerrar definitivamente la caja de Romo.</label>
     <button type="button" id="volver">Volver al conteo</button>
-    <button type="button" id="confirmar" class="primario">Confirmar cierre de Romo</button>
+    <button type="button" id="confirmar" class="primario">CONFIRMAR CIERRE DEFINITIVO</button>
    </section>
   </section>
   <section id="acumulada" hidden aria-label="Efectivo acumulado de Romo">
