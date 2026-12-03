@@ -23,8 +23,10 @@ function cajaValida(t){
   [t.base,t.ajustes,t.emitidos,t.porCobrar,t.porEntregar].every(integer)&&totalesMediosRomoValidos(t.totales);
 }
 function esperado(t){return t.base+t.totales.Efectivo+t.ajustes;}
-const vista=new URLSearchParams(location.search||'').get('vista');
+const parametros=new URLSearchParams(location.search||'');
+const vista=parametros.get('vista');
 const modoIntegrado=vista==='confirmar';
+const modoApertura=vista==='apertura';
 function pintar(t){
  $('caja').hidden=!t;
  $('borrador').hidden=modoIntegrado||t?.estado!=='abierto';
@@ -58,7 +60,7 @@ function pintar(t){
 }
 function IntegerPlan(n){return integer(n)&&n>=0;}
 if(location.origin!==O_RO){
- banner('El cierre está disponible en el dominio oficial de Romo.',true);
+ banner('La caja está disponible en el dominio oficial de Romo.',true);
 }else{
  // Public Firebase web configuration. Firestore independently verifies the signed-in owner.
  const app=initializeApp({apiKey:'AIzaSyBCMCXcd4xLhvHPfThZnuvIcIaL0AjBN28',authDomain:'romo-sushi-la-serena.firebaseapp.com',
@@ -67,6 +69,11 @@ if(location.origin!==O_RO){
  const base='romo_operacion_v1/serena/',ref=p=>doc(db,base+p);
  const modoAcumulado=vista==='acumulado';
  const panel=window.parent!==window?window.parent:window.opener;
+ const canalApertura=modoApertura&&/^[a-f0-9-]{36}$/i.test(parametros.get('canal')||'')?parametros.get('canal'):null;
+ if(modoApertura){
+  document.title=$('titulo').textContent='Abrir caja de Romo';
+  $('descripcion').textContent='Cuenta el fondo inicial de Romo. Al abrir, podrás iniciar el turno del trabajador en el panel.';
+ }
  if(modoIntegrado){
   document.documentElement.classList.add('integrado');
   $('titulo').textContent='Confirmación del cierre definitivo de Romo';
@@ -89,6 +96,8 @@ if(location.origin!==O_RO){
  let epoch=0,api=null,turno=null,cuenta=null,solicitud=null,ocupado=false,responsable='Dueña de Romo';
  let preparado=null,canal=null,validacion=null;
  const enviar=(d)=>panel?.postMessage({storeId:'romo:serena',canal,...d},O_UKI);
+ const notificarApertura=()=>{if(canalApertura&&turno?.estado==='abierto')
+  enviar({type:'romo-caja-abierta',canal:canalApertura,turnoId:turno.id});};
  function solicitarVerificacion(){
   return new Promise((resolve,reject)=>{
    if(!canal||!panel){reject(Error('Vuelve a revisar el cierre en el panel.'));return;}
@@ -117,7 +126,7 @@ if(location.origin!==O_RO){
  }
  window.addEventListener('message',e=>{
   const p=e.data;
-  if(modoAcumulado||!panel||e.source!==panel||e.origin!==O_UKI||p?.storeId!=='romo:serena')return;
+  if(modoApertura||modoAcumulado||!panel||e.source!==panel||e.origin!==O_UKI||p?.storeId!=='romo:serena')return;
   if(modoIntegrado&&p.type==='romo-cierre-verificado'&&canal&&p.canal===canal&&validacion?.intento===p.intento){
    validacion.terminar(typeof p.error==='string'?p.error:'No se pudo comprobar la caja de Romo.');return;
   }
@@ -134,7 +143,7 @@ if(location.origin!==O_RO){
    new ResizeObserver(enviarAlto).observe(main);
   }
  }
- const error=e=>e?.code==='permission-denied'?'Esta cuenta no tiene permiso para cerrar la caja de Romo.':
+ const error=e=>e?.code==='permission-denied'?'Esta cuenta no tiene permiso para '+(modoApertura?'abrir':'cerrar')+' la caja de Romo.':
   e?.code==='romo-cierre-desactualizado'?e.message:
   'No se pudo confirmar la operación en Romo. Revisa la conexión y el resumen de caja.';
  async function leer(actual=epoch){
@@ -143,6 +152,19 @@ if(location.origin!==O_RO){
   turno=null;solicitud=null;ocupado=true;pintar(null);$('actualizar').disabled=true;
   banner('Consultando la caja de Romo…');
   try{
+   if(modoApertura){
+    $('apertura').hidden=true;
+    const data=await leerDoc('turnos/actual');if(actual!==epoch)return;
+    if(data&&!cajaValida(data))throw Error('Caja no confirmada.');
+    turno=data;
+    if(data?.estado==='abierto'){
+     banner('La caja de Romo está abierta · '+data.fecha+'.');notificarApertura();
+    }else{
+     $('apertura').hidden=false;
+     banner('No hay caja abierta. Ingresa el fondo contado para comenzar.');
+    }
+    return;
+   }
    const [data,c]=await Promise.all([leerDoc('turnos/actual'),leerDoc(ACUM_CUENTA)]);
    if(actual!==epoch)return;
    if(!data){banner('Romo no tiene una caja abierta.');return;}
@@ -168,18 +190,41 @@ if(location.origin!==O_RO){
  });
  $('salir').addEventListener('click',async()=>{try{await signOut(auth);}catch{banner('No se pudo cambiar la cuenta.',true);}});
  $('actualizar').addEventListener('click',()=>acumulada?acumulada.cargar():leer());
+ let intentoApertura=null;
+ $('apertura').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!modoApertura||ocupado||!api||turno?.estado==='abierto')return;
+  const input=$('base-apertura'),base=input.valueAsNumber;
+  if(!integer(base)||base<0||base>10000000){banner('Ingresa el efectivo inicial contado, incluido 0 si no hay fondo.',true);return;}
+  if(intentoApertura&&intentoApertura.base!==base){banner('Revisa el estado de la caja antes de cambiar el efectivo inicial.',true);return;}
+  const intento=intentoApertura??={opId:crypto.randomUUID(),base},actual=epoch;
+  ocupado=true;
+  for(const id of ['actualizar','abrir-caja','base-apertura','salir'])$(id).disabled=true;
+  banner('Confirmando la apertura de Romo…');
+  try{
+   await api.abrir(intento);
+   if(actual!==epoch)return;
+   const data=await leerDoc('turnos/actual');if(actual!==epoch)return;
+   if(!cajaValida(data)||data.estado!=='abierto'||data.id!==intento.opId)throw Error('Apertura no confirmada.');
+   turno=data;intentoApertura=null;$('apertura').hidden=true;
+   banner('Caja de Romo abierta · '+data.fecha+'.');notificarApertura();
+  }catch(e){if(actual===epoch){banner(error(e)+' Usa «Actualizar datos de Romo» para comprobar si ya quedó abierta.',true);}}
+  finally{if(actual===epoch){ocupado=false;for(const id of ['actualizar','abrir-caja','base-apertura','salir'])$(id).disabled=false;}}
+ });
  onAuthStateChanged(auth,async u=>{
   const current=++epoch;api=null;turno=null;cuenta=null;solicitud=null;ocupado=false;
   acumulada?.cambiarActor(null);
+  intentoApertura=null;$('apertura').hidden=true;$('base-apertura').value='';
+  $('base-apertura').disabled=false;$('abrir-caja').disabled=false;
   pintar(null);$('contado').value='';$('actualizar').hidden=true;$('actualizar').disabled=false;
   $('confirmar').disabled=false;$('volver').disabled=false;$('salir').disabled=false;
   $('google').hidden=!!u;$('salir').hidden=!u;
-  if(!u){banner('El cierre requiere la cuenta Google autorizada de Romo.');return;}
+  if(!u){banner((modoApertura?'La apertura':'El cierre')+' requiere la cuenta Google autorizada de Romo.');return;}
   banner('Comprobando el permiso de dueña…');
   try{
    const p=await getDocFromServer(ref('personal/'+u.uid));if(current!==epoch)return;
    if(!p.exists()||p.data().activo!==true||p.data().rol!=='duena'){
-    banner('Solo una cuenta dueña de Romo puede cerrar esta caja.',true);return;
+    banner('Solo una cuenta dueña de Romo puede '+(modoApertura?'abrir':'cerrar')+' esta caja.',true);return;
    }
    const actor={uid:u.uid,rol:'duena'};
    const nombre=String(u.displayName||'').trim().slice(0,80);

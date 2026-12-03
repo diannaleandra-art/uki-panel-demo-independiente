@@ -5,7 +5,7 @@
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Cerrar caja · Romo’s Sushi La Serena</title>
  <link rel="stylesheet" href="./cierre-compartido.css?v=20261203-cierre-mismo-recorrido">
-<script type="module" src="./cierre-compartido.mjs?v=20261203-cierre-mismo-recorrido"></script>
+ <script type="module" src="./cierre-compartido.mjs?v=20261203-apertura-romo"></script>
 </head>
 <body>
  <main>
@@ -15,6 +15,11 @@
   <button type="button" id="google" hidden>Ingresar con Google como dueña</button>
   <button type="button" id="salir" hidden title="Cierra la sesión de Google de Romo en este navegador">Cambiar cuenta</button>
   <button type="button" id="actualizar" hidden>Actualizar datos de Romo</button>
+  <form id="apertura" hidden>
+   <label for="base-apertura">Efectivo inicial contado ($)</label>
+   <input id="base-apertura" type="number" inputmode="numeric" min="0" max="10000000" step="1" required autocomplete="off" placeholder="Escribe 0 si no hay fondo">
+   <button type="submit" id="abrir-caja" class="primario">Confirmar apertura de Romo</button>
+  </form>
   <section id="caja" hidden aria-label="Resumen de la caja de Romo">
    <dl id="resumen"></dl>
    <form id="borrador" hidden>
