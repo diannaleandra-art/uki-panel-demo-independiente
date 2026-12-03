@@ -510,6 +510,7 @@ const VISTAS=[["inicio","Inicio","⌂"],["pedidos","Pedidos","▤"],["nuevo","Nu
 let cajaTab="resumen";
 let movimientoTab="gastos";
 let movimientoMarca="uki";
+let ukiRomoCajaUnicaActiva=false;
 let modoNuevo="whatsapp";
 const CAJA_TABS=[["resumen","Resumen"],["movimientos","Movimientos"],["precierre","Precierre trabajador"],["cierre","Cierre definitivo"],["historial","Historial"],["semana","Reportes"],["acumulada","Caja acumulada en efectivo"]];
 const MOV_TABS=[["gastos","Gastos"],["apps","Apps"],["delivery","Delivery manual"],["repartidor","Pago repartidor"],["propinas","Propinas"],["retiros","Retiros"],["chica","Caja chica"]];
@@ -519,7 +520,7 @@ function ukiCargarPrecierreRomo(){
 }
 function cambiarMovimientoTab(t){movimientoTab=t;render();}
 function ukiElegirMarcaMovimientos(marca){
- if(S.suc!=='Uki La Serena'||!['uki','romo'].includes(marca)||movimientoMarca===marca)return;
+ if(ukiRomoCajaUnicaActiva||S.suc!=='Uki La Serena'||!['uki','romo'].includes(marca)||movimientoMarca===marca)return;
  movimientoMarca=marca;render();
  if(marca==='romo'){
   if(['resumen','cierre'].includes(cajaTab))void ukiRomoCargarResumenTurno();
@@ -947,7 +948,7 @@ function vInicio(){
     <div class="kpi"><span>Deliverys repartidor</span><strong>${fmt(t.envios)}</strong></div>
     <div class="kpi"><span>Efectivo en caja</span><strong>${fmt(t.efectivoCaja)}</strong></div>
   </section>
-  ${typeof ukiRomoInicioResumen==='function'?ukiRomoInicioResumen():''}
+  ${!ukiRomoCajaUnicaActiva&&typeof ukiRomoInicioResumen==='function'?ukiRomoInicioResumen():''}
   <button class="big cta" onclick="ir('nuevo')">＋ Registrar nuevo pedido</button>
   <div class="quick-grid"><button class="quick" onclick="ir('pedidos')"><b>▤</b> Revisar pedidos <span>›</span></button><button class="quick" onclick="ir('inventario')"><b>📦</b> Inventario <span>›</span></button><button class="quick" onclick="ir('clientes')"><b>✧</b> Tarjetas (${Object.keys(S.clientes).length}) <span>›</span></button><button class="quick" onclick="ir('cierre')"><b>🔒</b> Cierre definitivo <span>›</span></button><button class="quick" onclick="ir('historial')"><b>◷</b> Ver historial <span>›</span></button><button class="quick" onclick="cajaTab='semana';ir('caja')"><b>▥</b> Reportes <span>›</span></button></div>
     <details class="card" id="ukiAccesoJefes" style="border-color:#dcbfa2;background:#fffcf7"><summary style="cursor:pointer;font-weight:700">🔒 Administración de jefes · acceso privado</summary><p class="muted">Módulo existente en entorno de pruebas. Requiere una cuenta Google autorizada y el PIN exclusivo de dueños. No comparte claves del agendador ni modifica pedidos o caja desde este acceso.</p><a href="https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html" target="_blank" rel="noopener noreferrer" class="big" style="display:block;background:#ed810e;color:#fff!important;text-align:center;text-decoration:none;font-weight:700;padding:14px 12px;margin-top:14px;border-radius:12px;min-height:48px;line-height:1.4">Abrir Mi Administración</a></details>
@@ -1303,7 +1304,8 @@ function ukiWhatsAppSolicitudesSucursal(){
 }
 function ukiWhatsAppDatosDesdeTexto(raw){
  const t=String(raw||'').trim();
- const textoCarta=esMensajeCartaUki(t),carta=textoCarta?extraerMensajeCartaUki(t):null;
+ const romo=S.suc==='Uki La Serena'&&esMensajeCartaRomoParaUki(t);
+ const textoCarta=esMensajeCartaUki(t)||romo,carta=textoCarta?extraerMensajeCartaUki(t):null;
  const telMatch=t.match(/^\s*(?:WhatsApp|tel[eé]fono|celular|fono)\s*:\s*([+0-9 ()-]{8,30})/im)
    ||t.match(/(?:\+?56\s*)?9\s*\d{4}\s*\d{4}/);
  const nomMatch=t.match(/^\s*(?:Cliente|Nombre)\s*:\s*([^\r\n]{2,80})/im);
@@ -1311,7 +1313,7 @@ function ukiWhatsAppDatosDesdeTexto(raw){
  const medio=MEDIOS.find(m=>m.toLowerCase()===String(carta?.pago||'').toLowerCase())||'Efectivo';
  const detalle=carta?.items?.length?ukiCopia(carta.items):[{nombre:'',cant:1,precio:0,det:''}];
  // Pago SIEMPRE sin confirmar hasta la revisión, aun si WhatsApp dice "transferencia".
- return {texto:t,fecha:ahora(),cliente:String(carta?.cliente||nomMatch?.[1]||'').trim().slice(0,60),
+ return {texto:t,fecha:ahora(),cliente:String(carta?.cliente||nomMatch?.[1]||'').trim().slice(0,60),...(romo?{marcaCarta:'romo'}:{}),
   telefono,codigoCarta:String(carta?.codigoCarta||'').trim().slice(0,60),
   codigoCliente:ukiCodigoWhatsApp(telefono)||String(carta?.codigoCliente||'').slice(-4),
   qrSolicitudes:[],sucursalCarta:String(carta?.sucursal||'').slice(0,70),
@@ -1563,6 +1565,30 @@ function esMensajeCartaUki(t){
   (/^\s*\*?\s*UKI\s+SUSHI\s*\*?\s*$/im.test(t) &&
    /^\s*(?:N[.°ºo\s]*|N[uú]mero)\s+de\s+pedido\s*:/im.test(t));
 }
+function esMensajeCartaRomoParaUki(t){
+ const texto=String(t||'').trim();
+ return /^\*?\s*ROMO[’'´]?S?\s+SUSHI\b/i.test(texto)&&
+  /^\s*(?:N[.°ºo\s]*|N[uú]mero)\s+de\s+pedido\s*:/im.test(texto)&&
+  /^\s*\*?COCINA\*?\s*$/im.test(texto);
+}
+function ukiMarcaPedidoRomo(p){
+ return S.suc==='Uki La Serena'&&p?.marcaCarta==='romo';
+}
+function ukiRomoExisteEnCajaAnterior(datos){
+ if(!ukiMarcaPedidoRomo(datos)||datos.cartaSolicitudRemotaId||ukiRomoCajaUnicaActiva)return false;
+ const cod=String(datos.codigoCarta||'').trim().toLowerCase();
+ const normal=t=>String(t||'').replace(/\s+/g,' ').trim();
+ const mensaje=normal(datos.texto);
+ const fono=ukiTelefonoNormalizado(datos.telefono);
+ return [...ukiRomoResumenSerena,...ukiRomoActivosSerena].some(r=>{
+  const coincideTexto=mensaje.length>30&&normal(r.mensaje)===mensaje;
+  const coincideCodigo=cod&&cod===String(r.codigo_pedido||'').trim().toLowerCase();
+  return coincideTexto||(coincideCodigo&&fono.length>=8&&ukiTelefonoNormalizado(r.telefono)===fono);
+ });
+}
+function ukiTimbreMarcaPedido(p){
+ return ukiMarcaPedidoRomo(p)?UKI_ROMO_MARCA_TIMBRE:undefined;
+}
 function extraerMensajeCartaUki(t){
   const buscar=(pat)=>{const m=t.match(pat);return m?m[1].trim():"";};
   const monto=(pat)=>{const v=buscar(pat);return v?Number(v.replace(/[^\d]/g,"")):null;};
@@ -1584,7 +1610,10 @@ function extraerMensajeCartaUki(t){
   const items=[{nombre:simple||"Pedido desde carta digital",cant:1,precio:productos||0,det:lineasCocina.length>1?lineasCocina.join(" · ").slice(0,1500):""}];
   return {codigoCarta,codigoCliente,sucursal,cliente,telefono,pago,productos,delivery,total,modalidad,lineasCocina,items};
 }
-function leerTextoD(){return ukiProcesarTextoPedido(D,MEDIOS,esMensajeCartaUki,aviso,()=>{
+function leerTextoD(){
+ const romo=S.suc==='Uki La Serena'&&esMensajeCartaRomoParaUki(D.texto);
+ if(romo&&!D.editando&&!D.cartaSolicitudRemotaId)D.marcaCarta='romo';
+ return ukiProcesarTextoPedido(D,MEDIOS,t=>esMensajeCartaUki(t)||(romo&&esMensajeCartaRomoParaUki(t)),aviso,()=>{
  const tmpTexto=D.texto;render();
  setTimeout(()=>{const el=document.getElementById("pegaTxt");if(el&&tmpTexto&&D.texto===tmpTexto)el.value=tmpTexto;},50);
 });}
@@ -1658,7 +1687,7 @@ function ukiTimbreObligatorioGuardar(d,original){
 function ukiFirmaTimbreBorrador(d){
  // La prueba de envío se vincula a esta sucursal/pedido y al WhatsApp DESTINO.
  // Cambiar Pagado, detalles, precios o nombre no debe invalidar el aviso ya enviado.
- return JSON.stringify([S.suc,d.editando||null,ukiTelefonoNormalizado(d.telefono)]);
+ return JSON.stringify([S.suc,d.editando||null,ukiTelefonoNormalizado(d.telefono),...(ukiMarcaPedidoRomo(d)?['romo']:[])]);
 }
 function ukiTimbreBorradorConfirmado(d){
  const firma=ukiFirmaTimbreBorrador(d);
@@ -1699,7 +1728,7 @@ function ukiTimbreTextoPedido(nombre,cantidad,{marca="UKI SUSHI",sucursal=S.suc,
 }
 function ukiMostrarImagenTimbrePedidoQA(p,timbres,telefonoChat,vigente,preparada){
  if(!window.ukiTarjetaMostrar)return aviso("No se pudo cargar la tarjeta. Puedes enviar el timbre en texto.");
- return window.ukiTarjetaMostrar({nombre:p.cliente,timbres,sucursal:S.suc,modoPedido:true},
+ return window.ukiTarjetaMostrar({nombre:p.cliente,timbres,sucursal:ukiTimbreMarcaPedido(p)?.sucursal||S.suc,modoPedido:true},
   {telefonoChat,vigente,preparada});
 }
 function ukiAbrirTimbreBorrador(comoImagen=false){
@@ -1731,7 +1760,7 @@ function ukiAbrirTimbreBorrador(comoImagen=false){
  }
  D.timbreAvisoAbiertoFirma=firma;D.timbreAvisoConfirmadoFirma="";
  D.timbreAvisoAbiertoEn=new Date().toISOString();D.timbreAvisoConfirmadoEn="";
- const mensaje=ukiTimbreTextoPedido(D.cliente,acumulados+1);
+ const mensaje=ukiTimbreTextoPedido(D.cliente,acumulados+1,ukiTimbreMarcaPedido(D));
  render(); // Habilita la confirmación al regresar de WhatsApp sin refrescar ni perder el pedido.
  window.open("https://wa.me/"+numero+"?text="+encodeURIComponent(mensaje),"_blank","noopener,noreferrer");
 }
@@ -2415,7 +2444,8 @@ function vNuevo(){
    const entregaUI=`${ukiNuevoTipoEntrega(D.modalidad)}${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
   return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
-  ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI('uki'):""}
+  ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI(ukiMarcaPedidoRomo(D)?'romo':'uki'):""}
+  ${ukiMarcaPedidoRomo(D)?'<p class="mini-help">ROMO · Se guarda en la caja de Uki La Serena. Si llegó por WhatsApp, verifica que no esté ya registrado ni cobrado en la caja anterior.</p>':''}
   ${nuevoNormal?ukiNuevoModosIngresoUI()+ukiNuevoAccionesUI():ukiVistaBorradores()}
   ${!nuevoNormal?`<details class="uki-modos-ingreso" ${revisandoSolicitud?'':'open'} style="${D.editando?'display:none;':'margin:10px 0'}"><summary><b>Ver mensaje original</b></summary>`:''}
   ${retiro?'':modoNuevo==='whatsapp'&&nuevoNormal?ukiNuevoPegarWhatsAppUI():modoNuevo==='whatsapp'?`<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" oninput="D.texto=this.value" onpaste="setTimeout(()=>{const el=document.getElementById('pegaTxt');if(el){D.texto=el.value;leerTextoD();}},150)">${esc(D.texto)}</textarea>${revisandoSolicitud?'':'<button class="big" onclick="leerTextoD()">Procesar pedido pegado</button>'}${revisandoSolicitud?'':ukiWhatsAppGuardarSolicitudBoton()}<p class="muted">Revisa nombre, WhatsApp, código de carta, productos, precio y delivery. Como solicitud no suma ventas.</p></div>`:`<div class="mini-help">Agrega los datos del pedido manualmente en el formulario siguiente.</div>`}
@@ -2894,6 +2924,7 @@ items:(p.productos||[]).map(pr=>({nombre:pr.nombre,cant:pr.cantidad,precio:pr.pr
  for(const [key,flag,medio] of [['pagosProductos','mixtoProductos','medio'],['pagosEnvio','mixtoEnvio','medioEnvio']]){
   if(Array.isArray(D[key])&&D[key].length===1){D[medio]=D[key][0].medio||D[medio];D[key]=[];D[flag]=false;}
  }
+ if(ukiMarcaPedidoRomo(p))D.marcaCarta='romo';
  for(const campo of ['cartaSolicitudRemotaId','seguimientoSolicitudId']){
   if(p[campo])D[campo]=String(p[campo]);
  }
@@ -3122,7 +3153,7 @@ function ukiAbrirTimbrePedido(id,comoImagen=false){
  const evento=ukiAnotarEventoTimbre(p,"whatsapp_abierto");
  p.timbreWhatsAppAbiertoEn=evento.fecha;p.timbreWhatsAppAbiertoPor=evento.responsable;
  void guardarEnLocalStorage();
- window.open("https://wa.me/"+numero+"?text="+encodeURIComponent(ukiTimbreTextoPedido(p.cliente,cantidad)),"_blank","noopener,noreferrer");
+ window.open("https://wa.me/"+numero+"?text="+encodeURIComponent(ukiTimbreTextoPedido(p.cliente,cantidad,ukiTimbreMarcaPedido(p))),"_blank","noopener,noreferrer");
 }
 function ukiTimbrePedidoUI(p){
  if(!ukiPedidoDaTimbre(p))return "";
@@ -4164,10 +4195,11 @@ function vCaja(){
   const active=CAJA_TABS.find(x=>x[0]===cajaTab)||CAJA_TABS[0];
   const content=({resumen:vCajaResumen,movimientos:vMovimientos,precierre:vPrecierrePorMarca,cierre:vCierrePorMarca,historial:vHistorialPorMarca,semana:vReportes,acumulada:()=>
    (window.ukiCajaAcumuladaVista?.()||'<div class="card">Preparando Caja acumulada en efectivo…</div>')+
-   (typeof ukiRomoCajaAcumuladaTarjeta==='function'?ukiRomoCajaAcumuladaTarjeta():'')})[active[0]]();
+   (!ukiRomoCajaUnicaActiva&&typeof ukiRomoCajaAcumuladaTarjeta==='function'?ukiRomoCajaAcumuladaTarjeta():'')})[active[0]]();
   const romo=S.suc==='Uki La Serena'&&movimientoMarca==='romo';
   const turnoRomo=romo?(active[0]==='precierre'?ukiRomoPrecierre?.data?.caja:ukiRomoResumenTurnoDetalle?.info):null;
-  const titulo=active[0]==='historial'?'Historial · '+(romo?'Romo':'Uki'):
+  const titulo=ukiRomoCajaUnicaActiva?(active[0]==='historial'?'Historial · Uki y Romo':'Caja compartida · Uki y Romo · '+fechaOperativaActual()):
+   active[0]==='historial'?'Historial · '+(romo?'Romo':'Uki'):
    romo&&['resumen','cierre','precierre'].includes(active[0])?(turnoRomo?.estado==='abierto'?'Turno abierto · '+turnoRomo.fecha:
     turnoRomo?.estado==='cerrado'?'Sin turno abierto · Romo':'Romo’s Sushi La Serena'):'Turno abierto · '+fechaOperativaActual();
   return `<div class="section-head"><h2>Caja</h2><p>${esc(titulo)}</p></div>
@@ -4446,13 +4478,13 @@ function vReportes(){
  const ajustes=(S.ajustesHistoricos||[]).filter(a=>a.suc===S.suc&&a.tipo==="pedido_olvidado"&&a.fechaOperativa>=desde&&a.fechaOperativa<=hasta);
  const ajusteTotal=ajustes.reduce((n,a)=>n+(Number(a.recibidoUki)||0),0);
  const fechas='<div class="card"><h2>📊 Reportes de '+esc(S.suc)+'</h2>'+
-   (typeof ukiRomoSelectorReportes==='function'?ukiRomoSelectorReportes():'')+
+   (!ukiRomoCajaUnicaActiva&&typeof ukiRomoSelectorReportes==='function'?ukiRomoSelectorReportes():'')+
    '<p class="muted">Consulta cierres guardados por día, semana o mes. No altera la caja ni incluye ventas del turno todavía abierto.</p>'+
    '<div class="chips">'+[["dia","Día"],["semana","Semana"],["mes","Mes"]].map(([k,l])=>
      '<button class="chip'+(reportesPeriodo===k?' on':'')+'" type="button" onclick="cambiarReportesPeriodo(\''+k+'\')">'+l+'</button>').join("")+'</div>'+
    '<label>Elegir fecha de referencia</label><input type="date" value="'+esc(fecha)+'" onchange="actualizarSemana(this.value)">'+
    '<p class="muted">Período: <b>'+esc(desde)+' al '+esc(hasta)+'</b></p></div>';
- if(ukiMesaBranch()==='serena'&&typeof ukiRomoMarcaReporte!=='undefined'&&ukiRomoMarcaReporte==='romo')
+  if(!ukiRomoCajaUnicaActiva&&ukiMesaBranch()==='serena'&&typeof ukiRomoMarcaReporte!=='undefined'&&ukiRomoMarcaReporte==='romo')
   return fechas+ukiRomoReporteVista(desde,hasta);
  if(!cierres.length)return fechas+ukiStatsProductosUI(desde,hasta)+ukiReportePropinasPeriodoUI()+'<div class="card"><p>No hay cierres confirmados para este período. El turno abierto no se suma a las ventas de cierres.</p></div>';
  const resumen='<div class="card"><h2>Resumen del período</h2>'+
@@ -4614,7 +4646,8 @@ function ukiAuditoriaTimbresUI(){
   '</details>';
 }
 function vCajaResumen(){
-  const selector=S.suc==='Uki La Serena'?`<section class="card${movimientoMarca==='romo'?' uki-movimientos-romo':''}"><div class="sub-tabs" role="group" aria-label="Marca del resumen">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div></section>`:'';
+  if(ukiRomoCajaUnicaActiva)movimientoMarca='uki';
+  const selector=!ukiRomoCajaUnicaActiva&&S.suc==='Uki La Serena'?`<section class="card${movimientoMarca==='romo'?' uki-movimientos-romo':''}"><div class="sub-tabs" role="group" aria-label="Marca del resumen">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div></section>`:'';
   if(S.suc==='Uki La Serena'&&movimientoMarca==='romo')return selector+ukiRomoResumenTurnoVista();
   const t=totales(), caja=cajaDelDia();
   return selector+`<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
@@ -4625,8 +4658,9 @@ function vCajaResumen(){
 `;
 }
 function vMovimientos(){
+  if(ukiRomoCajaUnicaActiva)movimientoMarca='uki';
   const serena=S.suc==='Uki La Serena',romo=serena&&movimientoMarca==='romo';
-  const selector=serena?`<div class="sub-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px" role="group" aria-label="Marca de los movimientos">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div>`:'';
+  const selector=serena&&!ukiRomoCajaUnicaActiva?`<div class="sub-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px" role="group" aria-label="Marca de los movimientos">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div>`:'';
   const nav=`<div class="card uki-navegacion-compacta uki-navegacion-movimientos${romo?' uki-movimientos-romo':''}"><h2>Movimientos del turno${romo?' · Romo':''}</h2>${selector}<div class="movement-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px" role="group" aria-label="Tipos de movimiento visibles">${MOV_TABS.map(([k,l])=>`<button type="button" class="${movimientoTab===k?'selected':''}" aria-pressed="${movimientoTab===k}" onclick="cambiarMovimientoTab('${k}')">${l}</button>`).join('')}</div></div>`;
   if(romo)return nav+ukiRomoMovimientosVista();
   // Reutiliza intactas las siete tarjetas de movimientos de vRegistros.
@@ -4730,6 +4764,7 @@ function ukiCobrosExternosTurno(t){
 function ukiDeliveryParaRepartidor(p){
  const envio=Number(p?.envio)||0;
  if(p?.suc!=='Uki La Serena'||p.modalidad!=='Delivery'||envio<1300)return envio;
+ if(p.marcaCarta==='romo'&&p.tarifaCartaConRecargo===envio)return envio-300;
  const texto=String(p.textoOriginal||'');
  if(!esMensajeCartaUki(texto))return envio;
  const cargo=texto.match(/^Delivery:[ 	]*\$([0-9][0-9.]*)[ 	]*\r?\nAjuste de tarifa de La Serena incluido: \$300[ 	]*\r?\nTotal con delivery:/m);
@@ -4774,7 +4809,7 @@ function ukiGastosTurnoVisible(t){
    '</details>';
 }
 function ukiSelectorMarcaCierre(label){
- if(S.suc!=='Uki La Serena')return '';
+ if(S.suc!=='Uki La Serena'||ukiRomoCajaUnicaActiva)return '';
  return '<section class="card'+(movimientoMarca==='romo'?' uki-movimientos-romo':'')+'"><div class="sub-tabs" role="group" aria-label="'+esc(label)+'">'+
   [['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([id,label])=>'<button type="button" class="'+(movimientoMarca===id?'selected':'')+
    '" aria-pressed="'+(movimientoMarca===id)+'" onclick="ukiElegirMarcaMovimientos(\''+id+'\')">'+label+'</button>').join('')+'</div></section>';
@@ -4915,7 +4950,7 @@ function renderIncidencia(x,contexto="lista"){
 }
 // Categorías visuales: no cambian ni el estado del pedido ni su caja.
 let filtroCategoriaPedidos="todos";
-let filtroMarcaPedidos='uki';
+let filtroMarcaPedidos='todas';
 function ukiFiltrarMarcaPedidos(marca){
  if(S.suc!=='Uki La Serena'||!['todas','uki','romo'].includes(marca))return;
  filtroMarcaPedidos=marca;render();
@@ -5713,8 +5748,8 @@ function vPedidos(){
   const fechaTurno=fechaOperativaActual();
   const serena=S.suc==='Uki La Serena',marca=serena?filtroMarcaPedidos:'todas';
   const mostrarUki=marca!=='romo',mostrarRomo=serena&&marca!=='uki';
-  const fechaVista=marca==='romo'?ukiRomoFechaTurnoActual():fechaTurno;
-  const pedidos=mostrarUki?pedidosSuc():[];
+  const fechaVista=marca==='romo'&&!ukiRomoCajaUnicaActiva?ukiRomoFechaTurnoActual():fechaTurno;
+  const pedidos=pedidosSuc().filter(p=>ukiMarcaPedidoRomo(p)?mostrarRomo:mostrarUki);
   const buscando=!!(filtroCodigoCarta||filtroDiaPedidos);
   const apartados=buscando||pedidosArchivoDia?new Set():ukiPruebasRegimientoApartadas(S.suc,pedidos);
   const todos=pedidos.filter(p=>{
@@ -5738,7 +5773,7 @@ function vPedidos(){
   const erroresPedidos=new Set((S.incidencias||[]).filter(x=>x.suc===S.suc).map(x=>x.pedidoId));
   // Solicitudes sin aceptar se clasifican sin convertirlas en ventas o timbres.
   // Las aceptadas ya existen en S.pedidos: no mostrarlas ni sumarlas otra vez.
-  const solicitudes=(mostrarUki?ukiWhatsAppSolicitudesSucursal():[]).filter(s=>{
+  const solicitudes=ukiWhatsAppSolicitudesSucursal().filter(s=>ukiMarcaPedidoRomo(s.datos)?mostrarRomo:mostrarUki).filter(s=>{
     if(s.estado==="aceptada")return false;
     const ms=Number(s.creadoEn)||new Date(s.fechaISO||"").getTime()||0;
     const registro={...s,registradoEn:ms};
@@ -5759,7 +5794,8 @@ function vPedidos(){
   const visiblesSolicitudes=solicitudesActivas.filter(s=>solicitudEnCategoria(s,filtroCategoriaPedidos));
   // Los rechazos de jornadas anteriores no ocupan la bandeja del turno abierto.
   // Los pendientes viejos siguen visibles hasta que se resuelvan, sin transformarse en ventas.
-  const remotasTodas=(mostrarUki&&!buscando&&!pedidosArchivoDia?ukiCartaRemotasSucursal():[]).filter(r=>r.estado==='pendiente'||r.estado==='rechazada');
+  const remotasTodas=(!buscando&&!pedidosArchivoDia?ukiCartaRemotasSucursal():[]).filter(r=>
+    (r.marca_carta==='romo'?mostrarRomo:mostrarUki)&&(r.estado==='pendiente'||r.estado==='rechazada'));
   const remotasTurno=remotasTodas.filter(r=>{
     if(r.estado==='pendiente')return true;
     const recibido=Date.parse(r.creado_en||'');
@@ -5822,7 +5858,7 @@ function vPedidos(){
   const titulo=buscando?"Resultados de búsqueda":pedidosArchivoDia?"Pedidos del turno "+pedidosArchivoDia:"Pedidos del turno · "+fechaVista;
   return `<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
   ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['uki','Uki La Serena'],['romo','Romo'],['todas','Ambas marcas']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
-  ${mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista completa de Romo.</p>':''}
+  ${!ukiRomoCajaUnicaActiva&&(mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista anterior de Romo.</p>':'')||''}
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
     <div class="uki-urgentes-titulo">🔔 ${prioridadCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
     <p class="uki-urgentes-subtitulo">Revisa el WhatsApp recibido y acepta o rechaza. No se suman a ventas, caja ni timbres hasta registrar el pedido.</p>
@@ -5859,7 +5895,7 @@ function vPedidos(){
   </details>
   <details class="card uki-bloque-incidencias" ${erroresAbiertos?'open':''}><summary onclick="erroresAbiertos=!erroresAbiertos"><b>⚠️ Errores e incidencias</b> · ${pendientes} pendientes</summary><label>Buscar errores por dia de reporte</label><input id="diaErrorFiltro" type="date" value="${esc(filtroDiaIncidencias)}"><button class="sm ok" onclick="aplicarDiaIncidencias()">Buscar errores</button><p class="muted">Los reportes se conservan aunque se cierre la caja del dia.</p>${incidencias.length?incidencias.map(x=>renderIncidencia(x,"lista")).join(""):"<p class='muted'>No hay errores para esta busqueda.</p>"}</details>
   ${unificados.map(({p,marca})=>marca==='romo'?ukiRomoCardRegistrada(p):`<details data-uki-pedido-id="${p.id}" class="card order-card ${p.estado==="Cancelado"?"uki-pedido-cancelado":p.esPremio?"uki-pedido-premio":p.estado==="Entregado"&&p.pagado?"uki-pedido-entregado":p.pagado?"uki-pedido-pagado":"uki-pedido-cobrar"}">
-    ${ukiPedidoResumenCompartido({referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
+    ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),total:p.total,
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
@@ -6084,6 +6120,8 @@ function ukiPedidoTrasRectificarParaConfirmarQA(sucursal,d,recibo,firma){
 async function ndGuardar(){
  if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado())return;
  if(typeof ukiRomoManualActual==='function'&&ukiRomoManualActual())return ukiRomoGuardarFormulario();
+ if(!D.editando&&ukiRomoExisteEnCajaAnterior(D))
+  return aviso('Este pedido ya aparece en la bandeja anterior de Romo. Revísalo allí antes de registrarlo en Uki para no duplicarlo.');
  if(D.retiroRapido&&!ukiRetiroValidarAntesGuardar())return;
  if(ukiGuardadoSolicitudEnCurso||ukiQRComprobandoCobro)return;
  ukiGuardadoSolicitudEnCurso=true;
@@ -6385,6 +6423,11 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   const {numero:numeroTurno,clave:turnoClave}=ukiTurnoFolioActual();
   const idNuevo=S.nextId++;
   const nuevoPedido={id:idNuevo,numeroTurno,turnoClave,suc:S.suc,fechaISO:D.fecha,registradoEn:Date.now(),...(D.retiroRapido?{retiroRapido:true,cocinaMinutos:D.cocinaMinutos??null,salsasIncluidasRetiro:ukiRetiroSeleccionSalsas().filter(x=>x.cantidad>0)}:{}),cliente:D.cliente,telefono:D.telefono||"",codigoCarta:D.codigoCarta||"",codigoCliente:D.codigoCliente||"",cartaSolicitudRemotaId:String(D.cartaSolicitudRemotaId||""),cartaReservaToken:String(D.cartaReservaToken||""),qrSolicitudes:Array.isArray(D.qrSolicitudes)?[...new Set(D.qrSolicitudes)]:[],sucursalCarta:D.sucursalCarta||"",mesaReferencia:D.modalidad==="Consumo en local"?String(D.mesaReferencia||"").trim():"",modalidad:D.modalidad,envio:envio,kmRecorrido,medio:D.medio,medioEnvio:D.medioEnvio,...datosPago,pagado:D.pagado,estado:"Pendiente",productos:D.items.filter(x=>x.nombre).map(x=>({nombre:x.nombre,cantidad:x.cant,precioUnit:x.precio,detalle:x.det,...ukiDatosCatalogoItem(x)})),total:total,subtotal:sub,propina:propina,propinaModo:D.propinaModo,medioPropina:D.medioPropina,textoOriginal:D.texto,esPremio:false};
+  if(ukiMarcaPedidoRomo(D)){
+   nuevoPedido.marcaCarta='romo';
+   if(D.cartaSolicitudRemotaId&&envio>=1300&&D.tarifaCartaConRecargo===envio)nuevoPedido.tarifaCartaConRecargo=envio;
+  }
+  if(nuevoPedido.marcaCarta==='romo')filtroMarcaPedidos='todas';
   if(D.pagado&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true)ukiSeguimientoAnotarManualQA(nuevoPedido,D);
   S.pedidos.push(nuevoPedido);
   // Incluso si el pago se desmarcó tras enviar WhatsApp, conservar la marca enviada.
@@ -7590,7 +7633,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-romo-en-vivo" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-romo-caja-uki" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
