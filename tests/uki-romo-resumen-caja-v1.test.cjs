@@ -158,3 +158,15 @@ test('Un turno de Uki prepara Romo y muestra una sola entrada a Pedidos',async()
  assert.match(ctx.vInicioTrabajador(),/Iniciar turno · Uki y Romo[\s\S]+una sola vez/);
  assert.equal(await ctx.ukiRomoVincularTurnoAgendador(),null);
 });
+
+test('El cálculo del repartidor descuenta solo el ajuste verificado de la carta de Uki La Serena',()=>{
+ const {ctx}=inicial();
+ vm.runInContext(html.slice(html.indexOf('function esMensajeCartaUki('),html.indexOf('function extraerMensajeCartaUki('))+
+  html.slice(html.indexOf('function ukiDeliveryParaRepartidor('),html.indexOf('function ukiDesgloseDeliverysTurno(')),ctx);
+ const p={suc:'Uki La Serena',modalidad:'Delivery',envio:1800,textoOriginal:'*UKI SUSHI*\nN.º de pedido: 111\nDelivery: $1.800\nAjuste de tarifa de La Serena incluido: $300\nTotal con delivery: $9.800'};
+ assert.equal(ctx.ukiDeliveryParaRepartidor(p),1500);
+ assert.equal(p.envio,1800);
+ assert.equal(ctx.ukiDeliveryParaRepartidor({...p,suc:'Uki Regimiento Arica'}),1800);
+ assert.equal(ctx.ukiDeliveryParaRepartidor({...p,envio:1900}),1900);
+ assert.equal(ctx.ukiDeliveryParaRepartidor({...p,textoOriginal:''}),1800);
+});

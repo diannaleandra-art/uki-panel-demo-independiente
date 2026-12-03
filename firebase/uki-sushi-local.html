@@ -4114,7 +4114,7 @@ function totales(){
      a+Math.max(0,(Number(x.envio)||0)-ukiMontoEnvioOtroLocal(x,Number(x.envio)||0,Number(x.subtotal)||0)),0);
   const enviosCobradosOtroLocal=pag.reduce((a,x)=>a+
      ukiMontoEnvioOtroLocal(x,Number(x.envio)||0,Number(x.subtotal)||0),0);
-  const enviosPedidos=dels.reduce((a,x)=>a+(Number(x.envio)||0),0);
+  const enviosPedidos=dels.reduce((a,x)=>a+ukiDeliveryParaRepartidor(x),0);
   const envios=enviosPedidos+enviosManuales;
   const nDeliv=dels.length+dms.length;
   const gastos=delSucHoy(S.gastos),retiros=delSucHoy(S.retiros),propinas=delSucHoy(S.propinas);
@@ -4138,7 +4138,7 @@ function totales(){
     n:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.esPremio).length,
     dels,cancelados:pedidos.filter(x=>x.estado==="Cancelado").length,pagadosN:pag.length,
     pendientesN:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.pagado&&!x.esPremio).length,
-    delsConManuales:dels.map(x=>({id:x.id,cliente:x.cliente,envio:x.envio||0,medio:x.medioEnvio||x.medio}))
+    delsConManuales:dels.map(x=>({id:x.id,cliente:x.cliente,envio:ukiDeliveryParaRepartidor(x),medio:x.medioEnvio||x.medio}))
        .concat(dms.map(d=>({id:"M"+d.id,cliente:d.cliente||"Manual",envio:d.monto,medio:d.medio})))
   };
 }
@@ -4727,17 +4727,25 @@ function ukiCobrosExternosTurno(t){
 }
 
 // Detalle del turno: usa exactamente las mismas fuentes que el resumen, sin tocar registros ni montos.
+function ukiDeliveryParaRepartidor(p){
+ const envio=Number(p?.envio)||0;
+ if(p?.suc!=='Uki La Serena'||p.modalidad!=='Delivery'||envio<1300)return envio;
+ const texto=String(p.textoOriginal||'');
+ if(!esMensajeCartaUki(texto))return envio;
+ const cargo=texto.match(/^Delivery:[ 	]*\$([0-9][0-9.]*)[ 	]*\r?\nAjuste de tarifa de La Serena incluido: \$300[ 	]*\r?\nTotal con delivery:/m);
+ return cargo&&Number(cargo[1].replace(/\./g,''))===envio?envio-300:envio;
+}
 function ukiDesgloseDeliverysTurno(t){
  const pedidos=t.dels||[];
  const manuales=delSucHoy(S.deliveriesManuales);
- const pedidosTotal=pedidos.reduce((n,p)=>n+(Number(p.envio)||0),0);
+ const pedidosTotal=pedidos.reduce((n,p)=>n+ukiDeliveryParaRepartidor(p),0);
  const manualesTotal=manuales.reduce((n,d)=>n+(Number(d.monto)||0),0);
  const descuadre=pedidos.length+manuales.length!==t.nDeliv||pedidosTotal+manualesTotal!==t.envios;
  const filasPedidos=pedidos.map(p=>{
   const externo=ukiMontoEnvioOtroLocal(p,Number(p.envio)||0,Number(p.subtotal)||0);
   const referencia="Interno #"+p.id+(p.codigoCarta?" · Carta #"+p.codigoCarta:"");
   const cobro=externo>0?" · delivery cobrado en "+(p.localPagoExterno||"otro local")+" "+fmt(externo):"";
-  return row(referencia+" · "+(p.cliente||"Sin nombre")+" · "+(p.estado||"Sin estado")+cobro,fmt(Number(p.envio)||0));
+  return row(referencia+" · "+(p.cliente||"Sin nombre")+" · "+(p.estado||"Sin estado")+cobro,fmt(ukiDeliveryParaRepartidor(p)));
  }).join("");
  const filasManuales=manuales.map(d=>row("Manual · "+(d.cliente||"Sin nombre")+(d.nota?" · "+d.nota:""),fmt(Number(d.monto)||0))).join("");
  return '<details class="card" style="border:1px solid var(--accent)"><summary style="cursor:pointer;font-weight:700">🛵 Ver los '+t.nDeliv+' deliverys uno por uno</summary>'+
