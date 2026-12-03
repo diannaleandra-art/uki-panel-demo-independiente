@@ -3,6 +3,7 @@
  * No modificar ventas/cierres hasta "Guardar pedido" y nube sincronizada.
  */
 const UKI_CARTA_REMOTAS_API='https://uki-sushi-pedidos.vercel.app/api/carta-solicitudes-live';
+const UKI_ROMO_EVENTOS_API='https://romos-sushi-panel.vercel.app/api/romo-bandeja-eventos';
 let ukiCartaRemotaActiva=null;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiRomoResumenSerena=[];
@@ -1189,6 +1190,7 @@ async function ukiRomoPedirCajaSerena(action,id,extra={}){
  return data;
 }
 function ukiRomoCerrarSesionSerena(){
+ ukiRomoDetenerEventos(true);
  ukiRomoSesionSerena++;
  ukiRomoResumenTurnoDetalle=null;
  ukiRomoBorradorCierre=null;ukiRomoGuardandoPlan=false;
@@ -2278,18 +2280,21 @@ function ukiCartaRefrescoSilencioso(){
  });
  return ukiCartaRefrescoPantalla;
 }
-async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}){
+async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,soloUki=false}={}){
  if(!S.suc||ukiCartaRemotas.busy||document.body.classList.contains('uki-operativo-bloqueado'))return;
  const branch=ukiMesaBranch();if(!branch)return;
+ if(branch==='serena')void ukiRomoAbrirEventos();
+ const incluirRomo=branch==='serena'&&!soloUki;
+ if(incluirRomo)ukiRomoUltimaConsulta=Date.now();
  const sesionRomo=ukiRomoSesionSerena;
  const presentacion=ukiCartaRefrescoSilencioso();
- let leidas=null;
+ let leidas=null,romoConfirmado=false;
  const firma=()=>JSON.stringify([ukiCartaRemotas.branch,ukiCartaRemotas.rows,ukiCartaRemotas.status,ukiRomoResumenSerena,ukiRomoActivosSerena,ukiRomoRechazadosSerena,ukiRomoPuedeAceptarSerena,ukiRomoCierreSerena,ukiRomoTurnoCompleto]);
  const antes=firma();
  ukiCartaRemotas.busy=true;ukiCartaRemotas.used=true;
  try{
   const token=await ukiCartaApiSesion();
-  const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch),{
+  const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch)+(soloUki&&branch==='serena'?'&modo=solo-uki':''),{
    headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
   });
   const data=await r.json().catch(()=>({}));
@@ -2299,13 +2304,16 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
   if(Number.isFinite(horaServidor))ukiCartaReservaDesfaseServidorQA=horaServidor-Date.now();
   if(branch===ukiMesaBranch()&&sesionRomo===ukiRomoSesionSerena){
    ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
+   if(incluirRomo){
     ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
-   ukiRomoActivosSerena=ukiRomoResumenDeLaSerena(romo,branch,'aceptada');
-   ukiRomoRechazadosSerena=ukiRomoResumenDeLaSerena(romo,branch,'rechazada');
-   ukiRomoCierreSerena=romo?.cierre??null;
-   ukiRomoTurnoCompleto=romo?.turnoCompleto===true;
-   ukiRomoPuedeManualSerena=romo?.puedeManual===true;
-    ukiRomoPuedeAceptarSerena=branch==='serena'&&romo?.ok===true&&romo?.puedeAceptar===true;
+    ukiRomoActivosSerena=ukiRomoResumenDeLaSerena(romo,branch,'aceptada');
+    ukiRomoRechazadosSerena=ukiRomoResumenDeLaSerena(romo,branch,'rechazada');
+    ukiRomoCierreSerena=romo?.cierre??null;
+    ukiRomoTurnoCompleto=romo?.turnoCompleto===true;
+    ukiRomoPuedeManualSerena=romo?.puedeManual===true;
+    ukiRomoPuedeAceptarSerena=romo?.ok===true&&romo?.puedeAceptar===true;
+    romoConfirmado=romo?.ok===true;
+   }
    ukiCartaRemotas.branch=branch;
    ukiCartaRemotas.status=ukiCartaRemotas.rows.filter(x=>x.estado==='pendiente').length+
     ' solicitud(es) pendientes. Comprueba que el WhatsApp del cliente también haya llegado.';
@@ -2319,12 +2327,14 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
    if(sinVinculo)ukiCartaRemotas.status+=' · '+sinVinculo+' aceptada(s) por revisar tras sincronizar la caja.';
   }
  }catch(e){if(S.suc&&branch===ukiMesaBranch()&&sesionRomo===ukiRomoSesionSerena){
-  ukiRomoResumenSerena=[];
-  ukiRomoActivosSerena=[];
-  ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
-  ukiRomoTurnoCompleto=false;
-  ukiRomoPuedeManualSerena=false;
-  ukiRomoPuedeAceptarSerena=false;
+  if(incluirRomo){
+   ukiRomoResumenSerena=[];
+   ukiRomoActivosSerena=[];
+   ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
+   ukiRomoTurnoCompleto=false;
+   ukiRomoPuedeManualSerena=false;
+   ukiRomoPuedeAceptarSerena=false;
+  }
   ukiCartaRemotas.status='Recepción de carta no disponible: '+String(e?.message||e);
  }}
  finally{
@@ -2333,6 +2343,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false}={}
  }
  // Conserva la conciliación existente solo en bandeja libre. La consulta de fondo no hace PATCH.
  if(!soloLectura&&S.vista==='pedidos'&&!presentacion?.blocked())void ukiCartaConfirmarRespaldados();
+ return romoConfirmado;
 }
 // Comprobación estricta del cierre: no usar una copia antigua de la bandeja.
 // Si no hay red o autorización, NO declarar que faltan cero solicitudes.
@@ -2501,6 +2512,101 @@ async function ukiCartaRemotaRechazar(id){
   aviso('Solicitud rechazada y archivada, sin registrar venta.');
  }catch(e){aviso('No se pudo rechazar: '+String(e?.message||e))}
 }
+// Romo escucha cambios confirmados. El timer normal conserva la consulta de
+// Uki, y solo vuelve a consultar Romo como respaldo si se cae la escucha.
+let ukiRomoCanal=null,ukiRomoReconexion=null,ukiRomoEventosFallos=0,ukiRomoUltimaConsulta=0;
+let ukiRomoRevisionVista=null,ukiRomoRevisionAvisada=null,ukiRomoEventoPendiente=null,ukiRomoEventoConsultando=false;
+const ukiRomoPuedeEscuchar=()=>S.suc&&ukiMesaBranch()==='serena'&&document.visibilityState!=='hidden'&&
+ !document.body.classList.contains('uki-operativo-bloqueado');
+function ukiRomoDetenerEventos(limpiar=false){
+ clearTimeout(ukiRomoReconexion);ukiRomoReconexion=null;
+ clearTimeout(ukiRomoEventoPendiente);ukiRomoEventoPendiente=null;
+ const actual=ukiRomoCanal;ukiRomoCanal=null;actual?.control.abort();
+ if(limpiar){
+  ukiRomoRevisionVista=null;ukiRomoRevisionAvisada=null;ukiRomoUltimaConsulta=0;ukiRomoEventosFallos=0;
+ }
+}
+function ukiRomoProgramarCambio(demora=75){
+ if(ukiRomoEventoPendiente||ukiRomoEventoConsultando||!ukiRomoPuedeEscuchar()||
+    !ukiRomoRevisionAvisada||ukiRomoRevisionAvisada===ukiRomoRevisionVista)return;
+ ukiRomoEventoPendiente=setTimeout(async()=>{
+  ukiRomoEventoPendiente=null;
+  if(!ukiRomoPuedeEscuchar()||!ukiRomoRevisionAvisada||ukiRomoRevisionAvisada===ukiRomoRevisionVista)return;
+  if(ukiCartaRemotas.busy)return ukiRomoProgramarCambio(300);
+  const sesion=ukiRomoSesionSerena,rev=ukiRomoRevisionAvisada;
+  ukiRomoEventoConsultando=true;
+  let ok=false;
+  try{
+   ok=await ukiCartaRemotasActualizar(true,{soloLectura:true});
+   if(ok&&sesion===ukiRomoSesionSerena)ukiRomoRevisionVista=rev;
+  }finally{
+   ukiRomoEventoConsultando=false;
+   ukiRomoProgramarCambio(ok?75:30000);
+  }
+ },demora);
+}
+async function ukiRomoAbrirEventos(){
+ if(ukiRomoCanal||ukiRomoReconexion||!ukiRomoPuedeEscuchar())return;
+ const actual=ukiRomoCanal={control:new AbortController(),enLinea:false};
+ const signal=actual.control.signal;
+ const vigente=()=>ukiRomoCanal===actual&&ukiRomoPuedeEscuchar();
+ let reloj,lector;
+ const watchdog=ms=>{clearTimeout(reloj);reloj=setTimeout(()=>actual.control.abort(),ms);};
+ try{
+  watchdog(15000);
+  const token=await ukiCartaApiSesion();
+  if(!vigente()||signal.aborted)return;
+  const ticket=await fetch(UKI_CARTA_REMOTAS_API+'?branch=serena&modo=romo-en-vivo',{
+   headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal
+  });
+  if(!ticket.ok)return;
+  const cred=await ticket.json();
+  if(!vigente()||!/^[A-Za-z0-9.]{1,175}$/.test(cred?.evento||''))return;
+  const stream=await fetch(UKI_ROMO_EVENTOS_API,{headers:{Authorization:'Bearer '+cred.evento},
+   cache:'no-store',redirect:'error',signal});
+  if(!stream.ok||!stream.body||!stream.headers.get('Content-Type')?.startsWith('text/event-stream'))return;
+  lector=stream.body.getReader();
+  const decoder=new TextDecoder();
+  let pendiente='';
+  while(vigente()){
+   const {done,value}=await lector.read();
+   if(done||!vigente())break;
+   watchdog(38000);
+   pendiente+=decoder.decode(value,{stream:true});
+   if(pendiente.length>4000)return;
+   let sep;
+   while((sep=pendiente.indexOf('\n\n'))!==-1){
+    const frame=pendiente.slice(0,sep);pendiente=pendiente.slice(sep+2);
+    if(frame.startsWith('event: no-disponible'))return;
+    const cambio=/^event: cambio\ndata: ([a-f0-9]{64})$/.exec(frame);
+    if(!cambio)continue;
+    actual.enLinea=true;ukiRomoEventosFallos=0;
+    ukiRomoRevisionAvisada=cambio[1];ukiRomoProgramarCambio();
+   }
+  }
+ }catch{/* Mantener la consulta de respaldo cuando no haya conexión en vivo. */}
+ finally{
+  clearTimeout(reloj);actual.control.abort();
+  if(lector)void lector.cancel().catch(()=>{});
+  if(ukiRomoCanal===actual){
+   ukiRomoCanal=null;
+   if(ukiRomoPuedeEscuchar()){
+    const pasos=[3000,10000,30000,60000,120000];
+    const esperar=actual.enLinea?1000:pasos[Math.min(ukiRomoEventosFallos++,pasos.length-1)];
+    ukiRomoReconexion=setTimeout(()=>{ukiRomoReconexion=null;void ukiRomoAbrirEventos();},esperar);
+   }
+  }
+ }
+}
 // La lectura se puede hacer durante un cobro; el refresco visual espera.
-setInterval(()=>{if(S.suc&&!ukiCartaRemotas.busy&&document.visibilityState!=='hidden')
- void ukiCartaRemotasActualizar(true);},30000);
+setInterval(()=>{
+ if(!S.suc||document.visibilityState==='hidden')return;
+ void ukiRomoAbrirEventos();
+ if(!ukiCartaRemotas.busy)
+  void ukiCartaRemotasActualizar(true,{soloUki:ukiMesaBranch()==='serena'&&
+   (ukiRomoCanal?.enLinea===true||Date.now()-ukiRomoUltimaConsulta<120000)});
+},30000);
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden')ukiRomoDetenerEventos();
+ else void ukiRomoAbrirEventos();
+});
