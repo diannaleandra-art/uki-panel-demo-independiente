@@ -8,7 +8,7 @@ test('Caja y Cierre dan acceso al mismo detalle de Romo sin sustituir el resumen
   ukiMesaBranch:()=>'serena',esc:v=>String(v??'').replaceAll('<','&lt;'),fmt:v=>'$'+v,
   totales:()=>({ventaCorregida:7000}),cajaDelDia:()=>({}),ukiCobrosExternosTurno:()=>'',ukiAuditoriaPagosUI:()=>'',ukiAuditoriaTimbresUI:()=>''});
  vm.runInContext(html.split('\n').find(s=>s.startsWith('const row='))+'\n'+js+'\n'+bloque,ctx);
- const data={estado:'abierto',fecha:'2026-12-03',venta:15000,ventaSinDelivery:12500,efectivoEsperado:8000,final:12000,medios:{Efectivo:15000},
+ const data={id:'10000000-0000-4000-8000-000000000001',estado:'abierto',fecha:'2026-12-03',venta:15000,ventaSinDelivery:12500,efectivoEsperado:8000,final:12000,medios:{Efectivo:15000},
   registrados:2,pagados:1,porCobrar:1,porEntregar:1,gastos:{gastos:1000,gastosEfectivo:1000,repartidorDia:2000,repartidorAnterior:0,retiros:0},
   complementos:{propinas:150},extra:{apps:{},chicaInicial:1000,chicaGastos:500},movimientos:[{tipo:'gasto',concepto:'Palta',medio:'Efectivo',monto:1000}],
   delivery:{pedidos:[{folio:2,cliente:'<Cliente>',monto:2500}],manuales:[{tipo:'delivery-manual',concepto:'Ruta',monto:1500}],
@@ -21,5 +21,17 @@ test('Caja y Cierre dan acceso al mismo detalle de Romo sin sustituir el resumen
  ctx.movimientoMarca='uki';assert.match(ctx.vCajaResumen(),/Resumen de hoy/);
  assert.doesNotMatch(ctx.vCajaResumen(),/Palta/);
  ctx.movimientoMarca='romo';ctx.S.suc='Uki Regimiento Arica';assert.doesNotMatch(ctx.vCajaResumen(),/Marca del resumen|Romo/);
- assert.match(ctx.ukiRomoResumenEnCierre({medios:{}}),/Ver detalle de delivery y movimientos de Romo/);
+ assert.match(ctx.ukiRomoResumenTurnoVista({cierre:true}),/Cierre · Romo’s Sushi La Serena[\s\S]+deliverys uno por uno/);
+ assert.doesNotMatch(html.slice(html.indexOf('function vCierre(){'),html.indexOf('// Fechas independientes:')),/ukiRomoResumenEnCierre/);
+ ctx.S.suc='Uki La Serena';ctx.vCierre=()=>'<p>Detalle y cierre exclusivo de Uki</p>';
+ vm.runInContext(html.slice(html.indexOf('function vCierrePorMarca(){'),html.indexOf('function vCierre(){')),ctx);
+ const cierreRomo=ctx.vCierrePorMarca();
+ assert.match(cierreRomo,/Pago al repartidor de Romo[\s\S]+Base diaria[\s\S]+deliverys uno por uno[\s\S]+Ver detalle de gastos[\s\S]+Resultado final[\s\S]+Cuadre de efectivo/);
+ assert.doesNotMatch(cierreRomo,/cierre exclusivo de Uki/);
+ ctx.movimientoMarca='uki';
+ assert.match(ctx.vCierrePorMarca(),/cierre exclusivo de Uki/);
+ assert.doesNotMatch(ctx.vCierrePorMarca(),/Pago al repartidor de Romo/);
+ ctx.movimientoMarca='romo';ctx.cajaTab='cierre';
+ data.estado='cerrado';data.confirmado={contado:8000,diferencia:0};
+ assert.match(ctx.vCierrePorMarca(),/WhatsApp[\s\S]+PDF[\s\S]+Excel/);
 });

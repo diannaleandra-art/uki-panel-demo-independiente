@@ -1544,6 +1544,13 @@ async function cargarCierresRomoQA(desde,hasta,mostrar=true){
     cuadre.textContent='Efectivo esperado '+pesos(c.efectivo_esperado)+' · Contado '+pesos(c.efectivo_contado)+' · Diferencia '+pesos(c.diferencia_efectivo)+
      ' · Retiros '+pesos(c.retiros)+(c.movimientos_extra?' · Delivery manual '+pesos(c.movimientos_extra.deliveryManual)+' · Gastos caja chica '+pesos(c.movimientos_extra.chicaGastos):'');
     card.append(name,detail,cuadre,note);
+    if(c.reparto){
+     const reparto=document.createElement('p');reparto.className='hint';
+     reparto.textContent='Repartidor: '+(c.reparto.repartidor||'No indicado')+' · Base diaria: '+
+      (Number.isSafeInteger(c.reparto.base)?pesos(c.reparto.base):'Sin configurar')+
+      ' · Responsable: '+(c.reparto.responsable||'No indicado')+(c.reparto.observaciones?' · '+c.reparto.observaciones:'');
+     card.append(reparto);
+    }
    }else card.append(name,detail,note);
    destino.append(card);
   };
