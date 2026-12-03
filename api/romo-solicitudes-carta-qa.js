@@ -76,6 +76,10 @@ function desvioRomoFirebaseHabilitado(req,env){
 module.exports=async function romoSolicitudesCartaQA(req,res){
  // El proxy de la carta conserva su URL. No alternar entre dos bases ante un error.
  if(desvioRomoFirebaseHabilitado(req,process.env)){
+  if(process.env.ROMO_CAJA_UNICA_UKI==='true'){
+   const {atenderRomoCajaUnica}=await import('../lib/romo-caja-unica-uki.mjs');
+   return atenderRomoCajaUnica(req,res);
+  }
   const {atenderRomoEnUki}=await import('../lib/romo-bandeja-uki-http.mjs');
   return atenderRomoEnUki(req,res);
  }

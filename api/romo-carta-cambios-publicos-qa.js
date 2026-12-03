@@ -20,7 +20,7 @@ function config(env){
      env.ROMO_CARTA_CAMBIOS_PUBLICOS_QA_ENABLED!=='true')return null;
   const panel=String(env.ROMO_PANEL_ALLOWED_ORIGIN||'');
   const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||'');
-  const usarFirebase=env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
+  const usarFirebase=env.ROMO_CAJA_UNICA_UKI!=='true'&&env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
    panel==='https://romos-sushi-panel.vercel.app'&&carta==='https://romos-sushi-serena.vercel.app';
   const host=String(env.ROMO_PRIVATE_DATABASE_HOST||'').toLowerCase();
   if(!validOrigin(panel)||!validOrigin(carta)||panel===carta)return null;
@@ -71,7 +71,9 @@ module.exports=async function romoCartaCambiosPublicosQA(req,res){
     }finally{clearTimeout(timer);}
     if(!response.ok)throw Error('Fuente Romo no comprobada');
     const base=await response.json();
-    const vista=conf.usarFirebase?
+    // Consulta sin efectos para comprobar los mismos precios aprobados antes de
+    // conectar la caja única. No activa recepción ni registra ventas.
+    const vista=conf.usarFirebase&&req.query?.modo!=='verificar-precio-comercial'?
       await (await import('../lib/romo-bandeja-uki-precios.mjs')).resolverPreciosRomoEnUki({base,
         leerComercial:async()=>{
           const rows=await leerPreciosActuales(conf);
