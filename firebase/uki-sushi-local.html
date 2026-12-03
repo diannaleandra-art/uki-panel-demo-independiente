@@ -7503,7 +7503,8 @@ function ukiHistorialPendientesAnterioresUI(){
 
 function vHistorialPorMarca(){
  return ukiSelectorMarcaCierre('Local del historial')+(S.suc==='Uki La Serena'&&movimientoMarca==='romo'?
-  ukiRomoHistorialCierresVista()+ukiRomoPrecierreVista('historial'):vHistorialCompacto());
+  ukiRomoHistorialCierresVista()+ukiRomoPrecierreVista('historial'):vHistorialCompacto())+
+  (ukiRomoCajaUnicaActiva?ukiRomoArchivoAnteriorUI():'');
 }
 function vHistorialCompacto(){
   const tmp=document.createElement('div');tmp.innerHTML=vHistorial();
@@ -7633,7 +7634,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-romo-caja-uki" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-romo-caja-uki-v2" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

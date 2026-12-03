@@ -142,6 +142,34 @@ function ukiRomoResumenDeLaSerena(data,branch,estado='pendiente'){
    estadoCaja:p.estadoCaja||'Pendiente',turnoId:p.turnoId||null,fechaTurno:p.fechaTurno||null}:{})}));
 }
 let ukiRomoDiaPedidos=null,ukiRomoTurnoCompleto=false;
+async function ukiRomoConsultarArchivoAnterior(){
+ if(ukiMesaBranch()!=='serena')return;
+ const target=document.getElementById('ukiRomoArchivoAnteriorEstado'),sesion=ukiRomoSesionSerena;
+ if(!target||target.dataset.cargando==='1')return;
+ target.dataset.cargando='1';target.textContent='Consultando los registros anteriores…';
+ try{
+  const token=await ukiCartaApiSesion();
+  const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch=serena&modo=archivo-romo-anterior',{
+   cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)
+  });
+  const d=await r.json();
+  if(!target.isConnected||sesion!==ukiRomoSesionSerena)return;
+  if(!r.ok||d?.ok!==true||!Array.isArray(d.orders))throw Error(d?.error||'No se pudo consultar el archivo anterior.');
+  const filas=d.orders.slice(0,250).map(x=>'<p>'+esc(x.codigo||'Sin código')+' · '+esc(x.fecha?fechaTxt(x.fecha):'Sin fecha')+' · '+
+   (x.estado==='aceptada'?(x.cobrado?'Registrado · cobrado':'Registrado · por cobrar'):x.estado==='pendiente'?'Pendiente anterior':'Rechazado')+'</p>');
+  target.innerHTML=(!d.turnoCompleto?'<p>Consulta parcial. No vuelvas a registrar pedidos que ya cobraste.</p>':'')+
+   (filas.join('')||'<p>No se encontraron registros en esta consulta. Eso no confirma que no existan otros pedidos.</p>');
+ }catch(e){
+  if(target.isConnected&&sesion===ukiRomoSesionSerena)target.textContent=e.message||'No se pudo consultar el archivo anterior.';
+ }finally{delete target.dataset.cargando;}
+}
+function ukiRomoArchivoAnteriorUI(){
+ if(ukiMesaBranch()!=='serena')return '';
+ return '<details class="card"><summary>Consultar pedidos de la caja anterior de Romo</summary>'+
+  '<p class="muted">Solo consulta. Estos pedidos no se agregan al cierre de Uki ni se cobran nuevamente.</p>'+
+  '<button class="sm" type="button" onclick="void ukiRomoConsultarArchivoAnterior()">Ver registros anteriores</button>'+
+  '<div id="ukiRomoArchivoAnteriorEstado" role="status"></div></details>';
+}
 function ukiRomoFechaPedido(r){return r.fechaTurno||fechaLocalRegistro(r.fechaISO||r.creado_en);}
 function ukiRomoPedidoEnTurno(r,c){
  return Boolean(c?.turnoId&&c.estado==='abierto'&&r.turnoId===c.turnoId);
