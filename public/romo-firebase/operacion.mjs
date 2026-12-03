@@ -12,6 +12,13 @@ const tOk=t=>Number.isSafeInteger(t)&&t>=1;
 const key=(v,n=100)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=n;
 const fail=s=>{throw Error(s);};
 export const limpioMedios=()=>Object.fromEntries(MEDIOS.map(x=>[x,0]));
+// La tarifa cobrada al cliente y el cálculo para el repartidor son distintos.
+// Los pedidos anteriores o manuales conservan su envío registrado.
+export function deliveryParaRepartidorRomo(p){
+ const envio=Number.isSafeInteger(p?.envio)?p.envio:0;
+ return p?.modalidad==='Delivery'&&p.tarifaCartaConRecargo===envio&&envio>=1300?envio-300:envio;
+}
+
 const totalValido=n=>monto(n,0,100000000);
 export const saldoMedioRomo=(totales,medio)=>
  MEDIOS_ALIMENTACION.includes(medio)&&Object.hasOwn(totales??{},medio)===false?0:totales?.[medio];

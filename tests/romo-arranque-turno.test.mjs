@@ -80,3 +80,12 @@ test('No se cancela un cobro, no se inventa efectivo y una escritura fallida dej
  assert.throws(()=>prepararPedido(order({oferta:'retiro24',proteina:'Camarón'})),/solo retiro/);
  assert.throws(()=>prepararPedido(order({modalidad:'Delivery'})),/Revisa/);
 });
+
+test('Los $300 de la carta no se suman al cálculo que corresponde al repartidor',async()=>{
+ const {deliveryParaRepartidorRomo}=await import('../public/romo-firebase/operacion.mjs');
+ const p={modalidad:'Delivery',envio:1800,tarifaCartaConRecargo:1800};
+ assert.equal(deliveryParaRepartidorRomo(p),1500);
+ assert.equal(p.envio,1800);
+ assert.equal(deliveryParaRepartidorRomo({modalidad:'Delivery',envio:1800}),1800);
+ assert.equal(deliveryParaRepartidorRomo({...p,envio:2200}),2200);
+});
