@@ -87,7 +87,10 @@ test('Primera creación no exige nombre de edición y conserva aviso aunque guar
 test('Color distinto por pagado, cobrar, entregado, cancelado y premio',()=>{
  const p=chunk('function vPedidos(){','let pedidoExpandido=null;');
  for(const cls of ['uki-pedido-pagado','uki-pedido-cobrar','uki-pedido-entregado',
-  'uki-pedido-cancelado','uki-pedido-premio','uki-estado-badge'])assert.ok(p.includes(cls),cls);
+  'uki-pedido-cancelado','uki-pedido-premio'])assert.ok(p.includes(cls),cls);
+ assert.match(p,/ukiPedidoResumenCompartido\(/);
+ assert.match(fs.readFileSync('firebase/uki-carta-remotas-panel.js','utf8'),
+  /function ukiPedidoResumenCompartido[\s\S]+?class="uki-estado-badge"/);
  for(const css of ['.order-card.uki-pedido-pagado',' .order-card.uki-pedido-cobrar',
   '#ukiFraseDiariaInicio','uki-navegacion-caja','uki-navegacion-movimientos'])assert.ok(html.includes(css.trim()),css);
  assert.match(html,/function ukiCajaNavegacionSimple\(\)/);

@@ -43,3 +43,32 @@ test('Los registrados de ambas marcas se ordenan juntos. Romo usa la misma tarje
  assert.equal(context.ukiRomoCategoriaRegistrado(r,'sin-pago'),true);
  assert.equal(context.ukiRomoCategoriaRegistrado(r,'pagados'),false);
 });
+test('lee todas las líneas verificadas de Romo y no convierte una nota en otro artículo',()=>{
+ const t='*ROMO’S SUSHI*\n*COCINA*\n*- 1 × Promo 36 piezas*\nRoll 1: pollo y palta\n2 × Salmón extra para roll 1\nImporte línea: $12.000\n\n*- 2 × Gohan*\nImporte línea: $13.000\n\n*ENTREGA*\nDelivery';
+ const productos=context.ukiRomoProductosDesdeComanda(t);
+ assert.deepEqual(Array.from(productos,p=>[p.cantidad,p.nombre,p.importe]),[[1,'Promo 36 piezas',12000],[2,'Gohan',13000]]);
+ assert.match(productos[0].detalle,/Roll 1: pollo y palta/);
+ assert.match(context.ukiPedidoProductosCompartidos(productos),/1x Promo 36 piezas/);
+ assert.match(context.ukiPedidoOriginalCompartido('<img src=x>'),/&lt;img src=x&gt;/);
+});
+test('una aceptación después de medianoche sigue en el mismo turno operativo',()=>{
+ context.fechaLocalRegistro=s=>s?.slice(0,10);
+ const r={...romo,estado:'aceptada',folio:12,registrado_en:'2026-12-03T03:15:00.000Z',estadoCaja:'Entregado',fechaTurno:'2026-12-02',turnoId:'turno-original'};
+ const registros=context.ukiRomoResumenDeLaSerena({ok:true,orders:Array.from({length:230},(_,i)=>({...r,id:`12345678-1234-1234-1234-${String(i).padStart(12,'0')}`}))},'serena','aceptada');
+ assert.equal(registros.length,230);
+ assert.equal(context.ukiRomoFechaPedido(registros[0]),'2026-12-02');
+ assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'turno-original',fecha:'2026-12-02'}),true);
+ assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'otro-turno',fecha:'2026-12-02'}),false);
+});
+test('Inicio muestra el resumen confirmado de Romo por separado y solo en La Serena',()=>{
+ const html=readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'utf8');
+ assert.match(html,/ukiRomoInicioResumen\(\)[\s\S]{0,130}Resumen · Uki La Serena/);
+ assert.match(html,/S\.vista="inicio";render\(\);\s*if\(s==='Uki La Serena'[^\n]+ukiRomoRefrescarCierre\(\)/);
+ assert.match(context.ukiRomoInicioResumen(),/Aún no se pudo confirmar el resumen de Romo/);
+ runInContext("ukiRomoCierreSerena={fecha:'2026-12-02',estado:'abierto',totales:{Efectivo:1000,Transferencia:5000},registrados:2,deliverys:1500,efectivoEsperado:8000}",context);
+ try{
+  assert.match(context.ukiRomoInicioResumen(),/Resumen · Romo.+Venta de hoy.+\$6000.+Pedidos.+>2<.+Deliverys repartidor.+\$1500.+Efectivo en caja.+\$8000.+Ver pedidos de Romo/s);
+  context.ukiMesaBranch=()=>'arica';
+  assert.equal(context.ukiRomoInicioResumen(),'');
+ }finally{context.ukiMesaBranch=()=>'serena';runInContext('ukiRomoCierreSerena=null',context);}
+});
