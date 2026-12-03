@@ -57,17 +57,17 @@ test('una aceptación después de medianoche sigue en el mismo turno operativo',
  const registros=context.ukiRomoResumenDeLaSerena({ok:true,orders:Array.from({length:230},(_,i)=>({...r,id:`12345678-1234-1234-1234-${String(i).padStart(12,'0')}`}))},'serena','aceptada');
  assert.equal(registros.length,230);
  assert.equal(context.ukiRomoFechaPedido(registros[0]),'2026-12-02');
- assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'turno-original',fecha:'2026-12-02'}),true);
- assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'otro-turno',fecha:'2026-12-02'}),false);
+ assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'turno-original',fecha:'2026-12-02',estado:'abierto'}),true);
+ assert.equal(context.ukiRomoPedidoEnTurno(registros[0],{turnoId:'otro-turno',fecha:'2026-12-02',estado:'abierto'}),false);
 });
 test('Inicio muestra el resumen confirmado de Romo por separado y solo en La Serena',()=>{
  const html=readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'utf8');
  assert.match(html,/ukiRomoInicioResumen\(\)[\s\S]{0,130}Resumen · Uki La Serena/);
  assert.match(html,/S\.vista="inicio";render\(\);\s*if\(s==='Uki La Serena'[^\n]+ukiRomoRefrescarCierre\(\)/);
- assert.match(context.ukiRomoInicioResumen(),/Aún no se pudo confirmar el resumen de Romo/);
+ assert.match(context.ukiRomoInicioResumen(),/En cuanto se confirme un turno abierto/);
  runInContext("ukiRomoCierreSerena={fecha:'2026-12-02',estado:'abierto',totales:{Efectivo:1000,Transferencia:5000},registrados:2,deliverys:1500,efectivoEsperado:8000}",context);
  try{
-  assert.match(context.ukiRomoInicioResumen(),/Resumen · Romo.+Venta de hoy.+\$6000.+Pedidos.+>2<.+Deliverys repartidor.+\$1500.+Efectivo en caja.+\$8000.+Ver pedidos de Romo/s);
+  assert.match(context.ukiRomoInicioResumen(),/Resumen · Romo.+Venta del turno.+\$6000.+Pedidos.+>2<.+Deliverys repartidor.+\$1500.+Efectivo en caja.+\$8000.+Ver pedidos de Romo/s);
   context.ukiMesaBranch=()=>'arica';
   assert.equal(context.ukiRomoInicioResumen(),'');
  }finally{context.ukiMesaBranch=()=>'serena';runInContext('ukiRomoCierreSerena=null',context);}

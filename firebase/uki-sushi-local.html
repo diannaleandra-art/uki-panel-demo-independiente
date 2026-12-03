@@ -513,7 +513,10 @@ let movimientoMarca="uki";
 let modoNuevo="whatsapp";
 const CAJA_TABS=[["resumen","Resumen"],["movimientos","Movimientos"],["precierre","Precierre trabajador"],["cierre","Cierre definitivo"],["historial","Historial"],["semana","Reportes"],["acumulada","Caja acumulada en efectivo"]];
 const MOV_TABS=[["gastos","Gastos"],["apps","Apps"],["delivery","Delivery manual"],["repartidor","Pago repartidor"],["propinas","Propinas"],["retiros","Retiros"],["chica","Caja chica"]];
-function cambiarCajaTab(t,{dia=''}={}){cajaTab=t;S.confirmCierre=false;render();if(t==="historial"&&typeof ukiRomoBuscarCierresHistorial==="function")void ukiRomoBuscarCierresHistorial(dia);if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="movimientos"&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();if(["resumen","cierre"].includes(t)&&typeof ukiRomoCargarResumenTurno==='function')void ukiRomoCargarResumenTurno();window.scrollTo({top:0,behavior:"instant"});}
+function cambiarCajaTab(t,{dia=''}={}){cajaTab=t;S.confirmCierre=false;render();if(t==="historial"&&typeof ukiRomoBuscarCierresHistorial==="function")void ukiRomoBuscarCierresHistorial(dia);if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="movimientos"&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();if(["resumen","cierre"].includes(t)&&typeof ukiRomoCargarResumenTurno==='function')void ukiRomoCargarResumenTurno();window.scrollTo({top:0,behavior:"instant"});if(t==='precierre')ukiCargarPrecierreRomo();}
+function ukiCargarPrecierreRomo(){
+ if(movimientoMarca==='romo'&&typeof ukiRomoGestionPrecierre==='function')void ukiRomoGestionPrecierre('consultar');
+}
 function cambiarMovimientoTab(t){movimientoTab=t;render();}
 function ukiElegirMarcaMovimientos(marca){
  if(S.suc!=='Uki La Serena'||!['uki','romo'].includes(marca)||movimientoMarca===marca)return;
@@ -522,6 +525,7 @@ function ukiElegirMarcaMovimientos(marca){
   if(['resumen','cierre'].includes(cajaTab))void ukiRomoCargarResumenTurno();
   else if(cajaTab==='historial')void ukiRomoBuscarCierresHistorial();
   else if(cajaTab==='movimientos')ukiRomoCargarMovimientos();
+  else if(cajaTab==='precierre')ukiCargarPrecierreRomo();
  }
 }
 function cambiarModoNuevo(t){
@@ -564,6 +568,7 @@ function ir(v){
   if(v==='caja'&&cajaTab==='movimientos'&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();
   if(v==='caja'&&['resumen','cierre'].includes(cajaTab)&&typeof ukiRomoCargarResumenTurno==='function')void ukiRomoCargarResumenTurno();
   if(v==='caja'&&cajaTab==='historial'&&typeof ukiRomoBuscarCierresHistorial==='function')void ukiRomoBuscarCierresHistorial();
+  if(v==='caja'&&cajaTab==='precierre')ukiCargarPrecierreRomo();
   if(v==='inicio'&&S.suc==='Uki La Serena')setTimeout(()=>{if(S.vista==='inicio')void ukiRomoRefrescarCierre();},0);
   window.scrollTo({top:0,behavior:"instant"});
 }
@@ -4152,16 +4157,16 @@ function ukiAccionesCierreReciente(c,i){return ukiAccionesHistorial(c);}
 function vCaja(){
   if(!S.suc)return vInicio();
   const active=CAJA_TABS.find(x=>x[0]===cajaTab)||CAJA_TABS[0];
-  const content=({resumen:vCajaResumen,movimientos:vMovimientos,precierre:vPrecierreTrabajadores,cierre:vCierrePorMarca,historial:vHistorialPorMarca,semana:vReportes,acumulada:()=>
+  const content=({resumen:vCajaResumen,movimientos:vMovimientos,precierre:vPrecierrePorMarca,cierre:vCierrePorMarca,historial:vHistorialPorMarca,semana:vReportes,acumulada:()=>
    (window.ukiCajaAcumuladaVista?.()||'<div class="card">Preparando Caja acumulada en efectivo…</div>')+
    (typeof ukiRomoCajaAcumuladaTarjeta==='function'?ukiRomoCajaAcumuladaTarjeta():'')})[active[0]]();
   const romo=S.suc==='Uki La Serena'&&movimientoMarca==='romo';
-  const turnoRomo=romo&&typeof ukiRomoResumenTurnoDetalle!=='undefined'?ukiRomoResumenTurnoDetalle?.info:null;
+  const turnoRomo=romo?(active[0]==='precierre'?ukiRomoPrecierre?.data?.caja:ukiRomoResumenTurnoDetalle?.info):null;
   const titulo=active[0]==='historial'?'Historial · '+(romo?'Romo':'Uki'):
-   romo&&['resumen','cierre'].includes(active[0])?(turnoRomo?.estado==='abierto'?'Turno abierto · '+turnoRomo.fecha:
+   romo&&['resumen','cierre','precierre'].includes(active[0])?(turnoRomo?.estado==='abierto'?'Turno abierto · '+turnoRomo.fecha:
     turnoRomo?.estado==='cerrado'?'Sin turno abierto · Romo':'Romo’s Sushi La Serena'):'Turno abierto · '+fechaOperativaActual();
   return `<div class="section-head"><h2>Caja</h2><p>${esc(titulo)}</p></div>
-  ${romo?ukiRomoCierreRecienteUI():ukiCierreRecienteUI()}${ukiCajaNavegacionSimple()}${content}${typeof ukiRomoPrecierreVista==='function'&&active[0]==='precierre'?ukiRomoPrecierreVista(active[0]):''}<details class="card"><summary>💾 Respaldo protegido y restauración</summary><p class="muted">Guarda un respaldo cifrado al terminar el turno. La clave no se guarda: si la olvidas, no podrás recuperar ese archivo.</p><label>Crear clave para este respaldo (minimo 12 caracteres)</label><input id="ukiClaveBackup" type="password" autocomplete="new-password" placeholder="Clave de respaldo"><label>Repite la clave</label><input id="ukiConfirmaBackup" type="password" autocomplete="new-password" placeholder="Confirmar clave"><button class="big" onclick="descargarRespaldoCompleto()">Descargar respaldo cifrado</button><hr><p class="muted">Restaurar reemplaza los registros actuales de esta sucursal. Antes guarda una copia. También se admiten los respaldos anteriores v8.11 sin cifrar.</p><label>Clave del respaldo (si está cifrado)</label><input id="ukiClaveRestaurar" type="password" autocomplete="off" placeholder="Clave del archivo"><label>Elegir archivo para restaurar</label><input type="file" accept=".json,application/json" onchange="cargarRespaldo(event)"></details><section id="ukiArchivoMensualRoot"></section>`;
+  ${romo?ukiRomoCierreRecienteUI():ukiCierreRecienteUI()}${ukiCajaNavegacionSimple()}${content}<details class="card"><summary>💾 Respaldo protegido y restauración</summary><p class="muted">Guarda un respaldo cifrado al terminar el turno. La clave no se guarda: si la olvidas, no podrás recuperar ese archivo.</p><label>Crear clave para este respaldo (minimo 12 caracteres)</label><input id="ukiClaveBackup" type="password" autocomplete="new-password" placeholder="Clave de respaldo"><label>Repite la clave</label><input id="ukiConfirmaBackup" type="password" autocomplete="new-password" placeholder="Confirmar clave"><button class="big" onclick="descargarRespaldoCompleto()">Descargar respaldo cifrado</button><hr><p class="muted">Restaurar reemplaza los registros actuales de esta sucursal. Antes guarda una copia. También se admiten los respaldos anteriores v8.11 sin cifrar.</p><label>Clave del respaldo (si está cifrado)</label><input id="ukiClaveRestaurar" type="password" autocomplete="off" placeholder="Clave del archivo"><label>Elegir archivo para restaurar</label><input type="file" accept=".json,application/json" onchange="cargarRespaldo(event)"></details><section id="ukiArchivoMensualRoot"></section>`;
 }
 let semanaConsulta="";
 function actualizarSemana(fecha){semanaConsulta=fecha||"";render();}
@@ -4761,6 +4766,10 @@ function ukiSelectorMarcaCierre(label){
   [['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([id,label])=>'<button type="button" class="'+(movimientoMarca===id?'selected':'')+
    '" aria-pressed="'+(movimientoMarca===id)+'" onclick="ukiElegirMarcaMovimientos(\''+id+'\')">'+label+'</button>').join('')+'</div></section>';
 }
+function vPrecierrePorMarca(){
+ return ukiSelectorMarcaCierre('Local del precierre')+
+  (S.suc==='Uki La Serena'&&movimientoMarca==='romo'?ukiRomoPrecierreVista('precierre'):vPrecierreTrabajadores());
+}
 function vCierrePorMarca(){
  return ukiSelectorMarcaCierre('Local del cierre definitivo')+
   (S.suc==='Uki La Serena'&&movimientoMarca==='romo'?ukiRomoResumenTurnoVista({cierre:true}):vCierre());
@@ -4852,7 +4861,7 @@ function ukiDesplazarFechaISO(fecha,dias){
  return d.toISOString().slice(0,10);
 }
 function ukiMoverDiaPedidos(dias){
- const referencia=filtroMarcaPedidos==='romo'&&S.suc==='Uki La Serena'?(ukiRomoCierreSerena?.fecha||fechaOperativaActual()):fechaOperativaActual();
+ const referencia=filtroMarcaPedidos==='romo'&&S.suc==='Uki La Serena'?ukiRomoFechaTurnoActual():fechaOperativaActual();
  const nuevo=ukiDesplazarFechaISO(pedidosArchivoDia||referencia,dias);
  if(nuevo)verArchivoPedidos(nuevo);
 }
@@ -5691,7 +5700,7 @@ function vPedidos(){
   const fechaTurno=fechaOperativaActual();
   const serena=S.suc==='Uki La Serena',marca=serena?filtroMarcaPedidos:'todas';
   const mostrarUki=marca!=='romo',mostrarRomo=serena&&marca!=='uki';
-  const fechaVista=marca==='romo'?(ukiRomoCierreSerena?.fecha||fechaTurno):fechaTurno;
+  const fechaVista=marca==='romo'?ukiRomoFechaTurnoActual():fechaTurno;
   const pedidos=mostrarUki?pedidosSuc():[];
   const buscando=!!(filtroCodigoCarta||filtroDiaPedidos);
   const apartados=buscando||pedidosArchivoDia?new Set():ukiPruebasRegimientoApartadas(S.suc,pedidos);
@@ -5707,7 +5716,7 @@ function vPedidos(){
   }
   if(mostrarRomo)for(const p of ukiRomoActivosSerena){
     const f=ukiRomoFechaPedido(p);
-    if(/^\d{4}-\d\d-\d\d$/.test(f)&&f!==(ukiRomoCierreSerena?.fecha||fechaTurno))grupos.set(f,(grupos.get(f)||0)+1);
+    if(/^\d{4}-\d\d-\d\d$/.test(f)&&f!==ukiRomoFechaTurnoActual())grupos.set(f,(grupos.get(f)||0)+1);
   }
   const dias=[...grupos.entries()].sort((a,b)=>b[0].localeCompare(a[0]));
   const incidencias=(mostrarUki?S.incidencias||[]:[]).filter(x=>x.suc===S.suc && (!filtroCodigoCarta || String(x.codigoCarta||x.pedidoId).toLowerCase().includes(filtroCodigoCarta.toLowerCase())) && (!filtroDiaIncidencias || fechaLocalRegistro(x.fecha)===filtroDiaIncidencias)).slice().reverse();
@@ -5778,7 +5787,7 @@ function vPedidos(){
   const romoSecundarias=!mostrarRomo?[]:archivoRomo?archivoRomo.solicitudes.filter(r=>!buscando||
     ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.codigo_pedido])):diaConsultado?[]:buscando?
     [...ukiRomoResumenSerena,...ukiRomoRechazadosSerena].filter(r=>ukiBusquedaPorDatos(filtroCodigoCarta,[r.cliente,r.telefono,r.codigo_pedido])):
-    ukiRomoRechazadosSerena.filter(r=>fechaLocalRegistro(r.creado_en)===(ukiRomoCierreSerena?.fecha||fechaTurno));
+    ukiRomoRechazadosSerena.filter(r=>fechaLocalRegistro(r.creado_en)===ukiRomoFechaTurnoActual());
   const romoSolicitudes=[...romoPrioridad,...romoSecundarias];
   const romoRechazosVisibles=romoSecundarias.filter(r=>solicitudRemotaEnCategoria(r,filtroCategoriaPedidos));
   const unificados=typeof ukiRomoMezclarRegistrados==='function'?ukiRomoMezclarRegistrados(visibles,visiblesRomo):
@@ -7568,7 +7577,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-historial-romo" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-apertura-romo" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

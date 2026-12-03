@@ -112,3 +112,26 @@ test('WhatsApp, PDF y Excel salen de Historial, conservan los montos confirmados
  assert.match(descargas[2][1],/Cierre Romo La Serena[\s\S]+2026-12-01[\s\S]+22000[\s\S]+8000/);
  ctx.cajaTab='cierre';ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(prompts.length,1);
 });
+
+test('Inicio ofrece la apertura de Romo y oculta los importes cerrados sin borrar Historial',async()=>{
+ const {ctx}=inicial();
+ ctx.S.vista='inicio';
+ assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
+ vm.runInContext(`ukiRomoCierreSerena={fecha:'2026-12-01',estado:'cerrado',turnoId:'antiguo',totales:{Efectivo:774500},registrados:30};ukiRomoPrecierre={data:{caja:{estado:'cerrado'}}};`,ctx);
+ assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
+ assert.match(ctx.ukiRomoInicioResumen(),/No hay un turno abierto de Romo[\s\S]+Ver historial de Romo/);
+ assert.doesNotMatch(ctx.ukiRomoInicioResumen(),/774500|2026-12-01|Venta de hoy|Efectivo en caja/);
+ assert.equal(ctx.ukiRomoFechaTurnoActual(),hoy);
+ ctx.ir=view=>{ctx.S.vista='caja';ctx.cajaTab=view;};
+ ctx.ukiRomoAbrirHistorial();
+ assert.equal(ctx.cajaTab,'historial');
+ assert.equal(ctx.movimientoMarca,'romo');
+ await ctx.ukiRomoBuscarCierresHistorial();
+ assert.match(ctx.ukiRomoHistorialCierresVista(),/2026-12-01/);
+ ctx.S.vista='inicio';
+ vm.runInContext(`ukiRomoCierreSerena={fecha:'2026-12-02',estado:'abierto',turnoId:'nuevo',totales:{Efectivo:0},registrados:0,deliverys:0,efectivoEsperado:8000};ukiRomoPrecierre={data:{caja:{estado:'abierto'}}};`,ctx);
+ assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Nombre del trabajador[\s\S]+Iniciar turno de Romo/);
+ assert.doesNotMatch(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
+ assert.match(ctx.ukiRomoInicioResumen(),/Pedido[s]?[\s\S]+>0<[\s\S]+Efectivo en caja[\s\S]+\$8000/);
+ assert.doesNotMatch(ctx.ukiRomoInicioResumen(),/774500|2026-12-01/);
+});
