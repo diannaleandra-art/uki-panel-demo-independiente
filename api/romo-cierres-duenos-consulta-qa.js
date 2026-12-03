@@ -43,8 +43,9 @@ module.exports=async function consultaCierresQA(req,res){
  if(String(req.headers?.['content-type']||'').split(';')[0]!=='application/json')
   return fail(res,415,'Se requiere JSON');
  const body=req.body;
+ const vistaActual=body?.vista==='actual-v1';
  if(!body||typeof body!=='object'||Array.isArray(body)||
-  Object.keys(body).sort().join('|')!=='desde|hasta'||!day(body.desde)||
+  Object.keys(body).sort().join('|')!==(vistaActual?'desde|hasta|vista':'desde|hasta')||!day(body.desde)||
   !day(body.hasta)||body.desde>body.hasta)
   return fail(res,400,'Fechas inválidas');
  const range=(Date.parse(body.hasta+'T12:00:00Z')-Date.parse(body.desde+'T12:00:00Z'))/86400000;
@@ -71,13 +72,14 @@ module.exports=async function consultaCierresQA(req,res){
   const authData=await authResponse.json().catch(()=>null);
   if(!authResponse.ok||authData?.ok!==true||authData.autorizado!==true)
    return fail(res,401,'Sesión privada de Mi Administración no confirmada');
+  const historico=async()=>{
   const rows=await db.query(
    'SELECT source_key,turno_ref,fecha_operativa::text AS fecha_operativa,revision_neon,resumen '+
    'FROM public.romo_cierres_constancia_v1 WHERE store_id=$1 AND fecha_operativa '+
    'BETWEEN $2::date AND $3::date ORDER BY fecha_operativa DESC,turno_ref DESC LIMIT 101',
    [STORE,body.desde,body.hasta]);
   if(!Array.isArray(rows)||rows.length>100)
-   return fail(res,409,'Reduce el rango para ver todos los cierres');
+   throw Object.assign(Error('Reduce el rango para ver todos los cierres'),{status:409});
   const check=await import('../lib/romo-cierre-constancia-qa.mjs');
   const vistos=new Set();
   const cierresBase=rows.map(row=>{
@@ -147,9 +149,25 @@ module.exports=async function consultaCierresQA(req,res){
     venta_original:c.venta_total,version_cierre:v.version,fuente_version:v.fuente_unica,
     diferencia_venta:v.venta_rectificada-c.venta_total};
   });
+  return cierres;
+  };
+  if(vistaActual){
+   const firebase=async()=>{
+    if(process.env.ROMO_EN_UKI_CAJA_FIREBASE_AUTORITATIVA!=='true')throw Error('Caja no habilitada');
+    const [{conectarFirebaseRomoEnUki},{consultarCajaRomoDueños}]=await Promise.all([
+     import('../lib/romo-bandeja-uki-precios.mjs'),import('../lib/romo-duenos-firebase-live.mjs')]);
+    return consultarCajaRomoDueños({db:conectarFirebaseRomoEnUki(),desde:body.desde,hasta:body.hasta});
+   };
+   const [archivo,activa]=await Promise.allSettled([historico(),firebase()]);
+   return res.status(200).json({ok:true,storeId:STORE,soloLectura:true,incluidoEnContabilidad:false,vista:'actual-v1',
+    archivo:archivo.status==='fulfilled'?archivo.value:null,
+    firebase:activa.status==='fulfilled'?activa.value:null});
+  }
+  const cierres=await historico();
   return res.status(200).json({ok:true,storeId:STORE,cierres,soloLectura:true,
    incluidoEnContabilidad:false,versionesVerificadas:true});
- }catch{
+ }catch(e){
+  if(e?.status===409)return fail(res,409,e.message);
   return fail(res,503,'No se pudo verificar la consulta privada de Romo; no se modificó nada');
  }
 };
