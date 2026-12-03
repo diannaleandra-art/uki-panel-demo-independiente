@@ -216,6 +216,8 @@ color:#955115;box-shadow:0 2px 10px rgba(0,0,0,.12);font-weight:800;font-size:19
 #app .uki-bloque-incidencias{border-left-color:#bd7441!important}
 #app .uki-bloque-archivo{border-left-color:#df7e14!important;background:linear-gradient(115deg,#fff2e1,#fff)!important}
 #app .uki-navegacion-caja,#app .uki-navegacion-movimientos{border-top:3px solid #ec861c}
+#app .uki-navegacion-movimientos.uki-movimientos-romo{border-top-color:#a9172b}
+#app .uki-movimientos-romo button.selected,.uki-romo-cierre.uki-movimientos-romo button.big{background:#a9172b;color:#fff}
 #app .uki-navegacion-compacta .sub-tabs,#app .uki-navegacion-compacta .movement-tabs{margin:9px 0 0;padding-bottom:4px}
 #app .uki-navegacion-compacta select{background:#fff;border:1.5px solid #d99a64;color:#36271d;font-weight:650}
 #app .order-card{position:relative;border-width:1.5px;border-color:#e7ba94!important;background:#fff!important;
@@ -507,11 +509,17 @@ const row=(l,v,cls="")=>`<div class="row ${esc(cls)}"><span>${esc(l)}</span><b>$
 const VISTAS=[["inicio","Inicio","⌂"],["pedidos","Pedidos","▤"],["nuevo","Nuevo","＋"],["clientes","Timbres","✧"],["caja","Caja","▣"]];
 let cajaTab="resumen";
 let movimientoTab="gastos";
+let movimientoMarca="uki";
 let modoNuevo="whatsapp";
 const CAJA_TABS=[["resumen","Resumen"],["movimientos","Movimientos"],["precierre","Precierre trabajador"],["cierre","Cierre definitivo"],["historial","Historial"],["semana","Reportes"],["acumulada","Caja acumulada en efectivo"]];
 const MOV_TABS=[["gastos","Gastos"],["apps","Apps"],["delivery","Delivery manual"],["repartidor","Pago repartidor"],["propinas","Propinas"],["retiros","Retiros"],["chica","Caja chica"]];
-function cambiarCajaTab(t){cajaTab=t;S.confirmCierre=false;render();if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="cierre"&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();window.scrollTo({top:0,behavior:"instant"});}
+function cambiarCajaTab(t){cajaTab=t;S.confirmCierre=false;render();if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="cierre"&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();if(t==="movimientos"&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();window.scrollTo({top:0,behavior:"instant"});}
 function cambiarMovimientoTab(t){movimientoTab=t;render();}
+function ukiElegirMarcaMovimientos(marca){
+ if(S.suc!=='Uki La Serena'||!['uki','romo'].includes(marca)||movimientoMarca===marca)return;
+ movimientoMarca=marca;render();
+ if(marca==='romo')ukiRomoCargarMovimientos();
+}
 function cambiarModoNuevo(t){
  if(D.retiroRapido&&!D.editando&&t!=='retiro'){
   if(D.items.some(x=>x.nombre)||D.rrNota?.trim()||D.pagado){aviso('Termina o pon en espera este retiro antes de cambiar de modo.');return;}
@@ -549,6 +557,7 @@ function ir(v){
   if(v==="pedidos"&&!ukiMesas.used&&typeof window.ukiMesasQAToken==="function")
     setTimeout(()=>{if(S.vista==="pedidos"&&S.suc)ukiMesaActualizar();},0);
   if(v==='pedidos')setTimeout(()=>{if(S.vista==='pedidos'&&S.suc)void ukiCartaRemotasActualizar();},0);
+  if(v==='caja'&&cajaTab==='movimientos'&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();
   if(v==='inicio'&&S.suc==='Uki La Serena')setTimeout(()=>{if(S.vista==='inicio')void ukiRomoRefrescarCierre();},0);
   window.scrollTo({top:0,behavior:"instant"});
 }
@@ -4593,14 +4602,16 @@ function vCajaResumen(){
 `;
 }
 function vMovimientos(){
+  const serena=S.suc==='Uki La Serena',romo=serena&&movimientoMarca==='romo';
+  const selector=serena?`<div class="sub-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px" role="group" aria-label="Marca de los movimientos">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div>`:'';
+  const nav=`<div class="card uki-navegacion-compacta uki-navegacion-movimientos${romo?' uki-movimientos-romo':''}"><h2>Movimientos del turno${romo?' · Romo':''}</h2>${selector}<div class="movement-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px" role="group" aria-label="Tipos de movimiento visibles">${MOV_TABS.map(([k,l])=>`<button type="button" class="${movimientoTab===k?'selected':''}" aria-pressed="${movimientoTab===k}" onclick="cambiarMovimientoTab('${k}')">${l}</button>`).join('')}</div></div>`;
+  if(romo)return nav+ukiRomoMovimientosVista();
   // Reutiliza intactas las siete tarjetas de movimientos de vRegistros.
   const tmp=document.createElement('div'); tmp.innerHTML=vRegistros();
   const cards=Array.from(tmp.children);
   const index={apps:1,delivery:2,gastos:3,repartidor:4,propinas:5,retiros:6,chica:7}[movimientoTab];
   const selected=cards[index];
-  return `<div class="card uki-navegacion-compacta uki-navegacion-movimientos"><h2>Movimientos del turno</h2><div class="movement-tabs" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px" role="group" aria-label="Tipos de movimiento visibles">${MOV_TABS.map(([k,l])=>`<button type="button" class="${movimientoTab===k?'selected':''}" onclick="cambiarMovimientoTab('${k}')">${l}</button>`).join('')}</div></div>
-    ${selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>'}
-    ${typeof ukiRomoMovimientosVista==='function'?ukiRomoMovimientosVista():''}`;
+  return nav+(selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>');
 }
 
 function vRegistros(){
@@ -7517,7 +7528,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261202-romo-inicio-pedidos" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-romo-movimientos" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

@@ -179,7 +179,7 @@ function ukiRomoInicioResumen(){
  return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">Resumen · Romo</h2>'+
   (c?'<p class="muted">Turno '+esc(c.fecha)+' · '+(c.estado==='abierto'?'Abierto':'Cerrado')+'</p>'+
    '<div class="kpis" aria-label="Resumen de ventas de Romo">'+[
-    ['Venta de hoy',fmt(Object.values(c.totales).reduce((a,b)=>a+b,0))],['Pedidos',c.registrados],
+    ['Venta de hoy',fmt(Object.values(c.totales).reduce((a,b)=>a+b,0)+ukiRomoTotalApps(c.movimientosExtra))],['Pedidos',c.registrados],
     ['Deliverys repartidor',Number.isSafeInteger(c.deliverys)?fmt(c.deliverys):'Por consultar'],['Efectivo en caja',fmt(c.efectivoEsperado)]
    ].map(([k,v])=>'<div class="kpi"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('')+'</div>':
    '<p class="muted">Aún no se pudo confirmar el resumen de Romo.</p>')+
@@ -220,9 +220,9 @@ function ukiRomoResumenEnCierre(totalUki){
  const f=c?[['Jornada',c.fecha],['Estado',c.estado==='abierto'?'Abierto':'Cerrado'],
   ['Pedidos registrados',String(c.registrados)],['Por cobrar',String(c.porCobrar)],['Por entregar',String(c.porEntregar)],
   ...Object.entries(c.totales).map(([nombre,valor])=>[nombre,fmt(valor)]),
-  ['Total cobrado',fmt(Object.values(c.totales).reduce((s,n)=>s+n,0))],
+  ['Total cobrado',fmt(Object.values(c.totales).reduce((s,n)=>s+n,0)+ukiRomoTotalApps(c.movimientosExtra))],
   ...ukiRomoFilasComplementos(c.complementosCobro),
-  ...ukiRomoFilasMovimientos(c.desgloseMovimientos),
+  ...ukiRomoFilasMovimientos(c.desgloseMovimientos),...ukiRomoFilasExtras(c.movimientosExtra),
   ['Efectivo esperado',fmt(c.efectivoEsperado)]]:null;
  const tituloRomo='Cierre · Romo’s Sushi La Serena';
  const actualizar='<button type="button" class="sm" onclick="ukiRomoRefrescarCierre()">Actualizar resumen de Romo</button>';
@@ -283,9 +283,24 @@ async function ukiRomoRefrescarCierre(){
   render();
 }
 let ukiRomoMarcaReporte='uki',ukiRomoReporte=null;
-const UKI_ROMO_MOV_TAB={gastos:['gasto'],retiros:['retiro'],repartidor:['reparto-dia','reparto-anterior']};
-const UKI_ROMO_MOV_NOMBRE={gasto:'Gasto',retiro:'Retiro','reparto-dia':'Pago al repartidor del día','reparto-anterior':'Abono al repartidor de un turno anterior'};
+const UKI_ROMO_MOV_TAB={gastos:['gasto'],apps:['app'],delivery:['delivery-manual'],repartidor:['reparto-dia','reparto-anterior'],
+ propinas:['propina-manual'],retiros:['retiro'],chica:['chica-inicial','chica-gasto']};
+const UKI_ROMO_MOV_NOMBRE={gasto:'Gasto',retiro:'Retiro','reparto-dia':'Pago al repartidor del día','reparto-anterior':'Abono de un turno anterior',
+ app:'Total de ventas de la app','delivery-manual':'Delivery manual','propina-manual':'Propina manual','chica-inicial':'Base de caja chica','chica-gasto':'Gasto de caja chica'};
 const UKI_ROMO_MOV_MEDIOS=['Efectivo','Transferencia','Débito','Crédito','Otro'];
+const UKI_ROMO_APPS=['Uber Eats','PedidosYa','Rappi','Otros'];
+const UKI_ROMO_MOV_ABSOLUTOS=['app','chica-inicial'];
+function ukiRomoExtrasValidos(x){
+ const m=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000;
+ return x===undefined||!!x&&UKI_ROMO_APPS.every(k=>m(x.apps?.[k]))&&m(x.deliveryManual)&&m(x.chicaGastos)&&
+  (x.chicaInicial===null?x.chicaGastos===0:m(x.chicaInicial)&&x.chicaInicial>=x.chicaGastos);
+}
+function ukiRomoTotalApps(x){return UKI_ROMO_APPS.reduce((a,k)=>a+(x?.apps?.[k]||0),0);}
+function ukiRomoFilasExtras(x){
+ if(!x)return [];
+ return [...UKI_ROMO_APPS.map(k=>[k+' · venta manual',fmt(x.apps[k])]),['Delivery manual (no es venta)',fmt(x.deliveryManual)],
+  ['Gastos de caja chica (aparte)',fmt(x.chicaGastos)],['Saldo de caja chica',x.chicaInicial===null?'Sin base':fmt(x.chicaInicial-x.chicaGastos)]];
+}
 const UKI_ROMO_MOV_FILAS=[['Gastos registrados','gastos'],['Retiros de caja','retiros'],
  ['Pago al repartidor del día','repartidorDia'],['Abonos anteriores al repartidor','repartidorAnterior']];
 const UKI_ROMO_MOV_CSV=[...UKI_ROMO_MOV_FILAS,['Gastos en efectivo','gastosEfectivo'],['Pago al repartidor en efectivo','repartidorDiaEfectivo'],
@@ -300,10 +315,14 @@ function ukiRomoDesgloseValido(d){
 let ukiRomoMovimientos=null;
 function ukiRomoContextoMovimiento(){
  return S.suc==='Uki La Serena'&&ukiMesaBranch()==='serena'&&S.vista==='caja'&&cajaTab==='movimientos'&&
-  Object.hasOwn(UKI_ROMO_MOV_TAB,movimientoTab);
+  movimientoMarca==='romo'&&Object.hasOwn(UKI_ROMO_MOV_TAB,movimientoTab);
 }
-function ukiRomoNuevoMovimiento(){
- return {medio:'Efectivo',tipo:'reparto-dia',monto:'',concepto:'',responsable:''};
+function ukiRomoCargarMovimientos(){
+ if(ukiRomoContextoMovimiento())void ukiRomoGestionMovimiento('consultar');
+}
+function ukiRomoNuevoMovimiento(tab){
+ return {medio:tab==='apps'?UKI_ROMO_APPS[0]:'Efectivo',tipo:tab==='chica'?'chica-inicial':'reparto-dia',
+  monto:'',concepto:'',responsable:'',referencia:''};
 }
 async function ukiRomoGestionMovimiento(tarea,id=''){
  if(!ukiRomoContextoMovimiento()||!['consultar','registrar','reversar'].includes(tarea))return;
@@ -317,13 +336,16 @@ async function ukiRomoGestionMovimiento(tarea,id=''){
   if(t?.estado!=='abierto')return error('Consulta primero la caja abierta de Romo.');
   datos.turnoId=t.id;
   if(tarea==='registrar'){
-   const d=p.draft[tab]??ukiRomoNuevoMovimiento(),monto=Number(d.monto);
+   const d=p.draft[tab]??ukiRomoNuevoMovimiento(tab),monto=Number(d.monto);
    const clase=UKI_ROMO_MOV_TAB[tab];
    const tipo=clase.length===1?clase[0]:d.tipo;
-   if(!clase.includes(tipo)||!Number.isSafeInteger(monto)||monto<1||monto>3000000||
-    d.concepto.trim().length<2)
-    return error('Indica un concepto y un importe mayor a cero.');
-   datos={...datos,tipo,monto,medio:tipo==='retiro'?'Efectivo':d.medio,concepto:d.concepto.trim(),responsable:d.responsable.trim(),confirmado:true};
+   const absoluto=UKI_ROMO_MOV_ABSOLUTOS.includes(tipo),propina=tipo==='propina-manual';
+   const concepto=absoluto?UKI_ROMO_MOV_NOMBRE[tipo]:d.concepto.trim()||(tipo==='delivery-manual'?'Delivery manual':'');
+   if(!clase.includes(tipo)||d.monto.trim()===''||!Number.isSafeInteger(monto)||monto<(absoluto?0:1)||monto>(propina?1000000:3000000)||concepto.length<2)
+    return error(absoluto?'Indica un total válido, sin decimales.':'Indica un concepto y un importe mayor a cero.');
+   if(propina&&d.referencia.trim().length<2)return error('Indica el número del pedido pagado de Romo.');
+   datos={...datos,tipo,monto,medio:['retiro','chica-inicial','chica-gasto'].includes(tipo)?'Efectivo':d.medio,
+    concepto,responsable:d.responsable.trim(),confirmado:true,...(propina?{referencia:d.referencia.trim()}:{})};
   }else{
    const r=p.reversa,m=p.data.movimientos.find(x=>x.id===id);
    if(!r||r.id!==id||!m||m.reversado||r.razon.trim().length<2||r.responsable.trim().length<2)
@@ -352,20 +374,21 @@ async function ukiRomoGestionMovimiento(tarea,id=''){
   if(tarea!=='consultar'){
    const d=await pedir(tarea,datos);
    if(d.id!==(tarea==='registrar'?datos.opId:datos.id))throw Error('No se confirmó la referencia. Revisa el registro antes de repetir.');
-   p.pendiente=null;p.reversa=null;p.draft[tab]=ukiRomoNuevoMovimiento();
+   p.pendiente=null;p.reversa=null;p.draft[tab]=ukiRomoNuevoMovimiento(tab);
    p.aviso=tarea==='registrar'?'Movimiento guardado en la caja de Romo.':'Registro corregido en Romo. No se devolvió ni transfirió dinero.';
    p.data=null;
   }
   const d=await pedir('consultar',{});
   if(!Array.isArray(d.movimientos)||d.movimientos.length>30||!ukiRomoDesgloseValido(d.caja?.desgloseMovimientos)||
+    !ukiRomoExtrasValidos(d.caja?.movimientosExtra)||!ukiRomoValidaComplementos(d.caja?.complementosCobro)||
     d.caja&&(!['abierto','cerrado'].includes(d.caja.estado)||!Number.isSafeInteger(d.caja.efectivoEsperado))||
     d.movimientos.some(m=>!m||!/^[a-f0-9-]{36}$/i.test(m.id||'')||!Object.hasOwn(UKI_ROMO_MOV_NOMBRE,m.tipo)||
-     !Number.isSafeInteger(m.monto)||!Number.isSafeInteger(m.fechaMs)||!UKI_ROMO_MOV_MEDIOS.includes(m.medio)))
+     !Number.isSafeInteger(m.monto)||!Number.isSafeInteger(m.fechaMs)||!(m.tipo==='app'?UKI_ROMO_APPS:UKI_ROMO_MOV_MEDIOS).includes(m.medio)))
    throw Error('No se pudo comprobar el registro de movimientos de Romo.');
   p.data=d;
   const q=p.pendiente;
   if(q&&d.movimientos.some(m=>q.tarea==='registrar'?m.id===q.opId:m.id===q.id&&m.reversado)){
-   p.pendiente=null;p.reversa=null;p.draft[q.tab]=ukiRomoNuevoMovimiento();p.aviso='Movimiento confirmado en el registro de Romo.';
+   p.pendiente=null;p.reversa=null;p.draft[q.tab]=ukiRomoNuevoMovimiento(q.tab);p.aviso='Movimiento confirmado en el registro de Romo.';
   }
  }catch(e){
   if(tarea!=='consultar'&&[400,403,409].includes(e?.status))p.pendiente=null;
@@ -384,41 +407,59 @@ function ukiRomoAbrirReversa(id){
 function ukiRomoMovimientosVista(){
  if(!ukiRomoContextoMovimiento())return '';
  const p=ukiRomoMovimientos,d=p?.data,clases=UKI_ROMO_MOV_TAB[movimientoTab];
- const titulo={gastos:'Gastos',retiros:'Retiros',repartidor:'Pago al repartidor'}[movimientoTab];
+ const tab=movimientoTab,titulo=MOV_TABS.find(([k])=>k===tab)?.[1]||'Movimientos';
+ const x=d?.caja?.movimientosExtra,c=d?.caja?.complementosCobro,m=d?.caja?.desgloseMovimientos;
+ const notas={gastos:'Solo los gastos en efectivo se descuentan del cajón de Romo.',apps:'Guarda el total del turno por app solo si esas ventas no están como pedidos. No entra al efectivo.',
+  delivery:'Anota repartos que no estén como pedidos. No aumenta la venta ni el efectivo. El pago real va en Pago repartidor.',
+  repartidor:'Registra solo pagos ya realizados. Separa los repartos del turno de los saldos anteriores.',
+  propinas:'Las propinas van aparte de las ventas y del efectivo de caja. Solo registra una manual si el pedido pagado aún no tiene propina.',
+  retiros:'Solo para dinero que ya salió del cajón de Romo.',chica:'Este fondo es independiente del efectivo de la caja principal.'};
+ const resumen=tab==='apps'&&x?UKI_ROMO_APPS.map(k=>row(k,fmt(x.apps[k]))).join('')+row('Total ventas manuales por app',fmt(ukiRomoTotalApps(x))):
+  tab==='chica'&&x?row('Base de caja chica',x.chicaInicial===null?'Sin definir':fmt(x.chicaInicial))+
+   row('Gastos de caja chica',fmt(x.chicaGastos))+row('Saldo caja chica',x.chicaInicial===null?'Sin base':fmt(x.chicaInicial-x.chicaGastos)):
+  tab==='delivery'&&x?row('Total manual para el repartidor',fmt(x.deliveryManual)):
+  tab==='propinas'&&c?row('Total propinas (automáticas y manuales)',fmt(c.propinas))+row('De ellas, en efectivo',fmt(c.propinasEfectivo)):
+  tab==='gastos'&&m?row('Total gastos',fmt(m.gastos)):tab==='retiros'&&m?row('Total retiros',fmt(m.retiros)):
+  tab==='repartidor'&&m?row('Pagado por repartos del turno',fmt(m.repartidorDia))+row('Pagado de saldos anteriores',fmt(m.repartidorAnterior)):'';
  const lista=d?.movimientos.filter(m=>clases.includes(m.tipo))||[];
  const buscar='<button type="button" class="sm" '+(p?.busy?'disabled ':'')+'onclick="ukiRomoGestionMovimiento(\'consultar\')">'+
   (p?.busy?'Consultando Romo…':d?'Actualizar movimientos de Romo':'Consultar movimientos de Romo')+'</button>';
  let form='';
  if(d?.caja?.estado==='abierto'){
-  const tab=movimientoTab,r=p.draft[tab]??=ukiRomoNuevoMovimiento(),campo="ukiRomoMovimientos.draft['"+tab+"']";
-  const medioCampo=tab==='retiros'?'<p class="muted">Retiro de efectivo de la caja de Romo.</p>':
-   '<label for="ukiRomoMovMedio">Medio del pago real</label><select id="ukiRomoMovMedio" onchange="'+campo+'.medio=this.value">'+
-   UKI_ROMO_MOV_MEDIOS.map(m=>'<option '+(m===r.medio?'selected ':'')+'value="'+esc(m)+'">'+esc(m)+'</option>').join('')+'</select>';
-  const reparto=tab==='repartidor'?'<label for="ukiRomoMovTipo">A qué corresponde</label><select id="ukiRomoMovTipo" onchange="'+campo+'.tipo=this.value">'+
+  const r=p.draft[tab]??=ukiRomoNuevoMovimiento(tab),campo="ukiRomoMovimientos.draft['"+tab+"']";
+  const base=tab==='chica'&&r.tipo==='chica-inicial',absoluto=base||tab==='apps';
+  const medioCampo=['retiros','chica'].includes(tab)?'':
+   '<label for="ukiRomoMovMedio">'+(tab==='apps'?'Aplicación':tab==='delivery'?'Medio previsto para el pago':'Medio')+'</label><select id="ukiRomoMovMedio" onchange="'+campo+'.medio=this.value">'+
+   (tab==='apps'?UKI_ROMO_APPS:UKI_ROMO_MOV_MEDIOS).map(m=>'<option '+(m===r.medio?'selected ':'')+'value="'+esc(m)+'">'+esc(m)+'</option>').join('')+'</select>';
+  const tipo=clases.length>1?'<label for="ukiRomoMovTipo">Qué quieres registrar</label><select id="ukiRomoMovTipo" onchange="'+campo+'.tipo=this.value;render()">'+
     clases.map(k=>'<option '+(r.tipo===k?'selected ':'')+'value="'+k+'">'+esc(UKI_ROMO_MOV_NOMBRE[k])+'</option>').join('')+'</select>':'';
-  form='<fieldset '+(p.busy?'disabled':'')+'>'+reparto+medioCampo+
-   '<label for="ukiRomoMovMonto">Importe ($)</label><input id="ukiRomoMovMonto" type="number" min="1" max="3000000" step="1" inputmode="numeric" value="'+esc(r.monto)+'" oninput="'+campo+'.monto=this.value">'+
-   '<label for="ukiRomoMovConcepto">'+(tab==='repartidor'?'Repartidor y referencia (día o saldo)':'Concepto')+'</label><input id="ukiRomoMovConcepto" maxlength="120" value="'+esc(r.concepto)+'" oninput="'+campo+'.concepto=this.value">'+
+  const referencia=tab==='propinas'?'<label for="ukiRomoMovRef">Número de pedido · obligatorio</label><input id="ukiRomoMovRef" maxlength="75" placeholder="Ej: Carta 457 o Interno 24" value="'+esc(r.referencia)+'" oninput="'+campo+'.referencia=this.value">':'';
+  const concepto=absoluto?'':'<label for="ukiRomoMovConcepto">'+(tab==='repartidor'?'Repartidor y referencia (día o saldo)':tab==='delivery'?'Cliente o nota (opcional)':tab==='retiros'?'Motivo':'Concepto')+'</label><input id="ukiRomoMovConcepto" maxlength="120" value="'+esc(r.concepto)+'" oninput="'+campo+'.concepto=this.value">';
+  const accion={gastos:'Agregar gasto',apps:'Guardar total de la app',delivery:'Agregar delivery manual',repartidor:'Registrar pago al repartidor',
+   propinas:'Registrar propina manual',retiros:'Agregar retiro',chica:base?'Guardar base de caja chica':'Agregar gasto de caja chica'}[tab];
+  form='<fieldset '+(p.busy?'disabled':'')+'>'+tipo+medioCampo+referencia+concepto+
+   '<label for="ukiRomoMovMonto">'+(absoluto?'Total ($)':'Importe ($)')+'</label><input id="ukiRomoMovMonto" type="number" min="'+(absoluto?0:1)+'" max="'+(tab==='propinas'?1000000:3000000)+'" step="1" inputmode="numeric" value="'+esc(r.monto)+'" oninput="'+campo+'.monto=this.value">'+
    '<label for="ukiRomoMovResp">Responsable (opcional)</label><input id="ukiRomoMovResp" maxlength="80" value="'+esc(r.responsable)+'" oninput="'+campo+'.responsable=this.value">'+
-   '<button type="button" class="big" onclick="ukiRomoGestionMovimiento(\'registrar\')">Registrar movimiento ya realizado</button></fieldset>';
+   '<button type="button" class="big" onclick="ukiRomoGestionMovimiento(\'registrar\')">'+accion+'</button></fieldset>';
  }else if(d)form='<p class="muted">La caja de Romo no está abierta para registrar movimientos.</p>';
  const filas=lista.map(m=>{
   const r=p.reversa?.id===m.id?p.reversa:null;
   return '<div class="mini-help"><b>'+esc(UKI_ROMO_MOV_NOMBRE[m.tipo])+' · '+fmt(m.monto)+' · '+esc(m.medio)+'</b>'+
-   '<p>'+esc(m.concepto)+' · '+esc(m.responsable)+' · '+esc(ukiRomoFechaPrecierre(m.fechaMs))+'</p>'+
+   '<p>'+esc(m.concepto)+(m.referencia?' · '+esc(m.referencia):'')+' · '+esc(m.responsable)+' · '+esc(ukiRomoFechaPrecierre(m.fechaMs))+'</p>'+
    (m.reversado?'<p>Registro corregido por '+esc(m.anuladoPor||'Administración')+' · '+esc(m.razonReversa||'')+'</p>':
-    d.caja?.estado==='abierto'&&!p.busy&&!p.pendiente?
+    d.caja?.estado==='abierto'&&!p.busy&&!p.pendiente&&!UKI_ROMO_MOV_ABSOLUTOS.includes(m.tipo)?
      '<button type="button" class="sm" onclick="ukiRomoAbrirReversa(\''+m.id+'\')">Corregir registro</button>':'')+
    (r?'<fieldset '+(p.busy?'disabled':'')+'><p>Solo administración. Corrige el registro sin devolver dinero.</p>'+
     '<label>Motivo <input maxlength="120" value="'+esc(r.razon)+'" oninput="ukiRomoMovimientos.reversa.razon=this.value"></label>'+
     '<label>Responsable <input maxlength="80" value="'+esc(r.responsable)+'" oninput="ukiRomoMovimientos.reversa.responsable=this.value"></label>'+
     '<button type="button" class="sm" onclick="ukiRomoGestionMovimiento(\'reversar\',\''+m.id+'\')">Guardar corrección</button></fieldset>':'')+'</div>';
  }).join('');
- return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">'+titulo+' · Romo</h2>'+
-  '<p class="muted">Solo se registra lo que ya ocurrió. Solo el efectivo cambia el conteo de caja. Uki no se modifica.</p>'+buscar+
+ return '<section class="card uki-romo-cierre uki-movimientos-romo"><h2 class="uki-romo-cierre-encabezado">'+esc(titulo)+' · Romo</h2>'+
+  '<p class="muted">'+esc(notas[tab])+'</p>'+buscar+resumen+
   (d?.caja?'<p><b>Efectivo esperado de Romo · '+fmt(d.caja.efectivoEsperado)+'</b></p>':'')+
   (p?.error?'<p role="alert">'+esc(p.error)+'</p>':'')+(p?.aviso?'<p role="status">'+esc(p.aviso)+'</p>':'')+form+
-  (d?.limitado?'<p class="muted">Se muestran los últimos 30 movimientos de la caja. Los totales incluyen todos.</p>':'')+filas+'</section>';
+  (d?.limitado?'<p class="muted">Se muestran los últimos 30 movimientos de la caja. Los totales incluyen todos.</p>':'')+
+  (filas||(d?'<p class="muted">No hay registros recientes en esta sección.</p>':''))+'</section>';
 }
 let ukiRomoPrecierre=null;
 function ukiRomoPrecierreContexto(){
@@ -491,7 +532,7 @@ function ukiRomoPrecierreFila(x){
   esc(ukiRomoFechaPrecierre(x.inicioMs))+' a '+esc(ukiRomoFechaPrecierre(x.finMs))+'</p>'+
   row('Variación de ventas',fmt(t.venta))+row('Pedidos ingresados',t.registrados)+
   row('Variación de pedidos pagados',t.pagados??'Sin dato verificado')+
-  row('Delivery de pedidos pagados',t.delivery===null||t.delivery===undefined?'Sin dato verificado':fmt(t.delivery))+
+  row('Delivery de pedidos pagados y manuales',t.delivery===null||t.delivery===undefined?'Sin dato verificado':fmt(t.delivery))+
   Object.entries(medios).map(([k,v])=>row(k,fmt(v))).join('')+
   [...ukiRomoFilasComplementos(t),...ukiRomoFilasMovimientos(t.desgloseMovimientos)].map(([n,v])=>row(n,v)).join('')+row('Efectivo esperado en la caja al entregar',fmt(x.efectivoEsperado))+
   row('Efectivo contado',fmt(x.efectivoContado))+row('Diferencia',fmt(x.diferencia))+
@@ -501,11 +542,11 @@ function ukiRomoExportarPrecierres(){
  if(!ukiRomoPrecierreContexto())return;
  const rs=ukiRomoPrecierre?.data?.registros||[];
  if(!rs.length)return;
- const filas=[['Día operativo','Trabajador','Inicio','Fin','Pedidos ingresados','Variación de pedidos pagados','Delivery de pedidos pagados',...UKI_ROMO_MEDIOS_REPORTE,
+ const filas=[['Día operativo','Trabajador','Inicio','Fin','Pedidos ingresados','Variación de pedidos pagados','Delivery de pedidos pagados y manuales',...UKI_ROMO_MEDIOS_REPORTE,...UKI_ROMO_APPS,
   'Variación ventas','Efectivo esperado','Efectivo contado','Diferencia','Propinas','Propinas efectivo','Otro local','Observaciones',
   ...UKI_ROMO_MOV_CSV.map(([n])=>n)],
   ...rs.map(r=>[r.fecha,r.nombre,ukiRomoFechaPrecierre(r.inicioMs),ukiRomoFechaPrecierre(r.finMs),r.totales.registrados,r.totales.pagados,r.totales.delivery,
-   ...UKI_ROMO_MEDIOS_REPORTE.map(m=>r.totales.medios[m]),r.totales.venta,r.efectivoEsperado,r.efectivoContado,r.diferencia,
+   ...[...UKI_ROMO_MEDIOS_REPORTE,...UKI_ROMO_APPS].map(m=>r.totales.medios[m]??0),r.totales.venta,r.efectivoEsperado,r.efectivoContado,r.diferencia,
    r.totales.propinas,r.totales.propinasEfectivo,r.totales.otroLocal,r.observaciones,
    ...UKI_ROMO_MOV_CSV.map(([,k])=>r.totales.desgloseMovimientos?.[k]??'')])];
  const celda=s=>typeof s==='number'?String(s):csvSeguro(/^[\s]*[=+\-@]/.test(s||'')?"'"+s:s||'');
@@ -571,7 +612,8 @@ async function ukiRomoLeerReporte(desde,hasta){
      d.cierres.some(c=>!c||c.fecha<desde||c.fecha>hasta||!/^\d{4}-\d{2}-\d{2}$/.test(c.fecha)||
       !['registrados','porCobrar','contado','esperado','diferencia'].every(k=>Number.isSafeInteger(c[k]))||
       !UKI_ROMO_MEDIOS_REPORTE.every(k=>Number.isSafeInteger(c.medios?.[k])&&c.medios[k]>=0)||
-      !ukiRomoValidaComplementos(c.complementosCobro)||!ukiRomoDesgloseValido(c.desgloseMovimientos)||c.contado-c.esperado!==c.diferencia))
+      !ukiRomoValidaComplementos(c.complementosCobro)||!ukiRomoDesgloseValido(c.desgloseMovimientos)||
+      !ukiRomoExtrasValidos(c.movimientosExtra)||c.contado-c.esperado!==c.diferencia))
    throw Error(typeof d?.error==='string'?d.error:'No se pudo confirmar el reporte de Romo.');
   estado.datos=d.cierres;
  }catch(e){if(vigente())estado.error=e.message;}
@@ -584,13 +626,14 @@ function ukiRomoReporteVista(desde,hasta){
  let detalle=e?.error?'<p role="alert">'+esc(e.error)+'</p>':'';
  if(Array.isArray(e?.datos)){
   const suma=k=>e.datos.reduce((a,c)=>a+c[k],0),medios=UKI_ROMO_MEDIOS_REPORTE.map(m=>[m,e.datos.reduce((a,c)=>a+c.medios[m],0)]);
+  const apps=UKI_ROMO_APPS.map(m=>[m+' · venta manual',e.datos.reduce((a,c)=>a+(c.movimientosExtra?.apps?.[m]||0),0)]);
   detalle=e.datos.length?row('Cierres confirmados',e.datos.length)+row('Pedidos registrados',suma('registrados'))+
-   medios.map(([m,v])=>row(m,fmt(v))).join('')+row('Total cobrado',fmt(medios.reduce((a,p)=>a+p[1],0)))+
+   [...medios,...apps].map(([m,v])=>row(m,fmt(v))).join('')+row('Total cobrado',fmt([...medios,...apps].reduce((a,p)=>a+p[1],0)))+
    UKI_ROMO_FILAS_COMPLEMENTOS.map(([n,k])=>row(n,fmt(e.datos.reduce((a,c)=>a+(c.complementosCobro?.[k]||0),0)))).join('')+
    UKI_ROMO_MOV_FILAS.map(([n,k])=>row(n,fmt(e.datos.reduce((a,c)=>a+(c.desgloseMovimientos?.[k]||0),0)))).join('')+
    '<h3>Cuadre de efectivo por cierre</h3>'+e.datos.map(c=>'<details class="inner-details"><summary>'+esc(c.fecha)+'</summary>'+
     row('Efectivo esperado',fmt(c.esperado))+row('Efectivo contado',fmt(c.contado))+row('Diferencia',fmt(c.diferencia))+row('Por cobrar al cierre',c.porCobrar)+
-    [...ukiRomoFilasComplementos(c.complementosCobro),...ukiRomoFilasMovimientos(c.desgloseMovimientos)].map(([n,v])=>row(n,v)).join('')+'</details>').join('')+
+    [...ukiRomoFilasComplementos(c.complementosCobro),...ukiRomoFilasMovimientos(c.desgloseMovimientos),...ukiRomoFilasExtras(c.movimientosExtra)].map(([n,v])=>row(n,v)).join('')+'</details>').join('')+
    '<button type="button" class="sm" onclick="ukiRomoDescargarReporte(\''+desde+'\',\''+hasta+'\')">Descargar CSV para Excel</button>':
    '<p>No hay cierres confirmados de Romo en este período.</p>';
  }
@@ -600,9 +643,10 @@ function ukiRomoReporteVista(desde,hasta){
 function ukiRomoDescargarReporte(desde,hasta){
  const e=ukiRomoReporte;
  if(ukiMesaBranch()!=='serena'||ukiRomoMarcaReporte!=='romo'||!e?.datos?.length||e.desde!==desde||e.hasta!==hasta||e.busy)return;
- const lineas=[['Fecha','Pedidos registrados','Por cobrar',...UKI_ROMO_MEDIOS_REPORTE,'Efectivo esperado','Efectivo contado','Diferencia',
+ const lineas=[['Fecha','Pedidos registrados','Por cobrar',...UKI_ROMO_MEDIOS_REPORTE,...UKI_ROMO_APPS,'Delivery manual','Gastos caja chica','Efectivo esperado','Efectivo contado','Diferencia',
   ...UKI_ROMO_FILAS_COMPLEMENTOS.map(([n])=>n),...UKI_ROMO_MOV_CSV.map(([n])=>n)],
-  ...e.datos.map(c=>[c.fecha,c.registrados,c.porCobrar,...UKI_ROMO_MEDIOS_REPORTE.map(k=>c.medios[k]),c.esperado,c.contado,c.diferencia,
+  ...e.datos.map(c=>[c.fecha,c.registrados,c.porCobrar,...UKI_ROMO_MEDIOS_REPORTE.map(k=>c.medios[k]),
+   ...UKI_ROMO_APPS.map(k=>c.movimientosExtra?.apps?.[k]??0),c.movimientosExtra?.deliveryManual??0,c.movimientosExtra?.chicaGastos??0,c.esperado,c.contado,c.diferencia,
    ...UKI_ROMO_FILAS_COMPLEMENTOS.map(([,k])=>c.complementosCobro?.[k]||0),...UKI_ROMO_MOV_CSV.map(([,k])=>c.desgloseMovimientos?.[k]??'')])];
  const csv='\uFEFF'+lineas.map(l=>l.map(v=>typeof v==='number'?String(v):csvSeguro(v)).join(';')).join('\r\n');
  descargarTextoArchivo('romo-la-serena-'+desde+'-a-'+hasta+'.csv',csv,'text/csv;charset=utf-8');
@@ -636,6 +680,7 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoFormularioSerena=null;ukiRomoManualPausado=null;ukiRomoCambioMarca++;
  ukiRomoPrecierre=null;
  ukiRomoMovimientos=null;
+ if(typeof movimientoMarca!=='undefined')movimientoMarca='uki';
  ukiRomoResumenSerena=[];
  ukiRomoActivosSerena=[];
  ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
