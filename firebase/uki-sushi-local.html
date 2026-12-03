@@ -513,12 +513,15 @@ let movimientoMarca="uki";
 let modoNuevo="whatsapp";
 const CAJA_TABS=[["resumen","Resumen"],["movimientos","Movimientos"],["precierre","Precierre trabajador"],["cierre","Cierre definitivo"],["historial","Historial"],["semana","Reportes"],["acumulada","Caja acumulada en efectivo"]];
 const MOV_TABS=[["gastos","Gastos"],["apps","Apps"],["delivery","Delivery manual"],["repartidor","Pago repartidor"],["propinas","Propinas"],["retiros","Retiros"],["chica","Caja chica"]];
-function cambiarCajaTab(t){cajaTab=t;S.confirmCierre=false;render();if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="cierre"&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();if(t==="movimientos"&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();window.scrollTo({top:0,behavior:"instant"});}
+function cambiarCajaTab(t){cajaTab=t;S.confirmCierre=false;render();if(t==="acumulada")setTimeout(()=>window.ukiCajaAcumuladaMontar?.(),0);if(t==="cierre"&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();if(t==="movimientos"&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();if(t==="resumen"&&typeof ukiRomoCargarResumenTurno==='function')void ukiRomoCargarResumenTurno();window.scrollTo({top:0,behavior:"instant"});}
 function cambiarMovimientoTab(t){movimientoTab=t;render();}
 function ukiElegirMarcaMovimientos(marca){
  if(S.suc!=='Uki La Serena'||!['uki','romo'].includes(marca)||movimientoMarca===marca)return;
  movimientoMarca=marca;render();
- if(marca==='romo')ukiRomoCargarMovimientos();
+ if(marca==='romo'){
+  if(cajaTab==='resumen')void ukiRomoCargarResumenTurno();
+  else ukiRomoCargarMovimientos();
+ }
 }
 function cambiarModoNuevo(t){
  if(D.retiroRapido&&!D.editando&&t!=='retiro'){
@@ -558,6 +561,7 @@ function ir(v){
     setTimeout(()=>{if(S.vista==="pedidos"&&S.suc)ukiMesaActualizar();},0);
   if(v==='pedidos')setTimeout(()=>{if(S.vista==='pedidos'&&S.suc)void ukiCartaRemotasActualizar();},0);
   if(v==='caja'&&cajaTab==='movimientos'&&typeof ukiRomoCargarMovimientos==='function')ukiRomoCargarMovimientos();
+  if(v==='caja'&&cajaTab==='resumen'&&typeof ukiRomoCargarResumenTurno==='function')void ukiRomoCargarResumenTurno();
   if(v==='inicio'&&S.suc==='Uki La Serena')setTimeout(()=>{if(S.vista==='inicio')void ukiRomoRefrescarCierre();},0);
   window.scrollTo({top:0,behavior:"instant"});
 }
@@ -4593,8 +4597,10 @@ function ukiAuditoriaTimbresUI(){
   '</details>';
 }
 function vCajaResumen(){
+  const selector=S.suc==='Uki La Serena'?`<section class="card${movimientoMarca==='romo'?' uki-movimientos-romo':''}"><div class="sub-tabs" role="group" aria-label="Marca del resumen">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div></section>`:'';
+  if(S.suc==='Uki La Serena'&&movimientoMarca==='romo')return selector+ukiRomoResumenTurnoVista();
   const t=totales(), caja=cajaDelDia();
-  return `<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
+  return selector+`<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
     <div class="card"><h2>Resumen de hoy</h2>${row('Pedidos pagados',t.pagadosN)}${row('Deliverys registrados para el repartidor',fmt(t.envios))}${t.enviosManuales?row('Deliverys manuales (no son ingreso)',fmt(t.enviosManuales)):''}${row('Delivery cobrado en Uki',fmt(t.enviosCobradosUki))}${t.propinasEfectivo?row('Propinas en efectivo (aparte)',fmt(t.propinasEfectivo)):''}${row('Pago a repartidor de hoy',fmt(t.pagoDeliveryDia))}${t.pagoDeliveryAnterior?row('Abono a saldos anteriores',fmt(t.pagoDeliveryAnterior)):''}${row('Total pagado a repartidor',fmt(t.pagoDelivery))}${row('Total final',fmt(t.final),'final')}</div>
      ${ukiCobrosExternosTurno(t)}
      ${ukiAuditoriaPagosUI()}
@@ -7528,7 +7534,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-romo-movimientos" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-romo-resumen-detalle" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
