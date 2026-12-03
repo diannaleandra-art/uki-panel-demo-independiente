@@ -940,8 +940,6 @@ function vInicio(){
   const t=totales(),turno=fechaOperativaActual();
   return `<div class="welcome"><div class="eyebrow">UKI SUSHI · ${esc(S.suc)}</div><h2>Hola, Uki 🍣</h2><p id="ukiFechaHoraInicio" class="muted" style="font-weight:650">${esc(ukiFechaHoraInicio())}</p><p id="ukiFraseDiariaInicio" class="uki-turno-frase">${esc(ukiFraseDiaria())}</p><p class="muted" style="font-size:12px">Jornada operativa: ${esc(turno)} · Continúa hasta su cierre confirmado.</p></div>
   ${vInicioTrabajador()}
-  ${typeof ukiRomoPrecierreVista==='function'?ukiRomoPrecierreVista('inicio'):''}
-  ${typeof ukiRomoInicioResumen==='function'?ukiRomoInicioResumen():''}
   ${S.suc==='Uki La Serena'?'<h2>Resumen · Uki La Serena</h2>':''}
   <section class="kpis" aria-label="Resumen de ventas">
     <div class="kpi"><span>Venta de hoy</span><strong>${fmt(t.totalMedios)}</strong></div>
@@ -949,6 +947,7 @@ function vInicio(){
     <div class="kpi"><span>Deliverys repartidor</span><strong>${fmt(t.envios)}</strong></div>
     <div class="kpi"><span>Efectivo en caja</span><strong>${fmt(t.efectivoCaja)}</strong></div>
   </section>
+  ${typeof ukiRomoInicioResumen==='function'?ukiRomoInicioResumen():''}
   <button class="big cta" onclick="ir('nuevo')">＋ Registrar nuevo pedido</button>
   <div class="quick-grid"><button class="quick" onclick="ir('pedidos')"><b>▤</b> Revisar pedidos <span>›</span></button><button class="quick" onclick="ir('inventario')"><b>📦</b> Inventario <span>›</span></button><button class="quick" onclick="ir('clientes')"><b>✧</b> Tarjetas (${Object.keys(S.clientes).length}) <span>›</span></button><button class="quick" onclick="ir('cierre')"><b>🔒</b> Cierre definitivo <span>›</span></button><button class="quick" onclick="ir('historial')"><b>◷</b> Ver historial <span>›</span></button><button class="quick" onclick="cajaTab='semana';ir('caja')"><b>▥</b> Reportes <span>›</span></button></div>
     <details class="card" id="ukiAccesoJefes" style="border-color:#dcbfa2;background:#fffcf7"><summary style="cursor:pointer;font-weight:700">🔒 Administración de jefes · acceso privado</summary><p class="muted">Módulo existente en entorno de pruebas. Requiere una cuenta Google autorizada y el PIN exclusivo de dueños. No comparte claves del agendador ni modifica pedidos o caja desde este acceso.</p><a href="https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html" target="_blank" rel="noopener noreferrer" class="big" style="display:block;background:#ed810e;color:#fff!important;text-align:center;text-decoration:none;font-weight:700;padding:14px 12px;margin-top:14px;border-radius:12px;min-height:48px;line-height:1.4">Abrir Mi Administración</a></details>
@@ -1041,9 +1040,15 @@ function ukiIniciarPrecierre(){
  // Permitir el siguiente turno si un cierre ya guardado dejó un indicador antiguo.
  if(caja.turnoPrecierreAbierto)caja.turnoPrecierreAbierto=null;
  const inicioMs=Date.now(),base=ukiFotoPrecierre();
- caja.turnoPrecierreAbierto={nombre,inicioMs,fechaOperativa:fechaOperativaActual(),base};
+ const ambas=S.suc==='Uki La Serena';
+ caja.turnoPrecierreAbierto={nombre,inicioMs,fechaOperativa:fechaOperativaActual(),base,
+  ...(ambas?{compartidoId:crypto.randomUUID()}:{})};
  guardarEnLocalStorage();
- aviso("Turno iniciado para "+nombre+". Comprueba que la nube vuelva a indicar «sincronizado».");
+ if(ambas){
+  S.msg='';filtroMarcaPedidos='todas';
+  void ukiRomoRefrescarCierre();
+  render();
+ }else aviso("Turno iniciado para "+nombre+". Comprueba que la nube vuelva a indicar «sincronizado».");
 }
 function ukiGuardarPrecierre(){
  if(!S.suc||S.busy||!ukiNubeListaPrecierre())return;
@@ -1095,19 +1100,19 @@ function ukiFilaPrecierre(p){
    (p.observaciones?'<p class="muted">'+esc(p.observaciones)+'</p>':"")+'</div>';
 }
 function vInicioTrabajador(){
- const abierto=ukiTurnoTrabajadorVigente();
+ const abierto=ukiTurnoTrabajadorVigente(),ambas=S.suc==='Uki La Serena';
+ const tarjeta='<div class="card uki-turno-card" id="ukiTurnoAgendador">';
  if(abierto){
    const fechaInicio=new Date(abierto.inicioMs).toLocaleString("es-CL",{dateStyle:"short",timeStyle:"short"});
-   return '<div class="card uki-turno-card"><h2>🕒 Turno iniciado</h2>'+
+   return tarjeta+'<h2>🕒 Turno iniciado'+(ambas?' · Uki y Romo':'')+'</h2>'+
      '<p><b>'+esc(abierto.nombre)+'</b></p><p class="muted">Comenzó: '+esc(fechaInicio)+'</p>'+
-     ''+
-     '<button class="big" onclick="ir(\'precierre\')">Ir al PRECIERRE del trabajador · no cierra la caja</button></div>';
+     (ambas?ukiRomoTurnoAgendadorEstado(abierto)+'<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\'todas\',\'todos\')">Ir a pedidos</button>':'')+
+     '<button class="'+(ambas?'sm':'big')+'" onclick="ir(\'precierre\')">'+(ambas?'Ir a precierre':'Ir al PRECIERRE del trabajador · no cierra la caja')+'</button></div>';
  }
- return '<div class="card uki-turno-card"><h2>🕒 Iniciar turno de trabajador</h2>'+
-   '<p class="muted">Al comenzar, registra el nombre. El precierre se hace después desde Caja.</p>'+
-   '<label>Nombre del trabajador</label><input id="ukiTrabajador" maxlength="60" placeholder="Nombre del trabajador">'+
-   '<button class="big" onclick="ukiIniciarPrecierre()">Iniciar turno</button>'+
-   '</div>';
+ return tarjeta+'<h2>🕒 Iniciar turno'+(ambas?' · Uki y Romo':' de trabajador')+'</h2>'+
+   '<p class="muted">'+(ambas?'Escribe tu nombre una sola vez para atender los pedidos de ambos locales.':'Al comenzar, registra el nombre. El precierre se hace después desde Caja.')+'</p>'+
+   '<label for="ukiTrabajador">Nombre del trabajador</label><input id="ukiTrabajador" maxlength="60" placeholder="Nombre del trabajador">'+
+   '<button class="big" onclick="ukiIniciarPrecierre()">Iniciar turno</button></div>';
 }
 function vPrecierreTrabajadores(){
  const caja=cajaDelDia(),abierto=ukiTurnoTrabajadorVigente(caja);
@@ -4913,7 +4918,7 @@ function ukiAbrirPedidosRomo(){
  ukiAbrirPedidosMarcaCierre('romo','todos');
 }
 function ukiAbrirPedidosMarcaCierre(marca,categoria='por-confirmar'){
- if(!['uki','romo'].includes(marca))return;
+ if(!['uki','romo','todas'].includes(marca))return;
  if(S.suc==='Uki La Serena')filtroMarcaPedidos=marca;
  filtroCategoriaPedidos=categoria;filtroCodigoCarta=filtroDiaPedidos=pedidosArchivoDia='';ir('pedidos');
 }
@@ -7577,7 +7582,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-apertura-romo" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261203-turno-compartido" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

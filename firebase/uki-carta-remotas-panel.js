@@ -251,11 +251,11 @@ function ukiRomoResumenTurnoVista({cierre=false}={}){
   (e?.busy?'Consultando Romo…':'Actualizar resumen')+'</button>';
  const cab='<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">'+(cierre?'Cierre · Romo’s Sushi La Serena':'Resumen de caja · Romo')+'</h2>';
  if(x?.estado==='cerrado')return cab+'<p class="muted">No hay un turno de Romo abierto para '+(cierre?'cerrar.':'mostrar.')+
-  ' Los cierres guardados están en Historial.</p>'+ukiRomoBotonAbrirCaja()+' '+
+  ' Los cierres guardados están en Historial.</p>'+ukiRomoIrInicioTurnoBoton()+' '+
   '<button type="button" class="sm" onclick="ukiRomoAbrirHistorial(\''+esc(x.fecha)+'\')">Ver último cierre en Historial</button> '+rep+'</section>';
  if(!x)return cab+'<p class="muted" role="status">'+esc(e?.error||
   (e?.busy?'Consultando el turno…':e?.ok?'No hay un turno abierto de Romo.':'Consulta el resumen de Romo.'))+'</p>'+
-  (e?.ok?ukiRomoBotonAbrirCaja()+' '+ukiRomoBotonHistorial():'')+rep+'</section>';
+  (e?.ok?ukiRomoIrInicioTurnoBoton()+' '+ukiRomoBotonHistorial():'')+rep+'</section>';
  const d=x.delivery,g=x.gastos,c=x.complementos,extra=x.extra;
  const kpis='<div class="kpis">'+[['Venta del turno',x.venta],['Sin delivery',x.ventaSinDelivery],['Gastos',g.gastos],['Efectivo esperado',x.efectivoEsperado]]
   .map(([k,v])=>'<div class="kpi"><span>'+esc(k)+'</span><strong>'+fmt(v)+'</strong></div>').join('')+'</div>';
@@ -511,52 +511,62 @@ async function ukiRomoGuardarCierrePlan(preparar){
  finally{if(sesion===ukiRomoSesionSerena){ukiRomoGuardandoPlan=false;if(ukiRomoEstaEnResumen())render();}}
 }
 const UKI_ROMO_CIERRE_ORIGEN='https://romos-sushi-panel.vercel.app';
-let ukiRomoAperturaDialogo=null;
-function ukiRomoBotonAbrirCaja(){
- return '<button type="button" class="big" onclick="ukiRomoAbrirCaja()">Abrir caja de Romo</button>';
-}
+let ukiRomoVinculoAgendador=null;
 function ukiRomoBotonHistorial(){
  return '<button type="button" class="sm" onclick="ukiRomoAbrirHistorial()">Ver historial de Romo</button> ';
 }
-function ukiRomoAbrirCaja(){
- if(ukiMesaBranch()!=='serena'||!['inicio','caja'].includes(S.vista)||ukiRomoAperturaDialogo)return;
- const sesion=ukiRomoSesionSerena,canal=crypto.randomUUID();
- const url=UKI_ROMO_CIERRE_ORIGEN+'/romo-firebase/cierre-compartido.html?vista=apertura&v=20261203-apertura-romo&canal='+canal;
- const d=document.createElement('dialog'),barra=document.createElement('div'),volver=document.createElement('button'),
-  alterno=document.createElement('button'),frame=document.createElement('iframe');
- let externa=null;
- d.className='uki-romo-cierre-dialogo';d.setAttribute('aria-label','Abrir caja de Romo');
- barra.className='uki-romo-cierre-barra';
- volver.type=alterno.type='button';volver.className=alterno.className='sm';
- volver.textContent='Volver al panel';alterno.textContent='Abrir en otra pestaña';
- frame.src=url;frame.title='Abrir caja de Romo';frame.referrerPolicy='no-referrer';
- volver.addEventListener('click',()=>d.close());
- alterno.addEventListener('click',()=>{
-  if(externa&&!externa.closed){externa.focus();return;}
-  externa=window.open(url,'_blank');
-  if(!externa){alterno.textContent='Permite ventanas emergentes para continuar';return;}
-  frame.hidden=true;frame.src='about:blank';
- });
- function limpiar(){
-  window.removeEventListener('message',recibir);
-  if(externa&&!externa.closed)externa.close();
-  if(ukiRomoAperturaDialogo===d)ukiRomoAperturaDialogo=null;
-  d.remove();
- }
- function recibir(e){
-  const p=e.data;
-  if(ukiRomoAperturaDialogo!==d||sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena'||
-    e.origin!==UKI_ROMO_CIERRE_ORIGEN||!e.source||e.source!==(externa||frame.contentWindow)||
-    p?.type!=='romo-caja-abierta'||p.storeId!=='romo:serena'||p.canal!==canal||!/^[a-f0-9-]{36}$/i.test(p.turnoId||''))return;
-  limpiar();
-  ukiRomoResumenTurnoDetalle=null;ukiRomoMovimientos=null;ukiRomoPrecierre=null;ukiRomoCierreReciente=null;
-  S.vista='inicio';render();
-  void ukiRomoRefrescarCierre();
- }
- window.addEventListener('message',recibir);
- barra.append(volver,alterno);d.append(barra,frame);document.body.append(d);ukiRomoAperturaDialogo=d;
- d.addEventListener('close',limpiar,{once:true});
- try{d.showModal();}catch{limpiar();window.open(url,'_blank','noopener,noreferrer');}
+function ukiRomoIrInicioTurno(){
+ ir('inicio');
+ document.getElementById('ukiTurnoAgendador')?.scrollIntoView({block:'center',behavior:'smooth'});
+}
+function ukiRomoIrInicioTurnoBoton(){
+ return '<button type="button" class="sm" onclick="ukiRomoIrInicioTurno()">Ir al turno en Inicio</button> ';
+}
+function ukiRomoTurnoAgendadorEstado(ag){
+ const e=ukiRomoVinculoAgendador;
+ if(!e||e.inicioMs!==ag.inicioMs||e.nombre!==ag.nombre)return '';
+ if(e.error)return '<p class="muted" role="status">'+esc(e.error)+'</p>'+
+  (e.cerrado?'':'<button type="button" class="sm" onclick="void ukiRomoRefrescarCierre()">Reintentar Romo</button>');
+ if(e.busy)return '<p class="muted" role="status">Confirmando el turno de Romo…</p>';
+ return e.cajaId?'<p class="muted" role="status">Uki y Romo listos para recibir pedidos.</p>':'';
+}
+async function ukiRomoIdTurnoAgendador(ag){
+ if(ag.compartidoId)return ag.compartidoId;
+ // Una sesión de Uki iniciada antes de esta versión conserva su hora y nombre.
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',
+  new TextEncoder().encode(JSON.stringify(['uki:serena:turno',ag.inicioMs,ag.nombre]))));
+ bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+ const h=Array.from(bytes.slice(0,16),n=>n.toString(16).padStart(2,'0')).join('');
+ return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+}
+function ukiRomoVincularTurnoAgendador({reintentar=false}={}){
+ const ag=ukiMesaBranch()==='serena'?ukiTurnoTrabajadorVigente():null;
+ if(!ag||!Number.isSafeInteger(ag.inicioMs))return Promise.resolve(null);
+ const prev=ukiRomoVinculoAgendador,sesion=ukiRomoSesionSerena;
+ if(prev?.inicioMs===ag.inicioMs&&prev.nombre===ag.nombre&&(prev.busy||prev.cajaId||prev.cerrado||!reintentar))return prev.promesa;
+ const e={inicioMs:ag.inicioMs,nombre:ag.nombre,busy:true,error:'',cerrado:false,cajaId:null};
+ ukiRomoVinculoAgendador=e;
+ const vigente=()=>ukiRomoVinculoAgendador===e&&sesion===ukiRomoSesionSerena&&ukiMesaBranch()==='serena'&&
+  ukiTurnoTrabajadorVigente()?.inicioMs===ag.inicioMs;
+ e.promesa=(async()=>{
+  try{
+   const opId=await ukiRomoIdTurnoAgendador(ag),token=await ukiCartaApiSesion();
+   if(!vigente())return null;
+   const r=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',signal:AbortSignal.timeout(15000),
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({action:'romo-precierre',tarea:'compartir',branch:'serena',opId,nombre:ag.nombre,inicioMs:ag.inicioMs})});
+   const d=await r.json().catch(()=>null);if(!vigente())return null;
+   if(!r.ok||d?.ok!==true||d.storeId!=='romo:serena'||d.branch!=='serena'||d.id!==opId||
+     !/^[a-f0-9-]{36}$/i.test(d.cajaId||'')||typeof d.abierta!=='boolean'){
+    e.cerrado=r.status===409&&typeof d?.error==='string'&&d.error.startsWith('Romo ya cerró');
+    throw Error(e.cerrado?d.error:'Turno de Uki iniciado. No se pudo confirmar Romo todavía.');
+   }
+   if(!d.abierta){e.cerrado=true;throw Error('Romo ya cerró durante este turno. El cierre sigue en Historial.');}
+   e.cajaId=d.cajaId;return d.cajaId;
+  }catch(err){if(vigente())e.error=e.cerrado?err.message:'Turno de Uki iniciado. No se pudo confirmar Romo todavía.';return null;}
+  finally{e.busy=false;if(vigente()&&S.vista==='inicio'&&!document.activeElement?.matches?.('input,select,textarea'))render();}
+ })();
+ return e.promesa;
 }
 let ukiRomoCierreDialogo=null;
 function ukiRomoCajaAcumuladaTarjeta(){
@@ -634,7 +644,7 @@ function ukiRomoMontarConfirmacion(x,preparacion){
   }
   if(d.type==='romo-caja-cerrada'&&d.turnoId===preparacion.turnoId){
    limpiar();ukiRomoReporte=ukiRomoHistorialCierres=null;
-   ukiRomoCierreReciente=x.fecha;ukiRomoResumenTurnoDetalle=null;ukiRomoBorradorCierre=null;
+   ukiRomoCierreReciente=x.fecha;ukiRomoVinculoAgendador=null;ukiRomoResumenTurnoDetalle=null;ukiRomoBorradorCierre=null;
    S.msg='✅ Turno '+x.fecha+' de Romo cerrado y guardado';
    cambiarCajaTab('resumen');void ukiRomoRefrescarCierre();
   }
@@ -669,8 +679,8 @@ function ukiRomoAbrirCajaDialogo(vista){
 }
 async function ukiRomoRefrescarCierre(){
  if(ukiMesaBranch()!=='serena')return;
- await Promise.all([ukiCartaRemotasActualizar(true,{soloLectura:true}),
-  S.vista==='inicio'?ukiRomoGestionPrecierre('consultar',{silencioso:true}):null]);
+ if(S.vista==='inicio')await ukiRomoVincularTurnoAgendador({reintentar:true});
+ await ukiCartaRemotasActualizar(true,{soloLectura:true});
  const campo=document.activeElement;
  if(ukiMesaBranch()==='serena'&&(S.vista==='inicio'||S.vista==='caja'&&cajaTab==='cierre')&&!campo?.matches?.('input,select,textarea'))
   render();
@@ -835,7 +845,7 @@ function ukiRomoMovimientosVista(){
    '<label for="ukiRomoMovMonto">'+(absoluto?'Total ($)':'Importe ($)')+'</label><input id="ukiRomoMovMonto" type="number" min="'+(absoluto?0:1)+'" max="'+(tab==='propinas'?1000000:3000000)+'" step="1" inputmode="numeric" value="'+esc(r.monto)+'" oninput="'+campo+'.monto=this.value">'+
    '<label for="ukiRomoMovResp">Responsable (opcional)</label><input id="ukiRomoMovResp" maxlength="80" value="'+esc(r.responsable)+'" oninput="'+campo+'.responsable=this.value">'+
    '<button type="button" class="big" onclick="ukiRomoGestionMovimiento(\'registrar\')">'+accion+'</button></fieldset>';
- }else if(d)form='<p class="muted">La caja de Romo no está abierta para registrar movimientos.</p>'+ukiRomoBotonAbrirCaja();
+ }else if(d)form='<p class="muted">La caja de Romo no está abierta para registrar movimientos.</p>'+ukiRomoIrInicioTurnoBoton();
  const filas=lista.map(m=>{
   const r=p.reversa?.id===m.id?p.reversa:null;
   return '<div class="mini-help"><b>'+esc(UKI_ROMO_MOV_NOMBRE[m.tipo])+' · '+fmt(m.monto)+' · '+esc(m.medio)+'</b>'+
@@ -955,17 +965,16 @@ function ukiRomoPrecierreVista(lugar){
   (d?.registros?.length?d.registros.map(ukiRomoPrecierreFila).join('')+
    '<button type="button" class="sm" onclick="ukiRomoExportarPrecierres()">Descargar CSV para Excel</button>':'<p>No hay precierres disponibles.</p>')+'</details>';
  let contenido='';
- if(!d&&lugar!=='historial'&&ukiRomoCierreSerena?.estado!=='abierto')contenido=ukiRomoBotonAbrirCaja();
+ if(!d&&lugar!=='historial'&&ukiRomoCierreSerena?.estado!=='abierto')contenido=ukiRomoIrInicioTurnoBoton();
  if(d&&lugar!=='historial'){
-  if(d.caja?.estado!=='abierto')contenido='<p class="muted">No hay caja de Romo abierta. Primero abre la caja con el fondo contado.</p>'+ukiRomoBotonAbrirCaja();
+  if(d.caja?.estado!=='abierto')contenido='<p class="muted">No hay un turno de Romo abierto. El turno del agendador se inicia en Inicio para los dos locales.</p>'+ukiRomoIrInicioTurnoBoton();
   else if(activo)contenido='<p><b>'+esc(activo.nombre)+'</b> · Inicio '+esc(ukiRomoFechaPrecierre(activo.inicioMs))+'</p>'+
    (lugar==='inicio'?'<button type="button" class="sm" onclick="ukiRomoIrPrecierre()">Ir al precierre de Romo</button>':
     '<fieldset '+(p.busy?'disabled':'')+'><p>Cuenta el efectivo en caja sin propinas. Al guardar, el día sigue abierto.</p>'+
     '<label for="ukiRomoPrecierreEfectivo">Efectivo contado ($)</label><input id="ukiRomoPrecierreEfectivo" type="number" min="0" step="1" inputmode="numeric" placeholder="Escribe 0 si no hay efectivo" value="'+esc(p.contado)+'" oninput="ukiRomoPrecierre.contado=this.value">'+
     '<label for="ukiRomoPrecierreObs">Observaciones (opcional)</label><textarea id="ukiRomoPrecierreObs" maxlength="300" oninput="ukiRomoPrecierre.obs=this.value">'+esc(p.obs)+'</textarea>'+
     '<button type="button" class="big" onclick="ukiRomoGestionPrecierre(\'guardar\')">Guardar precierre · dejar caja abierta</button></fieldset>');
-  else contenido='<fieldset '+(p.busy?'disabled':'')+'><label for="ukiRomoPrecierreNombre">Nombre del trabajador</label><input id="ukiRomoPrecierreNombre" maxlength="60" value="'+esc(p.nombre)+'" oninput="ukiRomoPrecierre.nombre=this.value">'+
-   '<button type="button" class="big" onclick="ukiRomoGestionPrecierre(\'iniciar\')">Iniciar turno de Romo</button></fieldset>';
+  else contenido='<p class="muted">El turno de trabajador se inicia una sola vez en Inicio, para Uki y Romo.</p>'+ukiRomoIrInicioTurnoBoton();
  }
  return '<section class="card uki-romo-cierre"><h2 class="uki-romo-cierre-encabezado">'+
   (lugar==='inicio'?'Turno de trabajador':'Precierre por trabajador')+' · Romo</h2>'+
@@ -1186,7 +1195,7 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoDiaPedidos=null;ukiRomoTurnoCompleto=false;
  if(typeof filtroMarcaPedidos!=='undefined')filtroMarcaPedidos='uki';
  ukiRomoConfirmacionActiva?.limpiar();
- ukiRomoAperturaDialogo?.close();
+ ukiRomoVinculoAgendador=null;
  ukiRomoCierreDialogo?.close();
  ukiRomoReporte=null;ukiRomoHistorialCierres=null;ukiRomoCierreReciente=null;ukiRomoMarcaReporte='uki';
  ukiRomoFormularioSerena=null;ukiRomoManualPausado=null;ukiRomoCambioMarca++;
@@ -2108,11 +2117,6 @@ async function ukiRomoGuardarFormulario(continuarCobro=false){
       (borrador.modalidad==='Delivery'&&(!Number.isSafeInteger(borrador.envio)||borrador.envio<1||borrador.envio>4000)))
    return error('Revisa cliente, productos y montos antes de guardar.');
   if(tipo==='aceptar'||tipo==='manual'){
-   if(tipo==='manual'&&!f.intentoManual){
-    const caja=ukiRomoCierreSerena;
-    if(caja?.estado!=='abierto'||!caja.turnoId)return error('La caja de Romo debe estar abierta para registrar el pedido. Puedes guardarlo en espera.');
-    data.turnoId=caja.turnoId;
-   }
    action=tipo==='manual'?'romo-manual':'romo-aceptar';extra={turnoId:data.turnoId,minutos};
    if(tipo==='manual'||JSON.stringify(borrador)!==JSON.stringify(original))extra.borrador=borrador;
    if(seleccionCatalogo)extra.seleccionCatalogo=seleccionCatalogo;
@@ -2148,7 +2152,13 @@ async function ukiRomoGuardarFormulario(continuarCobro=false){
  }
  f.busy=true;f.error='';render();
  try{
-  if(tipo==='manual')f.intentoManual=true;
+  if((tipo==='manual'||tipo==='aceptar')&&!f.intentoManual&&!f.intentoAlta){
+   const caja=await ukiRomoVincularTurnoAgendador({reintentar:true});
+   if(ukiRomoFormularioSerena!==f||ukiMesaBranch()!=='serena')return;
+   if(!caja)throw Error(ukiRomoVinculoAgendador?.error||'Inicia el turno de Uki y Romo en Inicio antes de guardar este pedido.');
+   data.turnoId=extra.turnoId=caja;
+   if(tipo==='manual')f.intentoManual=true;else f.intentoAlta=true;
+  }
   const pedido=await ukiRomoPedirCajaSerena(action,data.id,extra);
   if(ukiRomoFormularioSerena!==f||ukiMesaBranch()!=='serena')return;
   if(tipo==='manual'&&ukiRomoBorradoresSerena().some(b=>b.id===data.id)){

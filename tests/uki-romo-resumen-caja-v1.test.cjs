@@ -113,12 +113,12 @@ test('WhatsApp, PDF y Excel salen de Historial, conservan los montos confirmados
  ctx.cajaTab='cierre';ctx.ukiRomoCompartirCierreHistorial('whatsapp',0);assert.equal(prompts.length,1);
 });
 
-test('Inicio ofrece la apertura de Romo y oculta los importes cerrados sin borrar Historial',async()=>{
+test('Inicio compartido oculta los importes cerrados sin borrar Historial',async()=>{
  const {ctx}=inicial();
  ctx.S.vista='inicio';
- assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
+ assert.doesNotMatch(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
  vm.runInContext(`ukiRomoCierreSerena={fecha:'2026-12-01',estado:'cerrado',turnoId:'antiguo',totales:{Efectivo:774500},registrados:30};ukiRomoPrecierre={data:{caja:{estado:'cerrado'}}};`,ctx);
- assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
+ assert.doesNotMatch(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
  assert.match(ctx.ukiRomoInicioResumen(),/No hay un turno abierto de Romo[\s\S]+Ver historial de Romo/);
  assert.doesNotMatch(ctx.ukiRomoInicioResumen(),/774500|2026-12-01|Venta de hoy|Efectivo en caja/);
  assert.equal(ctx.ukiRomoFechaTurnoActual(),hoy);
@@ -130,8 +130,31 @@ test('Inicio ofrece la apertura de Romo y oculta los importes cerrados sin borra
  assert.match(ctx.ukiRomoHistorialCierresVista(),/2026-12-01/);
  ctx.S.vista='inicio';
  vm.runInContext(`ukiRomoCierreSerena={fecha:'2026-12-02',estado:'abierto',turnoId:'nuevo',totales:{Efectivo:0},registrados:0,deliverys:0,efectivoEsperado:8000};ukiRomoPrecierre={data:{caja:{estado:'abierto'}}};`,ctx);
- assert.match(ctx.ukiRomoPrecierreVista('inicio'),/Nombre del trabajador[\s\S]+Iniciar turno de Romo/);
+ assert.match(ctx.ukiRomoPrecierreVista('inicio'),/se inicia una sola vez en Inicio/);
  assert.doesNotMatch(ctx.ukiRomoPrecierreVista('inicio'),/Abrir caja de Romo/);
  assert.match(ctx.ukiRomoInicioResumen(),/Pedido[s]?[\s\S]+>0<[\s\S]+Efectivo en caja[\s\S]+\$8000/);
  assert.doesNotMatch(ctx.ukiRomoInicioResumen(),/774500|2026-12-01/);
+});
+
+test('Un turno de Uki prepara Romo y muestra una sola entrada a Pedidos',async()=>{
+ const {ctx}=inicial();
+ ctx.S.vista='inicio';
+ ctx.document={activeElement:null};
+ ctx.ukiTurnoTrabajadorVigente=()=>({nombre:'Agendador de ensayo',inicioMs:1796328000000,compartidoId:id});
+ vm.runInContext(html.slice(html.indexOf('function vInicioTrabajador(){'),html.indexOf('function vPrecierreTrabajadores(){')),ctx);
+ assert.match(ctx.vInicioTrabajador(),/Turno iniciado · Uki y Romo/);
+ assert.doesNotMatch(ctx.vInicioTrabajador(),/Abrir caja de Romo|Google/);
+ assert.match(ctx.vInicioTrabajador(),/Ir a pedidos/);
+ const requests=[];
+ ctx.fetch=async(_url,o)=>{
+  const j=JSON.parse(o.body);requests.push(j);
+  return {ok:true,json:async()=>({id,cajaId:id,ok:true,abierta:true,branch:'serena',storeId:'romo:serena'})};
+ };
+ assert.equal(await ctx.ukiRomoVincularTurnoAgendador(),id);
+ assert.equal(await ctx.ukiRomoVincularTurnoAgendador(),id);
+ assert.deepEqual(requests,[{action:'romo-precierre',tarea:'compartir',branch:'serena',opId:id,nombre:'Agendador de ensayo',inicioMs:1796328000000}]);
+ assert.match(ctx.vInicioTrabajador(),/Uki y Romo listos para recibir pedidos/);
+ ctx.ukiTurnoTrabajadorVigente=()=>null;
+ assert.match(ctx.vInicioTrabajador(),/Iniciar turno · Uki y Romo[\s\S]+una sola vez/);
+ assert.equal(await ctx.ukiRomoVincularTurnoAgendador(),null);
 });

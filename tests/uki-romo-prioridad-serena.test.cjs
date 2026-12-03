@@ -62,7 +62,7 @@ test('una aceptación después de medianoche sigue en el mismo turno operativo',
 });
 test('Inicio muestra el resumen confirmado de Romo por separado y solo en La Serena',()=>{
  const html=readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'utf8');
- assert.match(html,/ukiRomoInicioResumen\(\)[\s\S]{0,130}Resumen · Uki La Serena/);
+ assert.match(html,/Resumen · Uki La Serena[\s\S]{0,1000}ukiRomoInicioResumen\(\)/);
  assert.match(html,/S\.vista="inicio";render\(\);\s*if\(s==='Uki La Serena'[^\n]+ukiRomoRefrescarCierre\(\)/);
  assert.match(context.ukiRomoInicioResumen(),/En cuanto se confirme un turno abierto/);
  runInContext("ukiRomoCierreSerena={fecha:'2026-12-02',estado:'abierto',totales:{Efectivo:1000,Transferencia:5000},registrados:2,deliverys:1500,efectivoEsperado:8000}",context);
