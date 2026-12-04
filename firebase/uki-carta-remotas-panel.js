@@ -2262,20 +2262,22 @@ function ukiCartaSolicitudYaRegistrada(r){
  const pedidos=(S.pedidos||[]).filter(p=>p.suc===S.suc);
  const remoto=String(r.id);
  if(pedidos.some(p=>String(p.cartaSolicitudRemotaId||'')===remoto))return true;
+ return ukiCartaCanceladasLegadoCoincidentes(r,pedidos).length===1;
+}
+function ukiCartaCanceladasLegadoCoincidentes(r,pedidos){
  // Compatibilidad MUY conservadora con cancelaciones antiguas sin ID remoto:
  // exigir folio, WhatsApp completo, mensaje original idéntico y un único candidato.
  // Nunca relacionar por los últimos cuatro dígitos ni solo por el nombre.
  const folio=String(r.codigo_pedido||'').trim().toLowerCase();
  const tel=ukiTelefonoNormalizado(r.telefono);
  const texto=String(r.mensaje||'').replace(/\s+/g,' ').trim();
- if(!folio||tel.length<8||texto.length<25)return false;
- const candidatos=pedidos.filter(p=>
+ if(!folio||tel.length<8||texto.length<25)return [];
+ return pedidos.filter(p=>
   p.estado==='Cancelado'&&!String(p.cartaSolicitudRemotaId||'').trim()&&
   String(p.codigoCarta||'').trim().toLowerCase()===folio&&
   ukiTelefonoNormalizado(p.telefono)===tel&&
   String(p.textoOriginal||'').replace(/\s+/g,' ').trim()===texto
  );
- return candidatos.length===1;
 }
 // Auditoría SOLO de las aceptadas que siguen realmente sin registro visible.
 // Un pedido cancelado se conserva en historial y NO cuenta en ventas/timbres.
@@ -2284,6 +2286,26 @@ function ukiCartaAceptadasSinVinculo(){
 }
 let ukiCartaConfirmando=false;
 // Solo conciliar un registro real existente con la reserva que lo originó.
+// Reconocer un registro respaldado NO cambia la solicitud remota ni crea una venta.
+function ukiCartaPedidoRespaldadoCajaCompartida(r){
+ if(S.suc!=='Uki La Serena'||!ukiRomoCajaUnicaActiva||r?.branch!=='serena'||r.marca==='romo'||
+    r.estado!=='pendiente'||window.ukiCancelacionNubeLista?.()!==true||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(r.id||'')||
+    !(r.en_reserva===false||ukiCartaReservaVencidaQA(r)))return null;
+ const pedidos=(S.pedidos||[]).filter(p=>p.suc===S.suc);
+ const exactos=pedidos.filter(p=>String(p.cartaSolicitudRemotaId||'')===r.id);
+ const candidatos=exactos.length?exactos:ukiCartaCanceladasLegadoCoincidentes(r,pedidos);
+ if(candidatos.length!==1)return null;
+ const p=candidatos[0];
+ if(p.esPremio||!Number.isSafeInteger(Number(p.id))||Number(p.id)<1||
+    !['Pendiente','Entregado','Cancelado'].includes(p.estado))return null;
+ return {pedidoId:p.id,estado:p.estado};
+}
+function ukiCartaResumenPendienteCierre(r){
+ return {id:String(r.id||''),codigo:String(r.codigo_pedido||'Carta normal'),
+  cliente:String(r.cliente||'Sin nombre'),recibido:r.creado_en,
+  pedidoRespaldado:ukiCartaPedidoRespaldadoCajaCompartida(r)};
+}
 function ukiCartaPedidoVinculable(r){
  if(!r?.id||r.estado!=='pendiente'||r.marca==='romo'||r.branch!==ukiMesaBranch())return null;
  const coincidencias=(S.pedidos||[]).filter(p=>p.suc===S.suc&&String(p.cartaSolicitudRemotaId||'')===String(r.id));
@@ -2434,10 +2456,9 @@ async function ukiCartaRemotasVerificarCierre(){
  ukiCartaRemotas.rows=items;ukiCartaRemotas.branch=branch;ukiCartaRemotas.used=true;
  const pendientes=items.filter(x=>x.estado==='pendiente');
  ukiCartaRemotas.status=pendientes.length+' solicitud(es) pendientes, verificado antes del cierre.';
- return pendientes.map(x=>({
-  id:String(x.id||''),codigo:String(x.codigo_pedido||''),
-  cliente:String(x.cliente||''),recibido:x.creado_en
- }));
+ const horaServidor=Date.parse(String(data.ahoraServidor||''));
+ if(Number.isFinite(horaServidor))ukiCartaReservaDesfaseServidorQA=horaServidor-Date.now();
+ return pendientes.map(ukiCartaResumenPendienteCierre);
 }
 function ukiCartaRemotaFicha(r){
  const romoLegado=r.marca==='romo',romo=romoLegado||r.marca_carta==='romo';

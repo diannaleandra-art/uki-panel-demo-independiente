@@ -4875,13 +4875,13 @@ function vCierre(){
   if(!window.ukiControlTurnos)return '<div class="card"><h2>No se cargó el control de caja</h2><p class="muted">Actualiza la página para revisar los pagos pendientes y el cuadre antes de cerrar. La caja sigue intacta.</p></div>';
   const t=totales(); const caja=cajaDelDia(),diaTurno=fechaOperativaActual();
   const pendientes=window.ukiControlTurnos?.pedidosSinPago(S.pedidos,S.suc,esDelPeriodo)||[];
-  const pendientesCarta=typeof ukiCartaRemotasSucursal==='function'?
-   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente').map(x=>({
-    codigo:x.codigo_pedido||'Carta normal',cliente:x.cliente||'Sin nombre',recibido:x.creado_en
-   })):[];
-  const {bloquean:pendientesSolicitudes,posteriores}=ukiClasificarSolicitudesCierre(
+  const pendientesCarta=typeof ukiCartaRemotasSucursal==='function'&&typeof ukiCartaResumenPendienteCierre==='function'?
+   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente').map(ukiCartaResumenPendienteCierre):[];
+  const {bloquean,posteriores}=ukiClasificarSolicitudesCierre(
    [...ukiSolicitudesLocalesCierre(S.suc),...pendientesCarta],diaTurno,
    S.suc==='Uki La Serena'&&ukiRomoCajaUnicaActiva);
+  const pendientesSolicitudes=bloquean.filter(x=>!x.pedidoRespaldado);
+  const reconocidas=bloquean.filter(x=>x.pedidoRespaldado);
   const dif=window.ukiControlTurnos?.diferencia(t.efectivoCaja,cierreDraft.contado);
   const conteoTexto=cierreDraft.contado.trim()===""?"⚠️ Falta conteo físico obligatorio":
     dif===null?"Ingresa un monto válido, sin decimales":dif===0?"✅ Caja exacta":
@@ -4904,6 +4904,10 @@ function vCierre(){
    pendientesSolicitudes.map(x=>'<p style="margin:5px 0"><b>'+esc(x.codigo)+'</b> · '+esc(x.cliente)+'</p>').join('')+
    '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\''+(ukiRomoCajaUnicaActiva?'todas':'uki')+'\')">Ir a Pedidos y resolver solicitudes</button></div>':
    '<div class="card"><p style="margin:4px 0">✅ Sin solicitudes que bloqueen este cierre en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p></div>'}
+  ${reconocidas.length?'<div class="card"><h2>Solicitudes con pedido ya respaldado</h2>'+
+   reconocidas.map(x=>'<p><b>'+esc(x.codigo)+'</b> · Pedido #'+esc(x.pedidoRespaldado.pedidoId)+
+    (x.pedidoRespaldado.estado==='Cancelado'?' · Cancelado en historial':' · Ya registrado en caja')+'</p>').join('')+
+   '<p class="muted">No hace falta ingresarlas otra vez. El cierre comprobará la nube y mantendrá los pedidos y pagos tal como están.</p></div>':''}
   ${posteriores.length?'<div class="card"><p style="margin:4px 0"><b>'+posteriores.length+
    ' solicitud(es) de días posteriores al turno del '+esc(diaTurno)+'.</b> Quedan pendientes en Pedidos y no se suman a este cierre. Atiéndelas después de cerrar este turno.</p></div>':''}
   <div class="card"><h2>💵 Cuadre de efectivo</h2>
@@ -5843,8 +5847,10 @@ function vPedidos(){
   // Los pendientes viejos siguen visibles hasta que se resuelvan, sin transformarse en ventas.
   const remotasTodas=(!buscando&&!pedidosArchivoDia?ukiCartaRemotasSucursal():[]).filter(r=>
     (r.marca_carta==='romo'?mostrarRomo:mostrarUki)&&(r.estado==='pendiente'||r.estado==='rechazada'));
+  const solicitudesConPedido=remotasTodas.map(r=>({r,p:ukiCartaPedidoRespaldadoCajaCompartida(r)})).filter(x=>x.p);
+  const yaRespaldadas=new Set(solicitudesConPedido.map(x=>x.r.id));
   const remotasTurno=remotasTodas.filter(r=>{
-    if(r.estado==='pendiente')return true;
+    if(r.estado==='pendiente')return !yaRespaldadas.has(r.id);
     const recibido=Date.parse(r.creado_en||'');
     return !Number.isFinite(recibido)||recibido>corteDelDiaMs();
   });
@@ -5915,6 +5921,10 @@ function vPedidos(){
         '<button class="sm ok" type="button" onclick="ukiCambiarCategoriaPedidos(&quot;por-confirmar&quot;)">Revisar solicitudes pendientes</button>'}
   </section>`:''}
   ${mostrarUki?ukiBorradoresResumenPedidos():''}
+  ${solicitudesConPedido.length?`<details class="card"><summary><b>${solicitudesConPedido.length} solicitud(es) con pedido ya respaldado</b></summary>
+    <p class="muted">No requieren otro pedido ni cobro. Se conserva el registro original.</p>
+    ${solicitudesConPedido.map(({r,p})=>'<p>'+esc(r.codigo_pedido||'Carta normal')+' · Pedido #'+esc(p.pedidoId)+
+      (p.estado==='Cancelado'?' · Cancelado en historial':' · Ya registrado en caja')+'</p>').join('')}</details>`:''}
   ${aceptadasPendientesDeConciliar.length?`<details class="card" aria-label="Solicitudes aceptadas por verificar"><summary><b>Revisar ${aceptadasPendientesDeConciliar.length} solicitud(es) aceptadas</b> · sin vínculo visible en esta copia de caja</summary>
     <p class="muted">El servidor las identifica como aceptadas, pero no se encuentra su pedido vinculado en esta copia del panel. Primero sincroniza Firebase y verifica el historial. No las ingreses otra vez ni las marques pagadas.</p>
     ${aceptadasPendientesDeConciliar.map(r=>'<p><b>Carta #'+esc(r.codigo_pedido||'sin código')+'</b> · '+esc(r.cliente||'Cliente sin identificar')+' · WhatsApp '+esc(r.telefono||'por verificar')+'</p>').join('')}
@@ -6534,6 +6544,17 @@ async function cerrar(){
   let pendientesRemotas;
   try{
    pendientesRemotas=await ukiCartaRemotasVerificarCierre();
+   if(bloqueos(pendientesRemotas).some(x=>x.pedidoRespaldado)){
+    // Solo se omite una alerta duplicada si se comprueba la revisión real de caja.
+    if(await window.ukiArchivoComprobarNube?.(sucVerificada)!==true)
+     throw Error('La caja cambió o no se pudo corroborar el pedido ya registrado. Sincroniza y vuelve a revisar.');
+    const respaldadasEnVivo=new Map(ukiCartaRemotasSucursal().map(ukiCartaResumenPendienteCierre).map(x=>[x.id,x.pedidoRespaldado]));
+    pendientesRemotas=pendientesRemotas.map(x=>{
+     const respaldo=respaldadasEnVivo.get(x.id);
+     return {...x,pedidoRespaldado:x.pedidoRespaldado&&respaldo&&
+      respaldo.pedidoId===x.pedidoRespaldado.pedidoId&&respaldo.estado===x.pedidoRespaldado.estado?respaldo:null};
+    });
+   }
   }catch(e){
    S.confirmCierre=false;
    aviso('⛔ No se cerró la caja: no se pudo verificar las solicitudes de la carta. '+
@@ -6547,7 +6568,9 @@ async function cerrar(){
    aviso('Cambió el turno o la vista de caja. Revisa el cierre antes de continuar.');
    return;
   }
-  const faltan=bloqueos([...ukiSolicitudesLocalesCierre(sucVerificada),...pendientesRemotas]);
+  const evaluadas=bloqueos([...ukiSolicitudesLocalesCierre(sucVerificada),...pendientesRemotas]);
+  const reconocidas=evaluadas.filter(x=>x.pedidoRespaldado);
+  const faltan=evaluadas.filter(x=>!x.pedidoRespaldado);
   if(faltan.length){
    S.confirmCierre=false;
    aviso('⛔ Cierre bloqueado: '+faltan.length+
@@ -6586,6 +6609,9 @@ async function cerrar(){
   S.cierres.push({
     detalle:detalleGuardado,
     ...(t.ventasPorMarca?{ventasPorMarca:t.ventasPorMarca}:{}),
+    ...(reconocidas.length?{solicitudesReconocidasCaja:reconocidas.map(x=>({
+     solicitudId:x.id,folio:x.codigo,...x.pedidoRespaldado
+    }))}:{}),
     inicioTurnoMs:Number(caja.inicioMs)||null,
     efectivoContado:contadoStr===""?null:Number(contadoStr),
     diferenciaEfectivo:diferencia,
@@ -7704,7 +7730,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261204-cierre-por-fecha-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261204-cierre-pedido-respaldado-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
