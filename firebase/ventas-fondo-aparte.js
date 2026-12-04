@@ -36,6 +36,23 @@
    'TOTAL DE LA COMPRA · '+totalPedido(montos.total),
    v.pagado_en?'Pago registrado':v.cliente_id?'Compra agregada a la cuenta del cliente':'Por cobrar'];
  }
+ const estadosHistorial={'':'Todas',por_cobrar:'Por cobrar',pagado:'Pagadas',en_cuenta:'En cuenta'};
+ const periodoHistorial=({desde,hasta})=>desde&&hasta?'Del '+fecha(desde)+' al '+fecha(hasta):
+  desde?'Desde '+fecha(desde):hasta?'Hasta '+fecha(hasta):'Todo el historial';
+ function mesHistorialDe(d){
+  const [y,m]=d.split('-').map(Number);
+  return [d.slice(0,7)+'-01',new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)];
+ }
+ function lineasHistorial(rows,sucursal,filtro,totales){
+  const out=['HISTORIAL DEL FONDO APARTE','Local · '+sucursal,periodoHistorial(filtro),
+   'Estado · '+estadosHistorial[filtro.estado],'Compras incluidas · '+rows.length];
+  for(const venta of rows)out.push('','Compra · '+fecha(venta.fecha_entrega)+' · '+venta.hora_entrega,
+   ...detalle(venta,sucursal,venta.cliente_nombre).slice(2));
+  out.push('','Productos y adicionales · '+money(totales.productos),'Delivery · '+money(totales.delivery),
+   'TOTAL DE PEDIDOS · '+money(Number(totales.productos)+Number(totales.delivery)),
+   'El delivery se muestra aparte del saldo. Para abonos y saldos de un cliente, usa Clientes.');
+  return out;
+ }
  function totalesPeriodo(c){
   const compras=c.movimientos.filter(m=>m.tipo==='compra').map(desgloseCompra);
   const delivery=compras.some(m=>m.delivery===null)?null:compras.reduce((sum,m)=>sum+m.delivery,0);
@@ -165,6 +182,7 @@
   const dialog=add(document.body,'dialog',null,'fondo-dialog');dialog.id='ventasFondoDialog';
   dialog.setAttribute('aria-labelledby','fondo-title');
   let busy=false,loading=0,pending=null,abonoPendiente=null,rows=[],limitado=false,clientes=[],clienteActivo=null,accountSeq=0;
+  let historialFiltro=null,historialTotales=null,historialCursor=null,paginaOcupada=false,visiblesHistorial=0;
   const head=add(dialog,'div',null,'fondo-actions');
   const title=add(head,'h2','Ventas de fondo aparte');title.id='fondo-title';
   const canClose=()=>!busy&&(!(pending||abonoPendiente)||confirm('El guardado no está confirmado. Si cierras, revisa el historial antes de ingresar esta venta otra vez. ¿Cerrar?'));
@@ -225,14 +243,27 @@
   }));
   button(shortcut,'＋ Otro concepto',()=>line());
   form.addEventListener('input',calc);line();
-  const historyControls=add(hist,'div',null,'fondo-grid');
-  const month=field(historyControls,'Mes de entrega','month',{value:date.value.slice(0,7)});
+  const porRango=store==='uki:arica'||store==='uki:serena';
+  const historyControls=add(hist,'div',null,porRango?'fondo-grid fondo-rango-historial':'fondo-grid');
+  const [inicioMes,finMes]=mesHistorialDe(today());
+  const month=porRango?null:field(historyControls,'Mes de entrega','month',{value:date.value.slice(0,7)});
+  const histDesde=porRango?field(historyControls,'Desde','date',{value:inicioMes}):null;
+  const histHasta=porRango?field(historyControls,'Hasta','date',{value:finMes}):null;
   const stateLabel=add(historyControls,'label','Estado','fondo-field');const state=add(stateLabel,'select');
-  for(const [name,v] of [['Todas',''],['Por cobrar','por_cobrar'],['Pagadas','pagado'],['En cuenta','en_cuenta']])state.add(new Option(name,v));
-  button(historyControls,'Actualizar',()=>void list());
+  for(const [v,name] of Object.entries(estadosHistorial))state.add(new Option(name,v));
+  const historyActions=add(hist,'div',null,'fondo-actions');
+  button(historyActions,porRango?'Ver rango':'Actualizar',()=>void list());
+  if(porRango){
+   button(historyActions,'Todo el historial',()=>{if(!busy){histDesde.value='';histHasta.value='';void list();}});
+   button(historyActions,'Este mes',()=>{if(!busy){[histDesde.value,histHasta.value]=mesHistorialDe(today());void list();}});
+  }
   const summary=add(hist,'p','','fondo-total');summary.setAttribute('role','status');
   const histInfo=add(hist,'p','','muted');histInfo.setAttribute('role','status');
+  const shareHistory=button(hist,'Compartir historial completo',()=>void compartirHistorial());
+  shareHistory.hidden=true;
   const cards=add(hist,'div');
+  const nextHistory=button(hist,'Ver más compras',()=>void cargarHistorial(false));
+  nextHistory.hidden=true;
   const clientTop=add(accounts,'div',null,'fondo-grid');
   const clientName=field(clientTop,'Nombre del nuevo cliente','text',{maxLength:100});
   const clientStatus=add(accounts,'p',null,'muted');clientStatus.setAttribute('role','status');
@@ -450,7 +481,7 @@
   }
   function draw(){
    cards.replaceChildren();
-   const selected=rows.filter(v=>!state.value||(state.value==='en_cuenta'?!!v.cliente_id:!v.cliente_id&&(state.value==='pagado')===!!v.pagado_en));
+   const selected=porRango?rows.slice(0,visiblesHistorial):rows.filter(v=>!state.value||(state.value==='en_cuenta'?!!v.cliente_id:!v.cliente_id&&(state.value==='pagado')===!!v.pagado_en));
    if(!selected.length){add(cards,'p',limitado?'No hay coincidencias entre las ventas visibles.':'No hay ventas para este filtro.','muted');return;}
    const tbody=table(cards,['Fecha','Cliente / recibe','Productos','Estado']);
    for(const v of selected){
@@ -458,7 +489,7 @@
     const holder=add(row,'td'),box=add(holder,'details');
     const c=clientes.find(x=>x.id===v.cliente_id);
     const montos=desgloseCompra(v);
-    add(box,'summary',c?.nombre||v.recibe);
+    add(box,'summary',v.cliente_nombre||c?.nombre||v.recibe);
     add(holder,'p','Total con delivery · '+totalPedido(montos.total),'fondo-pedido-total');
     add(box,'p','Entrega '+day(v.fecha_entrega)+' · '+v.hora_entrega+(c?' · Recibe '+v.recibe:''));
     add(row,'td',money(v.subtotal),'fondo-money');add(row,'td',v.cliente_id?'En cuenta':v.pagado_en?'Pagado':'Por cobrar');
@@ -466,7 +497,7 @@
     add(box,'p','Delivery '+muestraMonto(montos.delivery)+' · Total cliente '+totalPedido(montos.total));
     add(box,'p','Guardado el '+stamp(v.creado_en)+(v.pagado_en?' · Pago confirmado el '+stamp(v.pagado_en):''),'muted');
     if(v.responsable)add(box,'p','Responsable del envío · '+v.responsable,'muted');
-    shareVenta(box,v);
+    shareVenta(box,v,v.cliente_nombre);
     if(!v.cliente_id){
      const link=add(box,'details');add(link,'summary','Vincular a una cuenta');
      const label=add(link,'label','Cliente','fondo-field'),select=add(label,'select');
@@ -496,20 +527,89 @@
     }
    }
   }
+  function controlesHistorial(){
+   shareHistory.hidden=!porRango||!rows.length;
+   shareHistory.disabled=paginaOcupada;
+   nextHistory.hidden=!porRango||(!historialCursor&&visiblesHistorial>=rows.length);
+   nextHistory.disabled=paginaOcupada;
+  }
+  async function cargarHistorial(completo){
+   if(!historialFiltro||paginaOcupada||busy||!valid())return false;
+   const seq=loading;
+   if(!completo&&visiblesHistorial<rows.length){
+    visiblesHistorial=Math.min(rows.length,visiblesHistorial+120);draw();
+    histInfo.textContent='Mostrando '+visiblesHistorial+' de '+historialTotales.cantidad+' compras.';
+    controlesHistorial();return true;
+   }
+   paginaOcupada=true;controlesHistorial();
+   histInfo.textContent=completo?'Preparando todo el historial…':'Cargando más compras…';
+   try{
+    const ids=new Set(rows.map(x=>x.id));
+    do{
+     const cursor=historialCursor;
+     if(!cursor)break;
+     const d=await request({action:'historial_rango',...historialFiltro,cursor});
+     if(seq!==loading||hist.hidden)return false;
+     if(!Array.isArray(d.rows)||!d.rows.length||JSON.stringify(d.siguiente)===JSON.stringify(cursor)||
+        d.rows.some(x=>!x.id||ids.has(x.id))||new Set(d.rows.map(x=>x.id)).size!==d.rows.length||
+        rows.length+d.rows.length>Number(historialTotales.cantidad)||
+        (!d.siguiente&&rows.length+d.rows.length!==Number(historialTotales.cantidad)))
+      throw Error('El historial cambió durante la consulta. Actualiza el rango para compartirlo completo.');
+     for(const x of d.rows){ids.add(x.id);rows.push(x);}
+     historialCursor=d.siguiente;
+    }while(completo&&historialCursor);
+    if(completo)histInfo.textContent='Historial preparado. Toca «Compartir historial completo» para enviarlo.';
+    else{
+     visiblesHistorial=rows.length;draw();
+     histInfo.textContent='Mostrando '+visiblesHistorial+' de '+historialTotales.cantidad+' compras.';
+    }
+    return true;
+   }catch(e){if(seq===loading)histInfo.textContent=e.message;return false;}
+   finally{if(seq===loading){paginaOcupada=false;controlesHistorial();}}
+  }
+  async function compartirHistorial(){
+   if(!valid()||busy||paginaOcupada||!historialFiltro||!rows.length)return;
+   if(historialCursor){await cargarHistorial(true);return;}
+   if(rows.length!==Number(historialTotales.cantidad)){
+    histInfo.textContent='No se pudo comprobar el historial completo. Actualiza el rango.';return;
+   }
+   const lineas=lineasHistorial(rows,sucursal,historialFiltro,historialTotales);
+   try{await shareDocument(lineas,'historial-fondo-aparte',store);}
+   catch(e){histInfo.textContent=e.message;}
+  }
   async function list(note=''){
    const seq=++loading;histInfo.textContent='Consultando el fondo…';cards.replaceChildren();summary.textContent='';
    rows=[];limitado=false;
+   historialFiltro=null;historialTotales=null;historialCursor=null;paginaOcupada=false;visiblesHistorial=0;controlesHistorial();
    try{
-    const [d]=await Promise.all([request({action:'listar',mes:month.value}),loadClientes(false)]);
+    const filtro=porRango?{desde:histDesde.value,hasta:histHasta.value,estado:state.value}:null;
+    const [d]=await Promise.all([request(porRango?{action:'historial_rango',...filtro}:{action:'listar',mes:month.value}),loadClientes(false)]);
     if(seq!==loading)return;
     if(!Array.isArray(d.rows)||!d.totales)throw Error('No se pudo confirmar el historial.');
+    if(porRango){
+     const count=Number(d.totales.cantidad);
+     if(!Number.isSafeInteger(count)||count<0||d.rows.length>count||(!d.siguiente&&d.rows.length!==count))
+      throw Error('El historial cambió durante la consulta. Actualiza el rango.');
+     rows=d.rows;visiblesHistorial=rows.length;historialFiltro=filtro;historialTotales=d.totales;historialCursor=d.siguiente;
+     const t=d.totales;
+     summary.textContent=periodoHistorial(filtro)+' · '+count+' compra(s) · Total con delivery '+money(Number(t.productos)+Number(t.delivery));
+     histInfo.textContent=[note,'Fondos de productos: por cobrar '+money(t.por_cobrar)+' · pagado '+money(t.pagado)+' · en cuenta '+money(t.en_cuenta)+'.',
+      historialCursor?'Mostrando '+visiblesHistorial+' de '+count+' compras.':''].filter(Boolean).join(' ');
+     draw();controlesHistorial();return;
+    }
     rows=d.rows;limitado=d.limitado===true;
     summary.textContent='Por cobrar '+money(d.totales.por_cobrar)+' · Pagado '+money(d.totales.pagado)+' · Ventas sin cuenta del mes. Para ver saldos acumulados, entra a Clientes.';
     histInfo.textContent=[note,limitado?'Mostrando 200 de '+d.totales.cantidad+' ventas. Los totales incluyen todo el mes.':''].filter(Boolean).join(' ');
     draw();
    }catch(e){if(seq===loading)histInfo.textContent=e.message;}
   }
-  month.onchange=()=>void list();state.onchange=draw;
+  if(month){month.onchange=()=>void list();state.onchange=draw;}
+  else{
+   state.onchange=()=>void list();
+   const rangoCambio=()=>{++loading;rows=[];historialFiltro=null;historialCursor=null;visiblesHistorial=0;paginaOcupada=false;
+    cards.replaceChildren();summary.textContent='';histInfo.textContent='Toca «Ver rango» para consultar las fechas seleccionadas.';controlesHistorial();};
+   histDesde.onchange=histHasta.onchange=rangoCambio;
+  }
   form.onsubmit=async ev=>{
    ev.preventDefault();if(busy||!valid())return;
    if(!pending){
@@ -521,7 +621,7 @@
    try{
     const d=await request(pending),v=d.venta;
     if(v?.id!==pending.id)throw Error('No se confirmó esta venta.');
-    month.value=v.fecha_entrega.slice(0,7);pending=null;
+    if(month)month.value=v.fecha_entrega.slice(0,7);pending=null;
     const selected=v.cliente_id||'';form.reset();customer.value=selected;date.value=today();lines.replaceChildren();line();
     status.textContent=v.cliente_id?'Compra guardada en la cuenta del cliente.':'Venta guardada por cobrar.';
     actions.querySelector('.fondo-share-last')?.remove();

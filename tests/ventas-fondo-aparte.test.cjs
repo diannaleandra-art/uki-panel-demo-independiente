@@ -44,3 +44,42 @@ test('solo suma productos y rechaza acciones de caja o de pedido',async()=>{
  await assert.rejects(handle(sql,'romo:serena','worker',{action:'guardar_cierre'}),{status:400});
  await assert.rejects(handle(sql,'romo:arica','worker',body),{status:403});
 });
+test('historial por rango usa fechas inclusivas y filtra estado y sucursal en el servidor',async()=>{
+ const calls=[];
+ const sql={query:async(q,p)=>{calls.push([q,p]);return q.startsWith('SELECT COUNT')?[{cantidad:0}]:[];}};
+ await assert.rejects(handle(sql,'uki:arica','worker',{action:'historial_rango',desde:'2026-12-04',hasta:'2026-11-01'}),{status:400});
+ await assert.rejects(handle(sql,'uki:arica','worker',{action:'historial_rango',estado:'desconocido'}),{status:400});
+ assert.equal(calls.length,0);
+ await handle(sql,'uki:arica','worker',{action:'historial_rango',desde:'2026-11-01',hasta:'2026-12-04',estado:'en_cuenta'});
+ for(const [q,p] of calls){
+  assert.match(q,/v\.sucursal=\$1 AND v\.anulado_en IS NULL AND v\.fecha_entrega >= \$2::date AND v\.fecha_entrega <= \$3::date AND v\.cliente_id IS NOT NULL/);
+  assert.deepEqual(p,['uki:arica','2026-11-01','2026-12-04']);
+ }
+});
+test('el historial completo permite pedir páginas siguientes sin recortar al mes ni volver a contar',async()=>{
+ const rows=Array.from({length:121},(_,i)=>({id,fecha_entrega:'2026-11-01',hora_entrega:'13:20',n:i}));
+ const calls=[];
+ const sql={query:async(q,p)=>{calls.push([q,p]);return q.startsWith('SELECT COUNT')?[{cantidad:121}]:p.length===1?rows:[rows[120]];}};
+ const first=await handle(sql,'uki:arica','worker',{action:'historial_rango'});
+ assert.equal(first.rows.length,120);assert.equal(first.totales.cantidad,121);
+ const last=await handle(sql,'uki:arica','worker',{action:'historial_rango',cursor:first.siguiente});
+ assert.equal(last.rows[0].n,120);assert.equal(last.siguiente,null);assert.equal(last.totales,null);
+ assert.equal(calls.length,3);
+ assert.match(calls[2][0],/\(v\.fecha_entrega,v\.hora_entrega,v\.id\) < \(\$2::date,\$3::text,\$4::uuid\)/);
+ assert.deepEqual(calls[2][1],['uki:arica','2026-11-01','13:20',id]);
+});
+test('el documento de historial detalla compras de varios meses, delivery y el total en un solo archivo',()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const s=fs.readFileSync('firebase/ventas-fondo-aparte.js','utf8');
+ const f=vm.runInNewContext(s.slice(s.indexOf(' const money='),s.indexOf(' const shareText='))+'\nlineasHistorial;');
+ const docs=f([
+  {fecha_entrega:'2026-12-03',hora_entrega:'17:00',partidas:[{concepto:'Handroll',cantidad:17,unitario:1500}],
+   subtotal:25500,delivery:3500,cliente_nombre:'Alejandro prueba',recibe:'Ejemplo',responsable:'Local'},
+  {fecha_entrega:'2026-11-28',hora_entrega:'14:00',partidas:[{concepto:'Adicional',cantidad:2,unitario:1000}],
+   subtotal:2000,delivery:0,recibe:'Ejemplo B'}
+ ],'Uki Regimiento Arica',{desde:'',hasta:'',estado:''},{productos:27500,delivery:3500}).join('\n');
+ assert.match(docs,/Todo el historial/);
+ assert.match(docs,/03\/12\/2026/);assert.match(docs,/28\/11\/2026/);
+ assert.match(docs,/Cliente · Alejandro prueba/);assert.match(docs,/17 × Handroll/);assert.match(docs,/2 × Adicional/);
+ assert.match(docs,/Delivery · \$3\.500/);assert.match(docs,/TOTAL DE PEDIDOS · \$31\.000/);
+});
