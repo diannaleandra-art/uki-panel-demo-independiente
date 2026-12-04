@@ -2512,43 +2512,74 @@ function ukiCartaRemotaAbrir(id){
  * Por ello NO se hace liberación automática y se exige doble comprobación.
  */
 async function ukiCartaRecuperarReservaQA(id){
- const branch=ukiMesaBranch();
+ const branch=ukiMesaBranch(),suc=S.suc;
  if(!ukiCartaRecuperacionPuedeQA||!['arica','serena'].includes(branch))
   return aviso('Esta sesión o sucursal no puede recuperar reservas vencidas.');
  if(!window.ukiCancelacionNubeLista?.()||S.busy)
   return aviso('Sincroniza la caja y el historial antes de recuperar.');
- await ukiCartaRemotasActualizar();
- const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
- if(!r||!ukiCartaReservaVencidaQA(r))
+ if(document.getElementById('ukiCartaRecuperarDialogo'))return;
+ const inicial=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
+ if(!inicial||!ukiCartaReservaVencidaQA(inicial))
   return aviso('Esta reserva ya cambió o no está vencida. Actualiza Pedidos.');
- if(ukiCartaSolicitudYaRegistrada(r)||ukiCartaPedidoAceptadoEnCaja(r))
-  return aviso('Este pedido ya aparece registrado o en historial. No se liberó la reserva.');
- const nombreResponsable=String(window.prompt('¿Quién recupera Carta #'+r.codigo_pedido+
-  '?\\nEscribe tu nombre para el registro de responsabilidad.','')||'').trim();
- if(nombreResponsable.length<3||nombreResponsable.length>80)
-  return aviso('La reserva no se modificó: indica tu nombre (3 a 80 caracteres).');
- const motivo=String(window.prompt('¿Por qué necesitas recuperar Carta #'+r.codigo_pedido+
-  '?\nEs obligatorio dejar el motivo (mínimo 5 caracteres).','Reserva vencida sin pedido registrado')||'').trim();
- if(motivo.length<5||motivo.length>200)
-  return aviso('La reserva no se modificó: escribe un motivo de 5 a 200 caracteres.');
- if(!window.confirm('RECUPERAR SOLICITUD #'+r.codigo_pedido+
-   '\n\nConfirma que revisaste pedidos registrados, historial y caja de ESTA sucursal, y que otro trabajador NO está terminando el pedido.'+
-   '\n\nEsto solo libera la reserva. No registra venta, pago ni timbre.'))return;
- try{
-  const token=await ukiCartaApiSesion();
-  if(!token)throw Error('Inicia sesión en Pedidos con tu acceso habitual.');
-  const response=await fetch(UKI_CARTA_REMOTAS_API,{
-   method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-   body:JSON.stringify({branch,id,estado:'recuperar',nombreResponsable,motivo,confirmoSinPedido:true}),
-   signal:AbortSignal.timeout(15000)
-  });
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok||data.ok!==true||data.id!==id||data.branch!==branch||
-     data.estado!=='pendiente'||data.reservaLiberada!==true)
-   throw Error(data.error||'La reserva cambió o no fue liberada');
-  aviso('Reserva de Carta #'+r.codigo_pedido+' liberada por '+nombreResponsable+', con motivo registrado.');
-  await ukiCartaRemotasActualizar();
- }catch(error){aviso('No se pudo recuperar la solicitud: '+String(error.message||error))}
+ // Mostrar la revisión de inmediato en el panel. Las ventanas nativas
+ // encadenadas después de una consulta no son fiables en todos los móviles.
+ const d=document.createElement('dialog');
+ d.id='ukiCartaRecuperarDialogo';d.className='fondo-dialog';
+ d.setAttribute('aria-labelledby','ukiCartaRecuperarTitulo');
+ d.innerHTML='<form><h2 id="ukiCartaRecuperarTitulo" tabindex="-1">Recuperar solicitud</h2>'+
+  '<p><b>Carta #'+esc(inicial.codigo_pedido)+'</b></p>'+
+  '<p class="muted">Si el pedido ya está registrado o alguien lo está terminando, no lo recuperes. Liberar la reserva no acepta ni rechaza el pedido, no registra un pago y no cierra la caja.</p>'+
+  '<label class="fondo-field">Nombre de quien recupera<input name="responsable" type="text" minlength="3" maxlength="80" autocomplete="name" required></label>'+
+  '<label class="fondo-field">Motivo de recuperación<input name="motivo" type="text" minlength="5" maxlength="200" value="Reserva vencida sin pedido registrado" required></label>'+
+  '<label class="check"><input name="revisado" type="checkbox" required> Revisé Pedidos, Caja e Historial y confirmé que nadie más está registrando este pedido.</label>'+
+  '<p role="status" aria-live="polite" data-recuperacion-estado></p>'+
+  '<button type="button" class="sm" data-recuperacion-volver>Volver</button> '+
+  '<button type="submit" class="sm ok">Liberar reserva</button></form>';
+ const form=d.querySelector('form'),estado=d.querySelector('[data-recuperacion-estado]');
+ const volver=d.querySelector('[data-recuperacion-volver]'),guardar=form.querySelector('[type=submit]');
+ let enviando=false;
+ const salir=()=>{if(!enviando){if(d.open&&typeof d.close==='function')d.close();d.remove();}};
+ volver.addEventListener('click',salir);
+ d.addEventListener('close',()=>d.remove());
+ d.addEventListener('cancel',e=>{if(enviando)e.preventDefault();});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(enviando)return;
+  const nombreResponsable=form.elements.responsable.value.trim(),motivo=form.elements.motivo.value.trim();
+  if(nombreResponsable.length<3||nombreResponsable.length>80||motivo.length<5||motivo.length>200||!form.elements.revisado.checked){
+   estado.textContent='Escribe tu nombre, un motivo y confirma la revisión de la caja.';return;
+  }
+  enviando=true;guardar.disabled=true;volver.disabled=true;estado.textContent='Comprobando el estado de la solicitud…';
+  try{
+   const validarSesion=()=>ukiMesaBranch()===branch&&S.suc===suc&&window.ukiCancelacionNubeLista?.()&&!S.busy;
+   if(!validarSesion())throw Error('Sincroniza la caja y el historial antes de recuperar.');
+   await ukiCartaRemotasVerificarCierre();
+   if(!validarSesion())throw Error('Cambió la sesión o la caja dejó de estar sincronizada.');
+   const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
+   if(!r||r.reserva_hasta!==inicial.reserva_hasta||!ukiCartaReservaVencidaQA(r))
+    throw Error('La reserva cambió. Vuelve a Pedidos y revisa el estado actualizado.');
+   if(ukiCartaSolicitudYaRegistrada(r)||ukiCartaPedidoAceptadoEnCaja(r))
+    throw Error('Este pedido ya aparece registrado o en el historial. No se liberó la reserva.');
+   const token=await ukiCartaApiSesion();
+   if(!validarSesion())throw Error('La sesión cambió. Revisa la caja antes de continuar.');
+   const response=await fetch(UKI_CARTA_REMOTAS_API,{
+    method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify({branch,id,estado:'recuperar',nombreResponsable,motivo,confirmoSinPedido:true}),
+    signal:AbortSignal.timeout(15000)
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||data.ok!==true||data.id!==id||data.branch!==branch||
+      data.estado!=='pendiente'||data.reservaLiberada!==true)
+    throw Error(data.error||'La reserva cambió o no fue liberada.');
+   enviando=false;salir();
+   aviso('Reserva de Carta #'+r.codigo_pedido+' liberada. Ahora puedes aceptar o rechazar la solicitud en Pedidos.');
+   await ukiCartaRemotasActualizar(false,{soloLectura:true,soloUki:true});
+  }catch(error){estado.textContent=String(error.message||error);}
+  finally{enviando=false;guardar.disabled=false;volver.disabled=false;}
+ });
+ document.body.appendChild(d);
+ if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','');
+ d.querySelector('h2').focus();
 }
 
 async function ukiCartaRemotaRechazar(id){

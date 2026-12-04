@@ -4885,7 +4885,7 @@ function vCierre(){
    '<h2 style="color:#a52d18">⛔ No se puede cerrar: '+pendientesSolicitudes.length+' solicitud(es) sin confirmar</h2>'+
    '<p>Antes de cerrar, acepta y guarda cada pedido o rechaza la solicitud indicando el motivo. No se sumarán a ventas hasta aceptarlas.</p>'+
    pendientesSolicitudes.map(x=>'<p style="margin:5px 0"><b>'+esc(x.codigo)+'</b> · '+esc(x.cliente)+'</p>').join('')+
-   '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\'uki\')">Ir a Pedidos y resolver solicitudes</button></div>':
+   '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\''+(ukiRomoCajaUnicaActiva?'todas':'uki')+'\')">Ir a Pedidos y resolver solicitudes</button></div>':
    '<div class="card"><p style="margin:4px 0">✅ Sin solicitudes pendientes en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p></div>'}
   <div class="card"><h2>💵 Cuadre de efectivo</h2>
     ${row("Efectivo esperado sin propinas",fmt(t.efectivoCaja))}
@@ -7678,7 +7678,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261203-romo-caja-uki-v2" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261204-recuperar-cierre-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
