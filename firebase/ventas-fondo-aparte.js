@@ -16,30 +16,92 @@
  }
  const saldo=n=>Number(n)<0?'A favor '+money(-Number(n)):Number(n)===0?'Al día · $0':'Por pagar '+money(n);
  const fecha=d=>d.split('-').reverse().join('/');
+ const inicioHistorial='2000-01-01'; // Primer año admitido por el fondo.
+ const detallePartida=p=>p.cantidad+' × '+p.concepto+' · '+money(p.unitario)+' c/u = '+money(p.cantidad*p.unitario);
+ function desgloseCompra(v){
+  const fondo=Number(v.subtotal??v.cargo);
+  const delivery=v.delivery===null||v.delivery===undefined||v.delivery===''?null:Number(v.delivery);
+  const conocido=Number.isFinite(delivery);
+  return {fondo,delivery:conocido?delivery:null,total:conocido?fondo+delivery:null};
+ }
+ const muestraMonto=n=>n===null?'No registrado':money(n);
+ const totalPedido=n=>n===null?'No disponible sin delivery registrado':money(n);
  function detalle(v,sucursal,cliente){
+  const montos=desgloseCompra(v);
   return ['DETALLE DE COMPRA','Local de salida · '+sucursal,
-   ...(cliente?['Cliente · '+cliente]:[]),'Entrega · '+day(v.fecha_entrega)+' a las '+v.hora_entrega,
+   ...(cliente?['Cliente · '+cliente]:[]),'Entrega · '+day(v.fecha_entrega)+(v.hora_entrega?' a las '+v.hora_entrega:''),
    'Recibe · '+v.recibe,'Responsable del envío · '+(v.responsable||'No registrado'),'',
-   ...v.partidas.map(p=>p.cantidad+' × '+p.concepto+' · '+money(p.unitario)+' c/u = '+money(p.cantidad*p.unitario)),
-   '','Productos · '+money(v.subtotal),'Delivery · '+money(v.delivery),
-   'TOTAL DE LA COMPRA · '+money(Number(v.subtotal)+Number(v.delivery)),
+   ...(Array.isArray(v.partidas)&&v.partidas.length?v.partidas.map(detallePartida):['Sin detalle de productos registrado']),
+   '','Productos y adicionales · '+money(montos.fondo),'Delivery · '+muestraMonto(montos.delivery),
+   'TOTAL DE LA COMPRA · '+totalPedido(montos.total),
    v.pagado_en?'Pago registrado':v.cliente_id?'Compra agregada a la cuenta del cliente':'Por cobrar'];
+ }
+ function totalesPeriodo(c){
+  const compras=c.movimientos.filter(m=>m.tipo==='compra').map(desgloseCompra);
+  const delivery=compras.some(m=>m.delivery===null)?null:compras.reduce((sum,m)=>sum+m.delivery,0);
+  return {delivery,total:delivery===null?null:Number(c.compras)+delivery};
  }
  function lineasCuenta(c,sucursal,desde,hasta){
   const out=['CUENTA ACUMULADA','Cliente · '+c.cliente.nombre,'Local · '+sucursal,
-   'Desde '+fecha(desde)+' hasta '+fecha(hasta),'Saldo anterior · '+saldo(c.saldo_anterior)];
+   desde===inicioHistorial?'Historial completo hasta '+fecha(hasta):'Desde '+fecha(desde)+' hasta '+fecha(hasta),
+   'Saldo anterior del fondo · '+saldo(c.saldo_anterior)];
   let anterior='';
   for(const m of c.movimientos){
    if(m.fecha!==anterior){out.push('',day(m.fecha));anterior=m.fecha;}
    if(m.tipo==='compra'){
-    out.push('Compra'+(m.hora?' · '+m.hora:'')+' · '+money(m.cargo),'Sale de '+sucursal+' · Recibe '+m.recibe,
+    const montos=desgloseCompra(m);
+    out.push('Compra'+(m.hora?' · '+m.hora:''),'Sale de '+sucursal+' · Recibe '+m.recibe,
      'Responsable del envío · '+(m.responsable||'No registrado'));
-    for(const p of m.partidas)out.push(p.cantidad+' × '+p.concepto+' · '+money(p.unitario)+' c/u = '+money(p.cantidad*p.unitario));
-    if(Number(m.delivery))out.push('Delivery · '+money(m.delivery)+' (fuera del saldo del fondo)');
-   }else out.push('Abono recibido · −'+money(m.abono)+(m.nota?' · '+m.nota:''));
+    out.push(...(Array.isArray(m.partidas)&&m.partidas.length?m.partidas.map(detallePartida):['Sin detalle de productos registrado']),
+     'Productos y adicionales · '+money(montos.fondo),
+     'Delivery · '+muestraMonto(montos.delivery)+' (fuera del saldo del fondo)',
+     'TOTAL DEL PEDIDO · '+totalPedido(montos.total));
+   }else out.push('Abono recibido'+(m.hora?' · '+m.hora:'')+' · −'+money(m.abono)+(m.nota?' · '+m.nota:''));
   }
-  out.push('','Compras del periodo · '+money(c.compras),'Abonos del periodo · '+money(c.pagado),'SALDO FINAL · '+saldo(c.saldo));
+  const totales=totalesPeriodo(c);
+  out.push('','Compras del fondo en el periodo · '+money(c.compras),'Delivery del periodo · '+muestraMonto(totales.delivery),
+   'TOTAL DE PEDIDOS CON DELIVERY · '+totalPedido(totales.total),'Abonos del periodo · '+money(c.pagado),
+   'SALDO FINAL · '+saldo(c.saldo)+' (fondo, sin delivery)');
   return out;
+ }
+ function muestraCuenta(ledger,c,sucursal){
+  add(ledger,'p','Saldo anterior del fondo · '+saldo(c.saldo_anterior),'muted');
+  add(ledger,'p','El total del pedido incluye el delivery. El saldo del fondo lo deja aparte.','muted');
+  const detalles=[];
+  const expandir=c.movimientos.some(m=>m.tipo==='compra')?button(ledger,'Mostrar todos los detalles',()=>{
+   const abrir=detalles.some(x=>!x.open);
+   for(const item of detalles)item.open=abrir;
+   expandir.textContent=abrir?'Plegar todos los detalles':'Mostrar todos los detalles';
+  }):null;
+  const movimientos=add(ledger,'div',null,'fondo-ledger');
+  let running=Number(c.saldo_anterior);
+  for(const m of c.movimientos){
+   running+=Number(m.cargo??0)-Number(m.abono??0);
+   const row=add(movimientos,'article',null,'fondo-movimiento');
+   add(row,'b',fecha(m.fecha)+(m.hora?' · '+m.hora:''));
+   if(m.tipo==='compra'){
+    const montos=desgloseCompra(m);
+    add(row,'p','Total del pedido con delivery · '+totalPedido(montos.total),'fondo-pedido-total');
+    add(row,'p','Productos y adicionales '+money(montos.fondo)+' · Delivery '+muestraMonto(montos.delivery));
+    const detail=add(row,'details');
+    detalles.push(detail);
+    add(detail,'summary','Ver detalle de la compra');
+    add(detail,'p','Sale de '+sucursal+' · Recibe '+(m.recibe||'No registrado'));
+    add(detail,'p','Responsable del envío · '+(m.responsable||'No registrado'));
+    if(Array.isArray(m.partidas)&&m.partidas.length){
+     const lista=add(detail,'ul');
+     for(const p of m.partidas)add(lista,'li',detallePartida(p));
+    }else add(detail,'p','Sin detalle de productos registrado.','muted');
+   }else{
+    add(row,'p','Abono recibido · '+money(m.abono),'fondo-pedido-total');
+    if(m.nota)add(row,'p',m.nota);
+   }
+   add(row,'p','Saldo del fondo después de este movimiento · '+saldo(running),'muted');
+  }
+  if(!c.movimientos.length)add(ledger,'p','Sin movimientos en este periodo.','muted');
+  const totales=totalesPeriodo(c);
+  add(ledger,'p','Compras del fondo '+money(c.compras)+' · Delivery '+muestraMonto(totales.delivery)+' · Total pedidos '+totalPedido(totales.total));
+  add(ledger,'p','Abonos '+money(c.pagado)+' · Saldo final del fondo · '+saldo(c.saldo),'fondo-total');
  }
  const shareText=rows=>window.open('https://wa.me/?text='+encodeURIComponent(rows.join('\n')),'_blank','noopener,noreferrer');
  function documento(rows,filename,store){
@@ -175,6 +237,10 @@
   const payNote=field(payments,'Nota visible en la cuenta (opcional)','text',{maxLength:100});
   accountBox.hidden=true;
   button(range,'Ver cuenta',()=>void loadCuenta());
+  button(range,'Ver todo el historial',()=>{
+   if(!clienteActivo||busy)return;
+   start.value='';end.value=today();void loadCuenta();
+  });
   const clientCreate=button(clientTop,'＋ Crear cliente',async()=>{
    if(busy||clientName.value.trim().length<2){clientStatus.textContent='Escribe el nombre del cliente.';return;}
    const nombre=clientName.value.trim(),id=crypto.randomUUID();lock(true);clientStatus.textContent='Creando cliente…';
@@ -237,31 +303,14 @@
   }
   async function loadCuenta(note=''){
    if(!clienteActivo)return;
-   const seq=++accountSeq,desde=start.value,hasta=end.value;
+   const seq=++accountSeq,desde=start.value||inicioHistorial,hasta=end.value;
    ledger.replaceChildren();accountStatus.textContent='Consultando cuenta…';
    try{
     const c=await request({action:'cuenta',cliente_id:clienteActivo.id,desde,hasta});
     if(seq!==accountSeq)return;
-    accountStatus.textContent=note;
-    add(ledger,'p','Saldo anterior · '+saldo(c.saldo_anterior),'muted');
-    const body=table(ledger,['Fecha','Movimiento','Cargo','Abono','Saldo']);
-    let running=Number(c.saldo_anterior);
-    for(const m of c.movimientos){
-     running+=Number(m.cargo)-Number(m.abono);
-     const row=add(body,'tr');add(row,'td',fecha(m.fecha));
-     const item=add(row,'td');
-     if(m.tipo==='compra'){
-      const detail=add(item,'details');
-      add(detail,'summary','Compra'+(m.hora?' '+m.hora:''));
-      for(const a of detalle({fecha_entrega:m.fecha,hora_entrega:m.hora,recibe:m.recibe,responsable:m.responsable,
-       partidas:m.partidas,subtotal:m.cargo,delivery:m.delivery,cliente_id:c.cliente.id},sucursal,c.cliente.nombre).slice(1))if(a)add(detail,'p',a);
-     }else add(item,'span',m.nota?'Abono · '+m.nota:'Abono');
-     add(row,'td',m.cargo?money(m.cargo):'—','fondo-money');
-     add(row,'td',m.abono?money(m.abono):'—','fondo-money');
-     add(row,'td',money(running),'fondo-money');
-    }
-    if(!c.movimientos.length)add(ledger,'p','Sin movimientos en este periodo.','muted');
-    add(ledger,'p','Compras '+money(c.compras)+' · Abonos '+money(c.pagado)+' · Saldo final '+saldo(c.saldo),'fondo-total');
+    if(!Array.isArray(c.movimientos))throw Error('No se pudo confirmar el detalle de la cuenta.');
+    accountStatus.textContent=[note,desde===inicioHistorial?'Historial completo hasta '+fecha(hasta):''].filter(Boolean).join(' ');
+    muestraCuenta(ledger,c,sucursal);
     const lines=lineasCuenta(c,sucursal,desde,hasta);
     button(ledger,'Compartir cuenta acumulada',()=>{if(valid())void shareDocument(lines,'cuenta-acumulada',store).catch(e=>accountStatus.textContent=e.message);});
     if(lines.join('\n').length<3200)button(ledger,'Enviar como texto',()=>{if(valid())shareText(lines);});
@@ -301,11 +350,13 @@
     const row=add(tbody,'tr');add(row,'td',fecha(v.fecha_entrega));
     const holder=add(row,'td'),box=add(holder,'details');
     const c=clientes.find(x=>x.id===v.cliente_id);
+    const montos=desgloseCompra(v);
     add(box,'summary',c?.nombre||v.recibe);
+    add(holder,'p','Total con delivery · '+totalPedido(montos.total),'fondo-pedido-total');
     add(box,'p','Entrega '+day(v.fecha_entrega)+' · '+v.hora_entrega+(c?' · Recibe '+v.recibe:''));
     add(row,'td',money(v.subtotal),'fondo-money');add(row,'td',v.cliente_id?'En cuenta':v.pagado_en?'Pagado':'Por cobrar');
     for(const p of v.partidas)add(box,'p',p.cantidad+' × '+p.concepto+' a '+money(p.unitario)+' = '+money(p.cantidad*p.unitario));
-    add(box,'p','Delivery '+money(v.delivery)+' · Total cliente '+money(Number(v.subtotal)+Number(v.delivery)));
+    add(box,'p','Delivery '+muestraMonto(montos.delivery)+' · Total cliente '+totalPedido(montos.total));
     add(box,'p','Guardado el '+stamp(v.creado_en)+(v.pagado_en?' · Pago confirmado el '+stamp(v.pagado_en):''),'muted');
     if(v.responsable)add(box,'p','Responsable del envío · '+v.responsable,'muted');
     shareVenta(box,v);
