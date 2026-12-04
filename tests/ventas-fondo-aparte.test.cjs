@@ -81,5 +81,5 @@ test('el documento de historial detalla compras de varios meses, delivery y el t
  assert.match(docs,/Todo el historial/);
  assert.match(docs,/03\/12\/2026/);assert.match(docs,/28\/11\/2026/);
  assert.match(docs,/Cliente · Alejandro prueba/);assert.match(docs,/17 × Handroll/);assert.match(docs,/2 × Adicional/);
- assert.match(docs,/Delivery · \$3\.500/);assert.match(docs,/TOTAL DE PEDIDOS · \$31\.000/);
+ assert.match(docs,/Delivery · \$3\.500/);assert.match(docs,/TOTAL DE PEDIDOS CON DELIVERY · \$31\.000/);
 });
