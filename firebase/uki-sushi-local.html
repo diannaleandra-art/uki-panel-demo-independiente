@@ -4120,19 +4120,47 @@ function ukiDetallePago(p,tipo){
  return nota+(lines.length>1?'<p class="muted"><b>Pago mixto '+(tipo==="productos"?"productos":"delivery")+':</b> '+
    lines.map(x=>esc(x.medio)+" "+fmt(x.monto)).join(" + ")+'</p>':"");
 }
+// Solo desglosa los mismos cobros del cierre; no crea otra caja ni consulta la nube.
+function ukiLineasVentasMarcaCierre(d){
+ if(!d||d.version!==1||!d.romo||!d.uki)return [];
+ return [['Romo',d.romo],['Uki La Serena',d.uki]].map(([marca,x])=>[
+   marca,fmt(x.cobrado),x.pagados+' pagado(s)'+(x.porCobrar?' · '+x.porCobrar+' por cobrar':'')
+  ]).concat(d.appsSinMarca?[['Apps registradas sin marca',fmt(d.appsSinMarca),'Ya incluidas en el total']]:[]);
+}
+function ukiVentasMarcaCierreUI(d,{guardado=false,rectificado=false}={}){
+ const lineas=ukiLineasVentasMarcaCierre(d);
+ if(!lineas.length)return '';
+ return '<div style="margin-top:12px"><h3 style="margin-bottom:4px">Ventas por marca'+(guardado?' al cerrar':'')+'</h3>'+
+  lineas.map(([marca,monto,detalle])=>row(marca+' · '+detalle,monto)).join('')+
+  '<p class="muted">Montos cobrados en esta caja, con delivery. Los cobros de otros locales y las propinas no se incluyen.'+
+  (rectificado?' Este desglose corresponde al cierre original, antes de los ajustes posteriores.':'')+'</p></div>';
+}
 function totales(){
   const caja=cajaDelDia(),pedidos=delSucHoy(S.pedidos);
   const pag=pedidos.filter(p=>p.pagado&&p.estado!=="Cancelado"&&!p.esPremio);
   const medios={}; MEDIOS.forEach(m=>medios[m]=0);
+  const ventasPorMarca=S.suc==='Uki La Serena'&&(ukiRomoCajaUnicaActiva||pedidos.some(ukiMarcaPedidoRomo))?
+    {version:1,romo:{cobrado:0,pagados:0,porCobrar:0},uki:{cobrado:0,pagados:0,porCobrar:0},appsSinMarca:0}:null;
   // La caja refleja cobros reales, no devoluciones que aún no ocurrieron.
   for(const p of pedidos){
-    if(p.estado==="Cancelado"||p.esPremio||(!p.pagado&&!ukiCobroPendiente(p)))continue;
-    for(const [medio,valor] of Object.entries(ukiCobroFisicoPedido(p)))
-      if(MEDIOS.includes(medio)&&Number.isSafeInteger(Number(valor)))medios[medio]+=Number(valor);
+    if(p.estado==="Cancelado"||p.esPremio)continue;
+    const marca=ventasPorMarca?.[ukiMarcaPedidoRomo(p)?'romo':'uki'];
+    if(marca)marca[p.pagado?'pagados':'porCobrar']++;
+    if(!p.pagado&&!ukiCobroPendiente(p))continue;
+    for(const [medio,valor] of Object.entries(ukiCobroFisicoPedido(p))){
+      if(!MEDIOS.includes(medio)||!Number.isSafeInteger(Number(valor)))continue;
+      medios[medio]+=Number(valor);
+      if(marca)marca.cobrado+=Number(valor);
+    }
   }
   const correccionesPendientes=pedidos.filter(p=>p.estado!=="Cancelado"&&!p.esPremio&&ukiCobroPendiente(p));
   const saldoDiferenciasPendientes=correccionesPendientes.reduce((a,p)=>a+Number(p.ajusteCobroPendiente.saldo||0),0);
-  Object.keys(caja.apps||{}).forEach(k=>{if(APPS.includes(k)||k==="Otros")medios[k]=(medios[k]||0)+(Number(caja.apps[k])||0);});
+  Object.keys(caja.apps||{}).forEach(k=>{
+    if(!APPS.includes(k)&&k!=="Otros")return;
+    const monto=Number(caja.apps[k])||0;
+    medios[k]=(medios[k]||0)+monto;
+    if(ventasPorMarca)ventasPorMarca.appsSinMarca+=monto;
+  });
   const dms=delSucHoy(S.deliveriesManuales);
   // El delivery manual es un importe A PAGAR al repartidor; no es venta ni dinero recibido.
   const totalMedios=Object.values(medios).reduce((a,b)=>a+b,0);
@@ -4156,7 +4184,7 @@ function totales(){
   const pagoRepartidor=ukiPagoDeliveryDesglose(caja);
   const pagoDelivery=pagoRepartidor.total;
   return {
-    medios,totalMedios,correccionesPendientes:correccionesPendientes.length,saldoDiferenciasPendientes,
+    medios,totalMedios,ventasPorMarca,correccionesPendientes:correccionesPendientes.length,saldoDiferenciasPendientes,
     ventaCorregida:totalMedios-saldoDiferenciasPendientes,
     productosPagadosOtroLocal,nDeliv,envios,enviosPedidos,enviosManuales,enviosCobradosUki,enviosCobradosOtroLocal,base:caja.base,pagoDelivery,
     pagoDeliveryDia:pagoRepartidor.dia,pagoDeliveryAnterior:pagoRepartidor.anterior,
@@ -4187,7 +4215,7 @@ function ukiCierreRecienteUI(){
  const i=(S.cierres||[]).findIndex(x=>x.suc===c.suc&&fechaCierreMs(x)===c.ms);
  if(i<0)return '';
  const cierre=S.cierres[i];
- return '<section class="card" role="status" style="border:2px solid #238636"><h2>✅ Cierre guardado</h2><p>'+esc(cierre.fechaOperativa||'')+' · '+esc(cierre.fecha||cierre.fechaISO||'')+'</p>'+row('Venta total',fmt(cierre.venta))+ukiAccionesCierreReciente(cierre,i)+'<button type="button" class="sm" onclick="ukiCierreReciente=null;cambiarCajaTab(\'resumen\')">Volver a Caja</button> <button type="button" class="sm" onclick="ukiCierreReciente=null;cambiarCajaTab(\'historial\')">Ver historial</button></section>';
+ return '<section class="card" role="status" style="border:2px solid #238636"><h2>✅ Cierre guardado</h2><p>'+esc(cierre.fechaOperativa||'')+' · '+esc(cierre.fecha||cierre.fechaISO||'')+'</p>'+row('Venta total',fmt(cierre.venta))+ukiVentasMarcaCierreUI(cierre.ventasPorMarca,{guardado:true})+ukiAccionesCierreReciente(cierre,i)+'<button type="button" class="sm" onclick="ukiCierreReciente=null;cambiarCajaTab(\'resumen\')">Volver a Caja</button> <button type="button" class="sm" onclick="ukiCierreReciente=null;cambiarCajaTab(\'historial\')">Ver historial</button></section>';
 }
 function ukiAccionesCierreReciente(c,i){return ukiAccionesHistorial(c);}
 function vCaja(){
@@ -4842,7 +4870,7 @@ function vCierre(){
     dif===null?"Ingresa un monto válido, sin decimales":dif===0?"✅ Caja exacta":
     dif>0?"Sobrante: "+fmt(dif):"Faltante: "+fmt(-dif);
   const pendientesText=pendientes.map(p=>"#"+esc(p.codigoCarta||p.id)+" · "+esc(p.cliente||"Sin nombre")+" · "+fmt(p.total)).join("; ");
-  return `<div class="card"><h2>${S.suc==='Uki La Serena'?'Cierre · Uki La Serena':'Venta del día'}</h2>${row("Pedidos del día",t.n)}${row("Pedidos pagados",t.pagadosN)}${row("Efectivo",fmt(t.medios.Efectivo))}${row("Transferencia",fmt(t.medios.Transferencia))}${row("Débito",fmt(t.medios.Débito))}${row("Edenred",fmt(t.medios.Edenred))}${row("Otros",fmt(t.medios.Otros))}${row("Uber Eats",fmt(t.medios["Uber Eats"]))}${row("PedidosYa",fmt(t.medios.PedidosYa))}${row("Rappi",fmt(t.medios.Rappi))}${row("Venta total con delivery",fmt(t.totalMedios),"sub")}${row("Venta sin delivery",fmt(t.ventaSinDelivery))}</div>
+  return `<div class="card"><h2>${S.suc==='Uki La Serena'?'Cierre · Uki La Serena':'Venta del día'}</h2>${row("Pedidos del día",t.n)}${row("Pedidos pagados",t.pagadosN)}${row("Efectivo",fmt(t.medios.Efectivo))}${row("Transferencia",fmt(t.medios.Transferencia))}${row("Débito",fmt(t.medios.Débito))}${row("Edenred",fmt(t.medios.Edenred))}${row("Otros",fmt(t.medios.Otros))}${row("Uber Eats",fmt(t.medios["Uber Eats"]))}${row("PedidosYa",fmt(t.medios.PedidosYa))}${row("Rappi",fmt(t.medios.Rappi))}${row("Venta total con delivery",fmt(t.totalMedios),"sub")}${row("Venta sin delivery",fmt(t.ventaSinDelivery))}${ukiVentasMarcaCierreUI(t.ventasPorMarca)}</div>
   ${ukiCobrosExternosTurno(t)}
   ${ukiAuditoriaPagosUI()}
   ${ukiAuditoriaTimbresUI()}
@@ -6531,6 +6559,7 @@ async function cerrar(){
   const fechaTurnoCerrado=fechaOperativaActual();
   S.cierres.push({
     detalle:detalleGuardado,
+    ...(t.ventasPorMarca?{ventasPorMarca:t.ventasPorMarca}:{}),
     inicioTurnoMs:Number(caja.inicioMs)||null,
     efectivoContado:contadoStr===""?null:Number(contadoStr),
     diferenciaEfectivo:diferencia,
@@ -7078,6 +7107,11 @@ function ukiMensajeCierreHistorico(original){
   "Venta sin delivery: "+(r&&!r.sinDeliveryVerificado?
      "Pendiente de desglose de ajustes anteriores":fmt(c.ventaSinDelivery??((Number(c.venta)||0)-(Number(c.envios)||0)))),
   "",
+  ...((c.ventasPorMarca?.version===1&&c.ventasPorMarca.romo&&c.ventasPorMarca.uki)?[
+    "*VENTAS POR MARCA AL CERRAR*",
+    ...ukiLineasVentasMarcaCierre(c.ventasPorMarca).map(([marca,monto,detalle])=>marca+": "+monto+" · "+detalle),
+    ...(r?["Desglose del cierre original, antes de los ajustes posteriores."]:[]),""
+  ]:[]),
   "*MEDIOS DE PAGO*",
   ...ukiMediosCierreHistorico(c).map(m=>m.nombre+": "+fmt(m.importe)),
   "",
@@ -7206,6 +7240,12 @@ function ukiCrearPdfCierreLocal(c,{romo=false}={}){
  fila("Venta con delivery",fmt(c.venta||0));
  fila("Venta sin delivery",romo&&c.ventaSinDelivery==null?"Sin detalle archivado":r&&!r.sinDeliveryVerificado?
    "Pendiente de desglose":fmt(c.ventaSinDelivery??((Number(c.venta)||0)-(Number(c.envios)||0))));
+ const marcas=ukiLineasVentasMarcaCierre(c.ventasPorMarca);
+ if(marcas.length){
+  seccion("Ventas por marca al cerrar");
+  for(const [marca,monto,detalle] of marcas)fila(marca,monto+" / "+detalle);
+  if(r)fila("Alcance","Cierre original, antes de los ajustes posteriores");
+ }
  seccion("Medios de pago");
  const medios=romo?Object.entries(c.medios||{}).filter(([,importe])=>importe).map(([nombre,importe])=>({nombre,importe})):ukiMediosCierreHistorico(c);
  if(medios.length)medios.forEach(m=>fila(m.nombre,fmt(m.importe)));
@@ -7407,6 +7447,9 @@ function ukiExcelCierreHistorial(i){
  linea("Venta total en Uki",c.venta);
  linea("Venta sin delivery",r&&!r.sinDeliveryVerificado?
   "Pendiente de verificar desglose anterior":c.ventaSinDelivery);
+ const marcas=ukiLineasVentasMarcaCierre(c.ventasPorMarca);
+ for(const [marca,monto,detalle] of marcas)linea("Al cerrar · "+marca,monto,detalle);
+ if(marcas.length&&r)linea("Alcance del desglose por marca","Cierre original, antes de los ajustes posteriores");
  for(const medio of MEDIOS)linea("Pago · "+medio,Number(c.medios?.[medio])||0);
  linea("Gastos originales",c.gastos);
  linea("Pago repartidor original",c.pagadoDelivery??c.delivery??0);
@@ -7532,6 +7575,7 @@ function vHistorial(){
     <p class="muted" style="margin:8px 0 4px"><b>💳 Desglose pagos</b></p>
     ${mediosRows||'<p class="muted">Sin desglose (cierre antiguo)</p>'}
     ${row("Pedidos",x.pedidos)}${row("Venta total con delivery",fmt(x.venta),"sub")}${row("Venta sin delivery",fmt(x.ventaSinDelivery ?? (x.venta-(x.envios||0))))}
+    ${ukiVentasMarcaCierreUI(x.ventasPorMarca,{guardado:true,rectificado:!!x.rectificacion})}
     <p class="muted" style="margin:12px 0 2px"><b>🛵 Deliveries (${(x.dels||[]).length}) - Base ${esc(x.base||0)}</b></p>${row("Repartidor del turno",x.repartidorNombre||"Sin indicar")}
     ${(x.dels||[]).map(d=>row(`#${d.id} · ${d.cliente||"sin nombre"}`,fmt(d.envio))).join("")||'<p class="muted">Sin deliveries</p>'}
     ${row("Deliveries pedidos",fmt(x.enviosPedidos||0))}${row("Deliveries manuales",fmt(x.enviosManuales||0))}${row("Total para repartidor",fmt((x.dels||[]).reduce((a,d)=>a+(d.envio||0),0)+(x.base||0)),"sub")}${x.enviosCobradosUki!==undefined?row("Delivery cobrado en Uki",fmt(x.enviosCobradosUki)):""}${x.enviosCobradosOtroLocal?row("Delivery cobrado en otro local",fmt(x.enviosCobradosOtroLocal)):""}
