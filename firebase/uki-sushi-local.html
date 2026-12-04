@@ -4852,21 +4852,36 @@ function vCierrePorMarca(){
  return ukiSelectorMarcaCierre('Local del cierre definitivo')+
   (S.suc==='Uki La Serena'&&movimientoMarca==='romo'?ukiRomoResumenTurnoVista({cierre:true}):vCierre());
 }
+function ukiSolicitudesLocalesCierre(suc){
+ return (S.solicitudesWhatsApp||[]).filter(x=>x.suc===suc&&x.estado==='pendiente').map(x=>({
+   codigo:x.codigoCarta||'WhatsApp',cliente:x.cliente||'Sin nombre',recibido:x.creadoEn
+ }));
+}
+function ukiClasificarSolicitudesCierre(solicitudes,diaTurno,separarDias){
+ const bloquean=[],posteriores=[];
+ for(const x of solicitudes){
+  const recibido=x.recibido;
+  // Una fecha sin hora/zona fiable no se puede asignar al turno siguiente.
+  const ms=typeof recibido==='number'?recibido:
+   typeof recibido==='string'&&/T.+(?:Z|[+-]\d{2}:?\d{2})$/i.test(recibido)?Date.parse(recibido):0;
+  const dia=Number.isFinite(ms)&&ms>0?ukiFechaCalendarioChile(ms):'';
+  if(separarDias&&/^\d{4}-\d{2}-\d{2}$/.test(diaTurno)&&dia>diaTurno)posteriores.push(x);
+  else bloquean.push(x);
+ }
+ return {bloquean,posteriores};
+}
 function vCierre(){
   if(!S.suc) return vInicio();
   if(!window.ukiControlTurnos)return '<div class="card"><h2>No se cargó el control de caja</h2><p class="muted">Actualiza la página para revisar los pagos pendientes y el cuadre antes de cerrar. La caja sigue intacta.</p></div>';
-  const t=totales(); const caja=cajaDelDia();
+  const t=totales(); const caja=cajaDelDia(),diaTurno=fechaOperativaActual();
   const pendientes=window.ukiControlTurnos?.pedidosSinPago(S.pedidos,S.suc,esDelPeriodo)||[];
-  // Una solicitud no aceptada NO es venta, pero sí debe impedir cerrar sin resolverla.
-  const pendientesSolicitudesLocales=(S.solicitudesWhatsApp||[])
-   .filter(x=>x.suc===S.suc&&x.estado==='pendiente');
-  const pendientesSolicitudesCarta=typeof ukiCartaRemotasSucursal==='function'?
-   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente'):[];
-  const pendientesSolicitudes=[...pendientesSolicitudesLocales.map(x=>({
-   codigo:x.codigoCarta||'WhatsApp',cliente:x.cliente||'Sin nombre'
-  })),...pendientesSolicitudesCarta.map(x=>({
-   codigo:x.codigo_pedido||'Carta normal',cliente:x.cliente||'Sin nombre'
-  }))];
+  const pendientesCarta=typeof ukiCartaRemotasSucursal==='function'?
+   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente').map(x=>({
+    codigo:x.codigo_pedido||'Carta normal',cliente:x.cliente||'Sin nombre',recibido:x.creado_en
+   })):[];
+  const {bloquean:pendientesSolicitudes,posteriores}=ukiClasificarSolicitudesCierre(
+   [...ukiSolicitudesLocalesCierre(S.suc),...pendientesCarta],diaTurno,
+   S.suc==='Uki La Serena'&&ukiRomoCajaUnicaActiva);
   const dif=window.ukiControlTurnos?.diferencia(t.efectivoCaja,cierreDraft.contado);
   const conteoTexto=cierreDraft.contado.trim()===""?"⚠️ Falta conteo físico obligatorio":
     dif===null?"Ingresa un monto válido, sin decimales":dif===0?"✅ Caja exacta":
@@ -4888,7 +4903,9 @@ function vCierre(){
    '<p>Antes de cerrar, acepta y guarda cada pedido o rechaza la solicitud indicando el motivo. No se sumarán a ventas hasta aceptarlas.</p>'+
    pendientesSolicitudes.map(x=>'<p style="margin:5px 0"><b>'+esc(x.codigo)+'</b> · '+esc(x.cliente)+'</p>').join('')+
    '<button type="button" class="big" onclick="ukiAbrirPedidosMarcaCierre(\''+(ukiRomoCajaUnicaActiva?'todas':'uki')+'\')">Ir a Pedidos y resolver solicitudes</button></div>':
-   '<div class="card"><p style="margin:4px 0">✅ Sin solicitudes pendientes en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p></div>'}
+   '<div class="card"><p style="margin:4px 0">✅ Sin solicitudes que bloqueen este cierre en la bandeja cargada. Antes de cerrar se comprobará también la bandeja en línea.</p></div>'}
+  ${posteriores.length?'<div class="card"><p style="margin:4px 0"><b>'+posteriores.length+
+   ' solicitud(es) de días posteriores al turno del '+esc(diaTurno)+'.</b> Quedan pendientes en Pedidos y no se suman a este cierre. Atiéndelas después de cerrar este turno.</p></div>':''}
   <div class="card"><h2>💵 Cuadre de efectivo</h2>
     ${row("Efectivo esperado sin propinas",fmt(t.efectivoCaja))}
     ${t.propinasEfectivo?'<p class="muted"><b>Hay '+fmt(t.propinasEfectivo)+' de propinas en efectivo.</b> Si ese dinero sigue en el cajón, sepáralo antes de contar. El monto esperado NO incluye propinas.</p>':''}
@@ -6496,10 +6513,11 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
 let ukiCierreComprobandoSolicitudes=false;
 async function cerrar(){
   if(S.busy||ukiCierreComprobandoSolicitudes)return;
-  // No permitir cierre si quedó una solicitud local pendiente, incluso de otro día.
-  const faltanLocales=()=>((S.solicitudesWhatsApp||[]).filter(
-   x=>x.suc===S.suc&&x.estado==='pendiente'));
-  const localPendiente=faltanLocales();
+  const sucVerificada=S.suc,diaVerificado=fechaOperativaActual();
+  const separarDias=sucVerificada==='Uki La Serena'&&ukiRomoCajaUnicaActiva;
+  const bloqueos=solicitudes=>ukiClasificarSolicitudesCierre(
+   solicitudes,diaVerificado,separarDias).bloquean;
+  const localPendiente=bloqueos(ukiSolicitudesLocalesCierre(sucVerificada));
   if(localPendiente.length){
    S.confirmCierre=false;
    aviso('⛔ No se cerró la caja: '+localPendiente.length+
@@ -6512,7 +6530,6 @@ async function cerrar(){
    aviso('⛔ No se pudo verificar la carta digital. Actualiza el panel antes de cerrar.');
    return;
   }
-  const sucVerificada=S.suc;
   ukiCierreComprobandoSolicitudes=true;
   let pendientesRemotas;
   try{
@@ -6524,10 +6541,17 @@ async function cerrar(){
    return;
   }finally{ukiCierreComprobandoSolicitudes=false;}
   if(S.busy||S.suc!==sucVerificada)return;
-  if(faltanLocales().length||pendientesRemotas.length){
+  if(fechaOperativaActual()!==diaVerificado||
+     separarDias!==(S.suc==='Uki La Serena'&&ukiRomoCajaUnicaActiva)){
    S.confirmCierre=false;
-   aviso('⛔ Cierre bloqueado: '+(faltanLocales().length+pendientesRemotas.length)+
-    ' solicitud(es) por confirmar. Abre Pedidos y acepta o rechaza antes de cerrar.');
+   aviso('Cambió el turno o la vista de caja. Revisa el cierre antes de continuar.');
+   return;
+  }
+  const faltan=bloqueos([...ukiSolicitudesLocalesCierre(sucVerificada),...pendientesRemotas]);
+  if(faltan.length){
+   S.confirmCierre=false;
+   aviso('⛔ Cierre bloqueado: '+faltan.length+
+    ' solicitud(es) por confirmar para el cierre del '+diaVerificado+'. Revísalas en Pedidos.');
    return;
   }
   const respEl=$("resp");
@@ -7680,7 +7704,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261204-vincular-cierre-v2" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261204-cierre-por-fecha-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

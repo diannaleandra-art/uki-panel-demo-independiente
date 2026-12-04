@@ -61,7 +61,7 @@ test('el acceso desde cierre compartido muestra las solicitudes de ambas marcas'
  const cierre=panel.slice(panel.indexOf('function vCierre(){'),panel.indexOf('// Fechas independientes'));
  assert.match(cierre,/ukiRomoCajaUnicaActiva\?'todas':'uki'/);
  assert.match(cierre,/pendientesSolicitudes\.length\?'disabled title=/);
- assert.match(panel,/uki-carta-remotas-panel\.js\?v=20261204-vincular-cierre-v2/);
+ assert.match(panel,/uki-carta-remotas-panel\.js\?v=20261204-cierre-por-fecha-v1/);
 });
 
 test('la recuperación en el panel no libera sin revisión y no duplica un pedido registrado',async()=>{

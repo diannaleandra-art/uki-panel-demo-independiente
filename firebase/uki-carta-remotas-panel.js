@@ -2436,7 +2436,7 @@ async function ukiCartaRemotasVerificarCierre(){
  ukiCartaRemotas.status=pendientes.length+' solicitud(es) pendientes, verificado antes del cierre.';
  return pendientes.map(x=>({
   id:String(x.id||''),codigo:String(x.codigo_pedido||''),
-  cliente:String(x.cliente||'')
+  cliente:String(x.cliente||''),recibido:x.creado_en
  }));
 }
 function ukiCartaRemotaFicha(r){
