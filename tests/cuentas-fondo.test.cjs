@@ -77,6 +77,41 @@ test('un delivery no registrado no se muestra como gratis ni cambia el saldo',()
  assert.match(t,/TOTAL DEL PEDIDO · No disponible/);
  assert.match(t,/SALDO FINAL · Por pagar \$10\.000/);
 });
+test('omitir un movimiento solo oculta el detalle en el documento y conserva el saldo',()=>{
+ const script=fs.readFileSync('firebase/ventas-fondo-aparte.js','utf8');
+ const src=script.slice(script.indexOf(' const money='),script.indexOf(' const shareText='));
+ const compartir=vm.runInNewContext(src+'\nlineasCuenta;');
+ const c={cliente:{nombre:'Cliente'},saldo_anterior:0,compras:10000,pagado:2000,saldo:8000,movimientos:[
+  {id,tipo:'compra',fecha:'2026-12-01',cargo:10000,delivery:1000,
+   partidas:[{concepto:'Nombre para ocultar',cantidad:1,unitario:10000}]},
+  {id,tipo:'abono',fecha:'2026-12-01',abono:2000}
+ ]};
+ const t=compartir(c,'Uki Regimiento Arica','2026-12-01','2026-12-04',new Set(['compra:'+id])).join('\n');
+ assert.doesNotMatch(t,/Nombre para ocultar/);
+ assert.match(t,/Movimientos omitidos del detalle · 1/);
+ assert.match(t,/Abono recibido/);
+ assert.match(t,/SALDO FINAL · Por pagar \$8\.000/);
+ assert.equal(c.movimientos.length,2);
+});
+test('edición valida el contenido, usa revisión y guarda la auditoría en la misma sentencia',async()=>{
+ const op='00000000-0001-4000-8000-000000000004';
+ const body={action:'editar_movimiento',tipo:'compra',id,operacion_id:op,cliente_id:client,
+  revision_fondo:0,motivo:'Fecha equivocada',fecha:'2026-11-30',hora:'20:00',recibe:'Marta',responsable:'Luz',
+  delivery:1000,partidas:[{concepto:'Producto',cantidad:2,unitario:1500}]};
+ const queries=[];
+ const sql={query:async(q,p)=>{
+  queries.push([q,p]);
+  return q.startsWith('WITH')?[{id:op,movimiento_id:id,tipo:'compra',accion:'editar'}]:[];
+ }};
+ await assert.rejects(handle(sql,store,'worker',{...body,fecha:'2026-11-31'}),{status:400});
+ assert.equal(queries.length,0);
+ await handle(sql,store,'worker',body);
+ assert.match(queries[1][0],/sucursal=\$1 AND v\.id=\$2 AND v\.cliente_id=\$3 AND v\.revision_fondo=\$4 AND v\.anulado_en IS NULL FOR UPDATE/);
+ assert.match(queries[1][0],/v\.pagado_en IS NULL OR v\.subtotal=\$14/);
+ assert.match(queries[1][0],/INSERT INTO public\.ventas_fondo_correcciones_v1/);
+ assert.equal(queries[1][1][13],3000);
+ assert.doesNotMatch(queries[1][0],/DELETE FROM/);
+});
 test('pago directo no se registra sobre una venta de cuenta',async()=>{
  const db={query:async(q,p)=>q.startsWith('UPDATE')?(assert.match(q,/AND cliente_id IS NULL/),[]):[{id,cliente_id:client}]};
  await assert.rejects(handle(db,store,'worker',{action:'pagar',id}),{status:409});

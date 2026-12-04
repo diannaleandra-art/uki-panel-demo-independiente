@@ -41,12 +41,16 @@
   const delivery=compras.some(m=>m.delivery===null)?null:compras.reduce((sum,m)=>sum+m.delivery,0);
   return {delivery,total:delivery===null?null:Number(c.compras)+delivery};
  }
- function lineasCuenta(c,sucursal,desde,hasta){
+ const claveMovimiento=m=>m.tipo+':'+m.id;
+ function lineasCuenta(c,sucursal,desde,hasta,omitidos=new Set()){
   const out=['CUENTA ACUMULADA','Cliente · '+c.cliente.nombre,'Local · '+sucursal,
    desde===inicioHistorial?'Historial completo hasta '+fecha(hasta):'Desde '+fecha(desde)+' hasta '+fecha(hasta),
    'Saldo anterior del fondo · '+saldo(c.saldo_anterior)];
   let anterior='';
+  const cuantos=c.movimientos.filter(m=>omitidos.has(claveMovimiento(m))).length;
+  if(cuantos)out.push('Movimientos omitidos del detalle · '+cuantos+'. Los totales y el saldo corresponden a la cuenta completa.');
   for(const m of c.movimientos){
+   if(omitidos.has(claveMovimiento(m)))continue;
    if(m.fecha!==anterior){out.push('',day(m.fecha));anterior=m.fecha;}
    if(m.tipo==='compra'){
     const montos=desgloseCompra(m);
@@ -64,7 +68,7 @@
    'SALDO FINAL · '+saldo(c.saldo)+' (fondo, sin delivery)');
   return out;
  }
- function muestraCuenta(ledger,c,sucursal){
+ function muestraCuenta(ledger,c,sucursal,opciones={}){
   add(ledger,'p','Saldo anterior del fondo · '+saldo(c.saldo_anterior),'muted');
   add(ledger,'p','El total del pedido incluye el delivery. El saldo del fondo lo deja aparte.','muted');
   const detalles=[];
@@ -97,11 +101,20 @@
     if(m.nota)add(row,'p',m.nota);
    }
    add(row,'p','Saldo del fondo después de este movimiento · '+saldo(running),'muted');
+   opciones.acciones?.(row,m);
   }
   if(!c.movimientos.length)add(ledger,'p','Sin movimientos en este periodo.','muted');
   const totales=totalesPeriodo(c);
   add(ledger,'p','Compras del fondo '+money(c.compras)+' · Delivery '+muestraMonto(totales.delivery)+' · Total pedidos '+totalPedido(totales.total));
   add(ledger,'p','Abonos '+money(c.pagado)+' · Saldo final del fondo · '+saldo(c.saldo),'fondo-total');
+  if(c.correcciones?.length){
+   const registro=add(ledger,'details');add(registro,'summary','Ver historial de cambios');
+   for(const r of c.correcciones){
+    const fechas=r.fecha_anterior===r.fecha_nueva?fecha(r.fecha_anterior):fecha(r.fecha_anterior)+' → '+fecha(r.fecha_nueva);
+    add(registro,'p',(r.tipo==='compra'?'Compra':'Abono')+(r.accion==='anular'?' anulado':' editado')+' · '+fechas+
+     ' · '+money(r.monto_anterior)+' antes del cambio · '+r.motivo);
+   }
+  }
  }
  const shareText=rows=>window.open('https://wa.me/?text='+encodeURIComponent(rows.join('\n')),'_blank','noopener,noreferrer');
  function documento(rows,filename,store){
@@ -301,6 +314,79 @@
     }
    }catch(e){if(render)clientStatus.textContent=e.message;}
   }
+  function editorMovimiento(row,m,clienteId,anular,trigger){
+   if(busy||clienteActivo?.id!==clienteId)return;
+   const anterior=row.querySelector('.fondo-editar');
+   if(anterior){const mismo=anterior.dataset.accion===String(anular);anterior.remove();if(mismo)return;}
+   const editor=add(row,'form',null,'fondo-editar');editor.dataset.accion=String(anular);
+   const esCompra=m.tipo==='compra',nombre=esCompra?'compra':'abono';
+   add(editor,'h4',anular?'Anular '+nombre:'Editar '+nombre);
+   if(anular)add(editor,'p','Se quitará del saldo, pero quedará en el historial de cambios. No devuelve ni cobra dinero.','muted');
+   if(anular&&esCompra)add(editor,'p','Si la compra tenía un pago total asociado, ambos salen de la cuenta. Los abonos ingresados por separado se conservan.','muted');
+   const campos={};
+   const items=add(editor,'div');
+   if(!anular){
+    const grid=add(editor,'div',null,'fondo-grid');
+    campos.fecha=field(grid,esCompra?'Fecha de entrega':'Fecha del abono','date',{required:true,value:m.fecha});
+    if(!esCompra){
+     campos.fecha.max=today();
+     campos.monto=field(grid,'Monto del abono ($)','number',{value:m.abono,required:true,min:1,max:100000000,step:1,inputMode:'numeric'});
+     campos.nota=field(editor,'Nota visible en la cuenta','text',{value:m.nota||'',maxLength:100});
+    }else{
+     campos.hora=field(grid,'Hora de entrega','time',{value:m.hora||'',required:true});
+     campos.recibe=field(grid,'Quién recibe','text',{value:m.recibe||'',required:true,minLength:2,maxLength:100});
+     campos.responsable=field(grid,'Responsable del envío','text',{value:m.responsable||'',required:true,minLength:2,maxLength:100});
+     campos.delivery=field(grid,'Delivery ($)','number',{value:m.delivery??'',required:true,min:0,max:1000000,step:1,inputMode:'numeric'});
+     function partida(p={}){
+      if(items.children.length>=30)return;
+      const x=add(items,'div',null,'fondo-item');
+      x.concepto=field(x,'Producto o adicional','text',{value:p.concepto||'',required:true,maxLength:100});
+      const precios=add(x,'div',null,'fondo-grid');
+      x.cantidad=field(precios,'Cantidad','number',{value:p.cantidad??1,required:true,min:1,max:10000,step:1,inputMode:'numeric'});
+      x.unitario=field(precios,'Precio unitario ($)','number',{value:p.unitario??'',required:true,min:1,max:10000000,step:1,inputMode:'numeric'});
+      button(precios,'Quitar línea',()=>{if(!busy)x.remove();});
+     }
+     for(const p of m.partidas||[])partida(p);
+     button(editor,'＋ Agregar producto o adicional',()=>{if(!busy)partida();});
+    }
+   }
+   const motivo=field(editor,'Motivo del cambio','text',{required:true,minLength:3,maxLength:200});
+   const msg=add(editor,'p',null,'muted');msg.setAttribute('role','status');
+   const controls=add(editor,'div',null,'fondo-actions');
+   const guardar=add(controls,'button',anular?'Confirmar anulación':'Guardar cambios','sm');
+   guardar.type='submit';
+   button(controls,'Cancelar',()=>{if(!busy){editor.remove();trigger.focus();}});
+   let pendiente=null;
+   editor.onsubmit=async e=>{
+    e.preventDefault();if(busy||clienteActivo?.id!==clienteId)return;
+    if(!anular&&esCompra&&!items.children.length){msg.textContent='Agrega por lo menos un producto.';return;}
+    const body={action:anular?'anular_movimiento':'editar_movimiento',tipo:m.tipo,id:m.id,cliente_id:clienteId,
+     revision_fondo:Number(m.revision_fondo),motivo:motivo.value.trim()};
+    if(body.motivo.length<3){msg.textContent='Indica el motivo del cambio.';return;}
+    if(!anular){
+     for(const [k,input] of Object.entries(campos))body[k]=input.type==='number'?Number(input.value):input.value.trim();
+     if(esCompra)body.partidas=[...items.children].map(x=>({concepto:x.concepto.value.trim(),cantidad:Number(x.cantidad.value),unitario:Number(x.unitario.value)}));
+    }
+    const firma=JSON.stringify(body);
+    if(pendiente&&pendiente.firma!==firma){
+     msg.textContent='Primero verifica en el historial si se guardó el intento anterior.';return;
+    }
+    const operacion=pendiente?.id||crypto.randomUUID();pendiente={id:operacion,firma};
+    lock(true);guardar.disabled=true;msg.textContent='Guardando…';
+    try{
+     const result=await request({...body,operacion_id:operacion});
+     if(result.correccion?.id!==operacion)throw Error('No se confirmó el cambio. Revisa el historial antes de repetir.');
+     pendiente=null;
+     if(body.fecha&&start.value&&body.fecha<start.value)start.value=body.fecha;
+     if(body.fecha&&body.fecha>end.value)end.value=body.fecha;
+     await loadClientes(true);await loadCuenta(anular?'Movimiento anulado.':'Cambios guardados.');
+    }catch(error){
+     if([400,403,404,409].includes(error.status))pendiente=null;
+     msg.textContent=error.message;
+    }finally{guardar.disabled=false;lock(false);}
+   };
+   editor.scrollIntoView({block:'nearest'});
+  }
   async function loadCuenta(note=''){
    if(!clienteActivo)return;
    const seq=++accountSeq,desde=start.value||inicioHistorial,hasta=end.value;
@@ -310,10 +396,31 @@
     if(seq!==accountSeq)return;
     if(!Array.isArray(c.movimientos))throw Error('No se pudo confirmar el detalle de la cuenta.');
     accountStatus.textContent=[note,desde===inicioHistorial?'Historial completo hasta '+fecha(hasta):''].filter(Boolean).join(' ');
-    muestraCuenta(ledger,c,sucursal);
-    const lines=lineasCuenta(c,sucursal,desde,hasta);
-    button(ledger,'Compartir cuenta acumulada',()=>{if(valid())void shareDocument(lines,'cuenta-acumulada',store).catch(e=>accountStatus.textContent=e.message);});
-    if(lines.join('\n').length<3200)button(ledger,'Enviar como texto',()=>{if(valid())shareText(lines);});
+    const omitidos=new Set();
+    const seleccion=add(ledger,'p','No hay movimientos omitidos del documento.','muted');
+    const actualizarTexto=()=>{
+     if(!texto)return;
+     texto.hidden=lineasCuenta(c,sucursal,desde,hasta,omitidos).join('\n').length>=3200;
+    };
+    let texto=null;
+    muestraCuenta(ledger,c,sucursal,{acciones:(row,m)=>{
+     const grupo=add(row,'div',null,'fondo-actions');
+     const omitir=button(grupo,'Omitir del documento',()=>{
+      const id=claveMovimiento(m);
+      if(omitidos.has(id))omitidos.delete(id);else omitidos.add(id);
+      omitir.setAttribute('aria-pressed',String(omitidos.has(id)));
+      omitir.textContent=omitidos.has(id)?'Volver a incluir':'Omitir del documento';
+      seleccion.textContent=omitidos.size?omitidos.size+' movimiento(s) omitidos del documento. El saldo no cambia.':'No hay movimientos omitidos del documento.';
+      actualizarTexto();
+     });omitir.setAttribute('aria-pressed','false');
+     if(m.revision_fondo!=null&&!m.automatico){
+      const editar=button(grupo,'Editar',()=>editorMovimiento(row,m,c.cliente.id,false,editar));
+      const anular=button(grupo,'Eliminar (anular)',()=>editorMovimiento(row,m,c.cliente.id,true,anular));
+     }
+    }});
+    button(ledger,'Compartir cuenta acumulada',()=>{if(valid()&&!busy)void shareDocument(lineasCuenta(c,sucursal,desde,hasta,omitidos),'cuenta-acumulada',store).catch(e=>accountStatus.textContent=e.message);});
+    texto=button(ledger,'Enviar como texto',()=>{if(valid()&&!busy)shareText(lineasCuenta(c,sucursal,desde,hasta,omitidos));});
+    actualizarTexto();
    }catch(e){if(seq===accountSeq)accountStatus.textContent=e.message;}
   }
   start.onchange=end.onchange=()=>void loadCuenta();
