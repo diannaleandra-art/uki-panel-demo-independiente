@@ -288,6 +288,8 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 .fondo-dialog::backdrop{background:#0008}.fondo-dialog [hidden]{display:none!important}.fondo-dialog h2{margin:0;font-size:1.2rem}
 .fondo-grid,.fondo-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}
 .fondo-grid>label{flex:1;min-width:100px}.fondo-field{display:block;min-width:0}.fondo-dialog input,.fondo-dialog select{width:100%;min-height:44px;font-size:16px}
+#ukiCartaRecuperarDialogo .check{display:flex;align-items:flex-start;gap:10px}
+#ukiCartaRecuperarDialogo .check input[type=checkbox]{flex:0 0 22px;width:22px;height:22px;min-height:0}
 .fondo-actions>h2{flex:1}.fondo-dialog button{min-height:40px}.fondo-dialog button[aria-pressed=true]{border:2px solid var(--accent,#9c3614)}
 .fondo-no-border{border:0;padding:0;margin:0;min-width:0}.fondo-item{padding:10px;margin-top:8px;border-radius:10px;border:1px solid var(--line,#ddd);background:#fff;color:#25201d}.fondo-item summary{cursor:pointer;font-weight:bold;padding:4px}.fondo-item p{margin:7px 0}
 .fondo-total{font-weight:bold;line-height:1.4}
@@ -7678,7 +7680,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261204-recuperar-cierre-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261204-vincular-cierre-v2" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>

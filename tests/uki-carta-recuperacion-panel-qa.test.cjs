@@ -61,7 +61,7 @@ test('el acceso desde cierre compartido muestra las solicitudes de ambas marcas'
  const cierre=panel.slice(panel.indexOf('function vCierre(){'),panel.indexOf('// Fechas independientes'));
  assert.match(cierre,/ukiRomoCajaUnicaActiva\?'todas':'uki'/);
  assert.match(cierre,/pendientesSolicitudes\.length\?'disabled title=/);
- assert.match(panel,/uki-carta-remotas-panel\.js\?v=20261204-recuperar-cierre-v1/);
+ assert.match(panel,/uki-carta-remotas-panel\.js\?v=20261204-vincular-cierre-v2/);
 });
 
 test('la recuperación en el panel no libera sin revisión y no duplica un pedido registrado',async()=>{
@@ -100,4 +100,26 @@ test('la recuperación en el panel no libera sin revisión y no duplica un pedid
  assert.equal(eliminado,true);assert.equal(peticiones.length,1);
  assert.deepEqual(peticiones[0],{branch:'serena',id:r.id,estado:'recuperar',nombreResponsable:'Prueba de panel',motivo:'Reserva vencida',confirmoSinPedido:true});
  assert.match(avisos[0],/puedes aceptar o rechazar/);
+});
+
+test('vincula el pedido guardado usando la reserva original y nunca crea otra venta',async()=>{
+ const bloque=src.slice(src.indexOf('function ukiCartaPedidoVinculable(r){'),src.indexOf('async function ukiCartaConfirmarRespaldados(){'));
+ const pedido={id:19,numeroTurno:17,suc:'Uki La Serena',estado:'Entregado',pagado:true,total:27300,
+  cartaSolicitudRemotaId:'original',cartaReservaToken:'ca95ae28-5fda-4496-9aa0-c80a0fa8095a'};
+ const r={id:'original',branch:'serena',marca_carta:'romo',estado:'pendiente',en_reserva:true};
+ const llamadas=[],avisos=[];
+ const ctx={S:{pedidos:[pedido],suc:pedido.suc},ukiMesaBranch:()=>r.branch,window:{ukiCancelacionNubeLista:()=>true},
+  ukiCartaRemotasVerificarCierre:async()=>{},ukiCartaRemotasSucursal:()=>[r],aviso:v=>avisos.push(v),
+  ukiCartaApiCambio:async(...args)=>{llamadas.push(JSON.parse(JSON.stringify(args)));return {id:r.id,estado:'aceptada',pedido_interno:'19'};}};
+ const vm=require('node:vm');vm.createContext(ctx);vm.runInContext(bloque,ctx);
+ ctx.S.pedidos.push({...pedido,id:20});await ctx.ukiCartaVincularPedidoRegistrado(r.id);
+ assert.equal(llamadas.length,0);
+ ctx.S.pedidos.pop();
+ pedido.estado='Cancelado';assert.equal(ctx.ukiCartaPedidoVinculable(r),null);pedido.estado='Entregado';
+ assert.equal(ctx.ukiCartaPedidoVinculable({...r,branch:'arica'}),null);
+ await ctx.ukiCartaVincularPedidoRegistrado(r.id);
+ assert.deepEqual(llamadas,[[r.id,'aceptada','',{claimToken:pedido.cartaReservaToken,pedidoId:'19'}]]);
+ assert.match(avisos.at(-1),/pedido #17 ya guardado/);
+ assert.equal(ctx.S.pedidos.length,1);assert.equal(pedido.pagado,true);assert.equal(pedido.total,27300);
+ assert.equal(r.estado,'aceptada');
 });

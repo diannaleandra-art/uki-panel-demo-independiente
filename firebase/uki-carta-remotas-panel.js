@@ -2283,6 +2283,39 @@ function ukiCartaAceptadasSinVinculo(){
  return ukiCartaRemotasSucursal().filter(r=>r.estado==='aceptada'&&!ukiCartaSolicitudYaRegistrada(r));
 }
 let ukiCartaConfirmando=false;
+// Solo conciliar un registro real existente con la reserva que lo originó.
+function ukiCartaPedidoVinculable(r){
+ if(!r?.id||r.estado!=='pendiente'||r.marca==='romo'||r.branch!==ukiMesaBranch())return null;
+ const coincidencias=(S.pedidos||[]).filter(p=>p.suc===S.suc&&String(p.cartaSolicitudRemotaId||'')===String(r.id));
+ if(coincidencias.length!==1)return null;
+ const p=coincidencias[0];
+ if(p.estado==='Cancelado'||p.esPremio||!/^\d{1,12}$/.test(String(p.id||''))||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.cartaReservaToken||''))return null;
+ return p;
+}
+let ukiCartaVinculandoRegistrado=false;
+async function ukiCartaVincularPedidoRegistrado(id){
+ const branch=ukiMesaBranch(),suc=S.suc;
+ const sincronizado=()=>ukiMesaBranch()===branch&&S.suc===suc&&window.ukiCancelacionNubeLista?.()&&!S.busy;
+ if(ukiCartaVinculandoRegistrado)return;
+ if(!sincronizado())return aviso('Sincroniza la caja antes de vincular el pedido ya registrado.');
+ ukiCartaVinculandoRegistrado=true;
+ try{
+  await ukiCartaRemotasVerificarCierre();
+  if(!sincronizado())throw Error('Cambió la sesión o la caja dejó de estar sincronizada.');
+  const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
+  if(r?.estado==='aceptada')return aviso('La solicitud ya está confirmada en la bandeja. No se creó otro pedido.');
+  const p=ukiCartaPedidoVinculable(r);
+  if(!p)throw Error('No hay un único pedido activo con la reserva original. Revisa el comprobante o el historial. No vuelvas a ingresarlo.');
+  const data=await ukiCartaApiCambio(id,'aceptada','',{claimToken:p.cartaReservaToken,pedidoId:String(p.id)});
+  if(data.id!==id||data.estado!=='aceptada'||String(data.pedido_interno)!==String(p.id))
+   throw Error('No se pudo comprobar el vínculo. Actualiza Pedidos antes de repetir.');
+  r.estado='aceptada';
+  await ukiCartaRemotasVerificarCierre();
+  aviso('Solicitud vinculada al pedido #'+(p.numeroTurno||p.id)+' ya guardado. Su pago y la caja no cambiaron.');
+ }catch(e){aviso('No se pudo vincular la solicitud: '+String(e.message||e));}
+ finally{ukiCartaVinculandoRegistrado=false;}
+}
 async function ukiCartaConfirmarRespaldados(){
  if(ukiCartaConfirmando||ukiCartaRemotas.busy||!S.suc||!window.ukiCancelacionNubeLista?.())return;
  const rows=ukiCartaRemotasSucursal().filter(r=>r.estado==='pendiente'&&ukiCartaPedidoAceptadoEnCaja(r));
@@ -2422,6 +2455,11 @@ function ukiCartaRemotaFicha(r){
  }
  const pendiente=r.estado==='pendiente';
  const reservado=pendiente&&r.en_reserva===true;
+ const vinculo=pendiente&&!romoLegado?ukiCartaPedidoVinculable(r):null;
+ const yaRegistrada=pendiente&&!romoLegado&&ukiCartaSolicitudYaRegistrada(r);
+ const yaRegistradaUI=!yaRegistrada?'':'<p class="muted"><b>El pedido ya está registrado en Uki.</b> No lo ingreses ni lo cobres de nuevo.</p>'+
+  (vinculo?'<button class="sm ok" type="button" onclick="ukiCartaVincularPedidoRegistrado('+esc(JSON.stringify(r.id))+')">Vincular pedido ya guardado</button>':
+   '<p class="muted">No se encontró una reserva original que se pueda vincular. Revisa el pedido en el historial.</p>');
  const recibido=Date.parse(r.creado_en||'');
  const detalle=ukiWhatsAppFicha({id:r.id,marca:romo?'romo':'uki',suc:romo?'Romo’s Sushi · La Serena':S.suc,estado:pendiente?'pendiente':'rechazada',
   codigoCarta:d.codigoCarta,cliente:d.cliente,telefono:d.telefono,
@@ -2432,7 +2470,7 @@ function ukiCartaRemotaFicha(r){
  return '<div class="card order-card uki-carta-compacta'+(romo?' uki-romo-pedido':'')+'"><p class="muted">'+(romo?UKI_ROMO_ETIQUETA_PEDIDO+' ':'')+'<b>📲 '+(romo?'Romo’s Sushi · Carta normal':'Carta normal')+' · '+
    (pendiente?'Por confirmar':'Rechazado')+'</b></p>'+
    '<p class="muted uki-whatsapp-check">Verifica el mensaje en WhatsApp antes de aceptarlo.</p>'+
-   detalle+(reservado?ukiCartaReservaRelojHTMLQA(r)+'<p class="muted"><b>'+(
+   detalle+(yaRegistrada?yaRegistradaUI:reservado?ukiCartaReservaRelojHTMLQA(r)+'<p class="muted"><b>'+(
     ukiCartaReservaVencidaQA(r)?'Reserva vencida.':'En revisión en otro equipo.'
    )+'</b> '+(
     ukiCartaReservaVencidaQA(r)?'No se libera sola: comprueba que nadie haya registrado el pedido.':
