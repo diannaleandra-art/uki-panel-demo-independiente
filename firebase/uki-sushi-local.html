@@ -1578,6 +1578,24 @@ function esMensajeCartaRomoParaUki(t){
 function ukiMarcaPedidoRomo(p){
  return S.suc==='Uki La Serena'&&p?.marcaCarta==='romo';
 }
+function ukiCartaCoincideConCaja(d){
+ const origen=String(d?.sucursalCarta||'').trim().toLowerCase();
+ if(!origen||origen===S.suc.toLowerCase())return true;
+ // Dos marcas, una misma caja operativa en La Serena.
+ return ukiMarcaPedidoRomo(d)&&/^romo(?:[’'´]?s)?(?: sushi)? la serena$/i.test(origen.replace(/\s+/g,' '));
+}
+function ukiRomoPagoNormal(d,original){
+ if(!ukiMarcaPedidoRomo(d)||!ukiCartaCoincideConCaja(d))return false;
+ // No reclasificar pagos externos ya registrados.
+ return !(original?.productosPagadosOtroLocal||original?.envioPagadoOtroLocal);
+}
+function ukiRomoLimpiarPagoExternoBorrador(d,original){
+ if(!ukiRomoPagoNormal(d,original))return;
+ if(!d.productosPagadosOtroLocal&&!d.envioPagadoOtroLocal&&!d.localPagoExterno&&
+    !d.montoProductosOtroLocal&&!d.montoEnvioOtroLocal)return;
+ Object.assign(d,{productosPagadosOtroLocal:false,montoProductosOtroLocal:'',
+  envioPagadoOtroLocal:false,montoEnvioOtroLocal:'',localPagoExterno:''});
+}
 function ukiRomoExisteEnCajaAnterior(datos){
  if(!ukiMarcaPedidoRomo(datos)||datos.cartaSolicitudRemotaId||ukiRomoCajaUnicaActiva)return false;
  const cod=String(datos.codigoCarta||'').trim().toLowerCase();
@@ -2442,6 +2460,8 @@ function vNuevo(){
   const aceptarCartaAntesDeCobrar=window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&
    !D.editando&&!!D.cartaSolicitudRemotaId;
   const pedidoEdicion=D.editando?(S.pedidos||[]).find(p=>p.suc===S.suc&&p.id===D.editando):null;
+  const romoPagoNormal=ukiRomoPagoNormal(D,pedidoEdicion);
+  if(romoPagoNormal)ukiRomoLimpiarPagoExternoBorrador(D,pedidoEdicion);
   const guardaRectificacion=D.rectificacionNubePendiente||ukiPideRectificacionPago(pedidoEdicion,D);
   const deltaEdicion=pedidoEdicion?.pagado?Number(pedidoEdicion.total||0)-total:0;
   const pendienteEdicion=!!ukiCobroPendiente(pedidoEdicion);
@@ -2449,7 +2469,7 @@ function vNuevo(){
   return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
   ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI(ukiMarcaPedidoRomo(D)?'romo':'uki'):""}
-  ${ukiMarcaPedidoRomo(D)?'<p class="mini-help">ROMO · Se guarda en la caja de Uki La Serena. Si llegó por WhatsApp, verifica que no esté ya registrado ni cobrado en la caja anterior.</p>':''}
+  ${ukiMarcaPedidoRomo(D)?'<p class="mini-help">ROMO · Registra y confirma el pago normalmente. La venta queda a nombre de Romo en el desglose del cierre compartido de La Serena.</p>':''}
   ${nuevoNormal?ukiNuevoModosIngresoUI()+ukiNuevoAccionesUI():ukiVistaBorradores()}
   ${!nuevoNormal?`<details class="uki-modos-ingreso" ${revisandoSolicitud?'':'open'} style="${D.editando?'display:none;':'margin:10px 0'}"><summary><b>Ver mensaje original</b></summary>`:''}
   ${retiro?'':modoNuevo==='whatsapp'&&nuevoNormal?ukiNuevoPegarWhatsAppUI():modoNuevo==='whatsapp'?`<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" oninput="D.texto=this.value" onpaste="setTimeout(()=>{const el=document.getElementById('pegaTxt');if(el){D.texto=el.value;leerTextoD();}},150)">${esc(D.texto)}</textarea>${revisandoSolicitud?'':'<button class="big" onclick="leerTextoD()">Procesar pedido pegado</button>'}${revisandoSolicitud?'':ukiWhatsAppGuardarSolicitudBoton()}<p class="muted">Revisa nombre, WhatsApp, código de carta, productos, precio y delivery. Como solicitud no suma ventas.</p></div>`:`<div class="mini-help">Agrega los datos del pedido manualmente en el formulario siguiente.</div>`}
@@ -2460,7 +2480,7 @@ function vNuevo(){
    ukiNuevoResumenTotales({sub,envio,propina,total,extra:`<div class="row"><span>Este pedido da</span><b>${D.productosPagadosOtroLocal?"Pago registrado en otro local":"⭐ +1 timbre"}</b></div>`}))}
   ${ukiPropinaUI(sub)}
   <div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Si todavía no han pagado, no marques la confirmación. El pedido quedará registrado por cobrar.</p>
-    <div style="padding:12px;margin-bottom:14px;background:var(--bg);border-radius:12px">
+    ${romoPagoNormal?'':`    <div style="padding:12px;margin-bottom:14px;background:var(--bg);border-radius:12px">
       <h3 style="margin:0 0 6px">${D.pagado?"Cobro confirmado en Uki":"Cobro por confirmar en Uki"}</h3>
       <p class="muted">Escribe cuánto recibió esta caja de los productos y delivery, sin incluir propina. El resto corresponde al otro local.</p>
       <label>${D.pagado?"Total recibido en Uki":"Monto previsto en Uki"} · de ${fmt(sub+envio)}</label>
@@ -2469,15 +2489,16 @@ function vNuevo(){
         onchange="ukiAjustarPagoPorLocal(this.value)">
       <p class="muted"><b>${D.pagado?"Recibido en Uki":"Previsto en Uki"}:</b> ${fmt(Math.max(0,sub+envio-ukiMontoProductosOtroLocal(D,sub)-ukiMontoEnvioOtroLocal(D,envio,sub)))} · <b>${D.pagado?"Pagado en otro local":"Informado en otro local"}:</b> ${fmt(ukiMontoProductosOtroLocal(D,sub)+ukiMontoEnvioOtroLocal(D,envio,sub))}</p>
       ${D.modalidad==="Delivery"?"<p class='muted'><b>Delivery para repartidor Uki:</b> "+fmt(envio)+" (siempre se considera, sin importar qué local cobró).</p>":""}
-    </div>
+    </div>`}
     <p class="muted">Indica el medio correspondiente; no se contabiliza ningún cobro hasta confirmar el pago completo.</p>
-    <label class="check"><input type="checkbox" ${D.productosPagadosOtroLocal?"checked":""}
+    ${romoPagoNormal?'':`<label class="check"><input type="checkbox" ${D.productosPagadosOtroLocal?"checked":""}
     onchange="D.productosPagadosOtroLocal=this.checked;D.montoProductosOtroLocal='';D.mixtoProductos=false;D.pagosProductos=[];render()">
       <b>Parte o toda la comida fue pagada en otro local</b></label>
     ${D.modalidad==="Delivery"?`<label class="check"><input type="checkbox" ${D.envioPagadoOtroLocal?"checked":""}
       onchange="D.envioPagadoOtroLocal=this.checked;D.montoEnvioOtroLocal='';D.mixtoEnvio=false;D.pagosEnvio=[];render()">
       <b>Parte o todo el delivery fue pagado en otro local (lo reparte Uki)</b></label>
        ${D.envioPagadoOtroLocal?`<label>Delivery cobrado en el otro local ($)</label><input type="number" min="1" max="${envio}" step="1" inputmode="numeric" value="${ukiMontoEnvioOtroLocal(D,envio,sub)}" onchange="D.montoEnvioOtroLocal=this.value;render()">`:""}`:""}
+    `}
     ${D.productosPagadosOtroLocal||D.envioPagadoOtroLocal?
        `<label>Local donde pagaron productos o delivery</label><input maxlength="80" value="${esc(D.localPagoExterno||"")}" oninput="D.localPagoExterno=this.value" placeholder="Nombre del local que recibió el pago">
        ${D.productosPagadosOtroLocal?`<label>Monto pagado allá, solo de los productos</label>
@@ -2488,7 +2509,7 @@ function vNuevo(){
        `<label>Pago de los productos · ${fmt(sub)}</label>${ukiPagoUI("productos",sub)}`}
     ${D.modalidad==="Delivery"?(D.envioPagadoOtroLocal?
       `<p class="muted"><b>Delivery ${fmt(envio)}:</b> se incluirá en los deliverys de Uki para el repartidor, pero NO como ingreso de la caja porque lo cobraron en otro local.</p>`:
-      `<label>Pago del delivery recibido en Uki · ${fmt(envio)}</label>${ukiPagoUI("envio",envio)}`):""}
+      `<label>${romoPagoNormal?"Pago del delivery":"Pago del delivery recibido en Uki"} · ${fmt(envio)}</label>${ukiPagoUI("envio",envio)}`):""}
     <div id="ukiRectificacionPagoEdicion" tabindex="-1">${ukiRectificacionPagoEdicionUI(pedidoEdicion,D)}</div>
     <label class="check"><input type="checkbox" ${D.pagado?"checked":""} ${aceptarCartaAntesDeCobrar?'disabled title="Primero acepta el pedido de carta"':''} onchange="D.pagado=this.checked;render()"> <b>Pago completo confirmado</b></label>
     ${aceptarCartaAntesDeCobrar?'<p class="muted">Primero acepta este pedido. Después confirma el abono y el pago desde el mismo pedido, en Pedidos. No se registra una venta al aceptar.</p>':""}
@@ -6276,6 +6297,7 @@ async function ndGuardar(){
   if(D.editando&&!originalQR){
    aviso('No se encontró el pedido original. Actualiza la lista antes de editar.');return;
   }
+  ukiRomoLimpiarPagoExternoBorrador(D,originalQR);
   if(D.editando&&!ukiValidarResponsableEdicion(D))return;
   if(ukiCambioRetiroSinAbonoQA(originalQR,D)&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
    const d=D,sucursal=S.suc;
@@ -6367,7 +6389,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     return;
    }
   }
-  if(D.sucursalCarta && D.sucursalCarta.toLowerCase()!==S.suc.toLowerCase()&&!D.productosPagadosOtroLocal&&!D.envioPagadoOtroLocal){
+  if(!ukiCartaCoincideConCaja(D)&&!D.productosPagadosOtroLocal&&!D.envioPagadoOtroLocal){
     aviso("El mensaje corresponde a "+D.sucursalCarta+". Si preparas aquí y cobraron allá, marca «Productos pagados en otro local».");return;
   }
   // El identificador original de la carta no puede cambiar al editar el pedido.
