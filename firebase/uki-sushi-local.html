@@ -3233,6 +3233,89 @@ async function ukiCopiarComandaCocina(id){
  if(ok)aviso(ukiCambioComandaCocina(p)?'✅ Comanda actualizada copiada · Reemplaza la anterior en cocina.':'✅ Comanda de cocina copiada · '+ukiModalidadComanda(p));else window.prompt('Copia esta comanda para cocina:',txt);
 }
 
+// El envío al repartidor solo lee el pedido. No cambia caja ni estados.
+function ukiRepartidorTextoBreve(valor,max=240){
+ return String(valor??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
+}
+function ukiRepartidorUbicacion(valor){
+ const dato=ukiRepartidorTextoBreve(valor,800);
+ const punto=dato.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+ if(punto&&Math.abs(Number(punto[1]))<=90&&Math.abs(Number(punto[2]))<=180)
+  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(punto[1]+','+punto[2]);
+ try{
+  const url=new URL(dato);
+  const esMapa=['maps.app.goo.gl','maps.google.com','maps.google.cl'].includes(url.hostname)||
+   (['google.com','www.google.com','google.cl','www.google.cl'].includes(url.hostname)&&/^\/maps(?:\/|$)/.test(url.pathname))||
+   (url.hostname==='goo.gl'&&url.pathname.startsWith('/maps/'));
+  if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&esMapa)return url.href;
+ }catch{}
+ return '';
+}
+function ukiRepartidorDatos(p){
+ const original=String(p?.textoOriginal||'');
+ const leer=tipo=>{
+  const entrega=original.match(/^[ \t]*\*?ENTREGA\*?[ \t]*\r?\n/im);
+  // Las cartas etiquetan cada línea. No confundir un GPS con una dirección escrita.
+  const texto=entrega?original.slice(entrega.index).split(/^[ \t]*\*?PAGO\*?[ \t]*\r?$/im)[0]:original;
+  const valor=texto.match(tipo)?.[1];
+  return ukiRepartidorTextoBreve(String(valor||'').replace(/\*+$/,'').trim(),800);
+ };
+ const direccion=leer(/^[ \t]*\*?(?:Direcci[oó]n(?: escrita)?|Ubicaci[oó]n escrita)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
+ const referencia=leer(/^[ \t]*\*?Referencia\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
+ const punto=leer(/^[ \t]*\*?(?:Ubicaci[oó]n(?: GPS)?|GPS|Mapa)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
+ return {direccion:[direccion,referencia].filter(Boolean).join(' · ').slice(0,400),gps:ukiRepartidorUbicacion(punto)||ukiRepartidorUbicacion(punto.match(/https:\/\/[^\s<>]+/)?.[0]),telefono:ukiTelefonoNormalizado(p?.telefono)};
+}
+function ukiRepartidorHabilitado(p){
+ return p?.suc===S.suc&&p.modalidad==='Delivery'&&!p.esPremio&&p.estado==='Pendiente'&&Number.isSafeInteger(Number(p.id));
+}
+function ukiRepartidorMensaje(p,datos){
+ const telefono=ukiTelefonoNormalizado(datos.telefono);
+ const direccion=ukiRepartidorTextoBreve(datos.direccion,400);
+ const gps=ukiRepartidorUbicacion(datos.gps);
+ const total=Number(p.total);
+ if(!/^\d{8,15}$/.test(telefono)||!direccion||!Number.isSafeInteger(total)||total<0||(datos.gps&&!gps))return '';
+ const precio=valor=>ukiRepartidorTextoBreve(valor).replace(/\s*\$\s*\d[\d.,]*/g,'').trim();
+ const items=(p.productos||[]).filter(x=>x?.nombre).map(x=>{
+  const detalle=String(x.detalle||'').split(/\r?\n/).filter(l=>!/^[\s*]*(?:delivery|despacho|env[ií]o|ajuste de tarifa)\s*[:=]/i.test(l)).map(precio).filter(Boolean).join(' · ');
+  return '• '+Number(x.cantidad||1)+' × '+precio(x.nombre)+(detalle?' · '+detalle:'');
+ });
+ if(!items.length)return '';
+ const sub=Math.max(0,Number(p.subtotal)||0),envio=Math.max(0,Number(p.envio)||0);
+ const saldo=p.pagado?0:Math.max(0,total-ukiMontoProductosOtroLocal(p,sub)-ukiMontoEnvioOtroLocal(p,envio,sub));
+ const medios=[...(p.pagosProductos?.length?p.pagosProductos.map(x=>x.medio):[p.medio]),...(envio>0?(p.pagosEnvio?.length?p.pagosEnvio.map(x=>x.medio):[p.medioEnvio]):[])];
+ const medio=[...new Set(medios.map(x=>ukiRepartidorTextoBreve(x,60)).filter(Boolean))].join(' / ');
+ return ['🛵 *PEDIDO PARA ENTREGA*','*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
+  '*Pedido:* '+ukiReferenciaConCarta(p),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
+  '*Teléfono:* +'+telefono,'*WhatsApp:* https://wa.me/'+telefono,'',
+  '*Ubicación GPS:* '+(gps||'No registrada'),'*Dirección escrita:* '+direccion,'',
+  '*Detalle del pedido:*',...items,'','*Forma de pago:* '+(medio||'Por confirmar'),
+  '*Total del pedido:* '+fmt(total),saldo?'*Cobrar al entregar:* '+fmt(saldo):'*No cobrar — sin saldo pendiente*'].join('\n');
+}
+function ukiRepartidorAccion(p){
+ if(!ukiRepartidorHabilitado(p))return '';
+ const datos=ukiRepartidorDatos(p);
+ return `<details class="inner-details" style="margin:10px 0">
+  <summary>🛵 Enviar al repartidor por WhatsApp</summary>
+  <form onsubmit="return ukiRepartidorAbrir(event,this,${Number(p.id)})" style="padding:10px 0">
+   <label>Teléfono / WhatsApp del cliente<input name="telefono" type="tel" required value="${esc(datos.telefono)}"></label>
+   <label>Dirección escrita y referencia<input name="direccion" type="text" required maxlength="400" value="${esc(datos.direccion)}"></label>
+   <label>Ubicación GPS (Google Maps)<input name="gps" type="text" maxlength="800" value="${esc(datos.gps)}" placeholder="Pega el enlace si lo tienes"></label>
+   <p class="muted">Estos datos solo se usan en este mensaje. Elige al repartidor en WhatsApp y revisa antes de enviar.</p>
+   <button class="sm ok" type="submit">Abrir WhatsApp</button>
+  </form></details>`;
+}
+function ukiRepartidorAbrir(event,form,id){
+ event.preventDefault();
+ const p=(S.pedidos||[]).find(x=>Number(x.id)===id&&x.suc===S.suc);
+ if(!ukiRepartidorHabilitado(p)){aviso('Este pedido no está pendiente de entrega.');return false;}
+ const datos=Object.fromEntries(new FormData(form));
+ const texto=ukiRepartidorMensaje(p,datos);
+ if(!texto){aviso('Revisa el teléfono, la dirección, el enlace de Google Maps y el detalle del pedido.');return false;}
+ window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank','noopener,noreferrer');
+ return false;
+}
+
+
 function copiarComanda(id){const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);if(!p)return;if(!p.esPremio&&p.estado!=='Cancelado')return ukiCopiarComandaCocina(id);const txt=[`${ukiReferenciaConCarta(p)} · ${p.modalidad}`, ...(p.productos||[]).map(pr=>`${pr.cantidad}x ${pr.nombre}${pr.detalle?` (${pr.detalle})`:""}`), p.envio?`Delivery ${fmt(p.envio)}`:"", `Total ${fmt(p.total)}`].filter(Boolean).join("\n"); if(navigator.clipboard) navigator.clipboard.writeText(txt).then(()=>aviso("Comanda copiada")).catch(()=>aviso(txt)); else aviso(txt);}
 function togglePagado(id){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
@@ -5971,6 +6054,7 @@ function vPedidos(){
     ${!p.esPremio?ukiDetalleCuentaVista(p):""}
     ${ukiDetallePago(p,"productos")}${ukiDetallePago(p,"envio")}
     ${ukiCodigoClienteVisible(p)?`<p class='muted'>Código cliente: ${esc(ukiCodigoClienteVisible(p))}</p>`:''}
+    ${ukiRepartidorAccion(p)}
     ${!p.esPremio?ukiPedidoOriginalCompartido(p.textoOriginal):''}
     ${ukiVCorreccionesPedido(p)}
     ${ukiDiferenciaPedidoUI(p)}
