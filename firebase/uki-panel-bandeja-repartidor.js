@@ -19,13 +19,22 @@
   const x=Array.from(bytes.slice(0,16),n=>n.toString(16).padStart(2,'0')).join('');
   return [x.slice(0,8),x.slice(8,12),x.slice(12,16),x.slice(16,20),x.slice(20,32)].join('-');
  }
+ function motivoRetiro(p,reparto,transferencia,saldo){
+  if(!p||p.suc!==SEDE||!reparto||!['asignado','aceptado','rechazado','en_camino'].includes(reparto.estado))return '';
+  if(p.estado==='Cancelado')return 'cancelado';
+  if(p.modalidad==='Retiro'||p.modalidad==='Consumo en local')return 'retiro';
+  if(p.modalidad!=='Delivery'||p.estado!=='Pendiente')return '';
+  if(transferencia(p)&&p.pagado!==true)return 'pendiente_pago';
+  const monto=saldo(p);
+  return Number.isSafeInteger(monto)&&monto>=0&&monto!==reparto.cobrar?'saldo':'';
+ }
  function detalle(p,datos,rom,folio,saldo){
   const tel=String(datos.telefono||'').replace(/\D/g,'');
   if(!datos.direccion||!/^\d{8,15}$/.test(tel)||!Number.isSafeInteger(saldo)||saldo<0)
    throw Error('Completa la dirección, el teléfono y el saldo en el pedido antes de asignarlo.');
   return {marca:rom?'romo':'uki',folio,cliente:String(p.cliente||'Cliente'),direccion:datos.direccion,telefono:tel,cobrar:saldo,mapa:datos.gps||''};
  }
- if(typeof module==='object'&&module.exports){module.exports={candidato,pedidoKey,detalle};return;}
+ if(typeof module==='object'&&module.exports){module.exports={candidato,pedidoKey,detalle,motivoRetiro};return;}
  root.ukiCrearBandejaRepartidor=function(deps){
   const $=tag=>document.createElement(tag);
   const el=(tag,txt)=>{const n=$(tag);if(txt)n.textContent=txt;return n;};
@@ -34,10 +43,10 @@
   function boton(txt,fn){
    const b=el('button',txt);b.type='button';b.className='sm';b.addEventListener('click',fn);return b;
   }
-  async function api(body){
-   if(!vigente())throw Error('Primero conecta el panel de La Serena a la nube.');
+  async function api(body,coincide=()=>true){
+   if(!vigente()||!coincide())throw Error('Primero conecta el panel de La Serena a la nube.');
    const t=await deps.token();
-   if(!t||!vigente())throw Error('Este equipo no tiene permiso para repartir desde La Serena.');
+   if(!t||!vigente()||!coincide())throw Error('Este equipo no tiene permiso para repartir desde La Serena.');
    const r=await fetch(URL_API,{method:'POST',cache:'no-store',redirect:'error',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
    const x=await r.json().catch(()=>({}));
@@ -104,10 +113,11 @@
      const label=el('p',reparto?estados[reparto.estado]||'Asignado':'Sin asignación');
      const b=boton('Asignar',despacio(p,ui,async()=>{
       if(!sel.value)throw Error('Elige un repartidor.');
-      const actual=find(id);
-      if(!actual||!vigente()||await pedidoKey(actual)!==key)throw Error('El pedido cambió. Vuelve a abrirlo.');
+      const actual=find(id),revision=deps.revision();
+      if(!actual||!vigente()||!Number.isSafeInteger(revision)||await pedidoKey(actual)!==key)throw Error('El pedido cambió. Vuelve a abrirlo.');
+      const sigue=()=>find(id)===actual&&deps.revision()===revision;
       await api({action:'asignar',pedidoKey:key,repartidorId:sel.value,
-       detalle:detalle(actual,deps.datos(actual),deps.esRomo(actual),deps.folio(actual),deps.saldo(actual))});
+       detalle:detalle(actual,deps.datos(actual),deps.esRomo(actual),deps.folio(actual),deps.saldo(actual))},sigue);
       ui.note.textContent='El pedido ya aparece en la bandeja del repartidor.';await pintar();
      }));
      b.disabled=lock;
@@ -122,6 +132,46 @@
     await pintar();
    }catch(e){ui.note.textContent=e.message;}
   }
-  return {gestionar,asignar,candidato:p=>candidato(p,deps.sucursal(),deps.periodo,deps.transferencia)};
+  let conciliando=false,ultimaRevision=0;
+  async function conciliar(revision){
+   if(conciliando||!vigente()||!Number.isSafeInteger(revision)||revision===ultimaRevision||deps.revision()!==revision)return;
+   const actual=()=>vigente()&&deps.revision()===revision;
+   conciliando=true;
+   try{
+    const {repartos}=await api({action:'panel'},actual);
+    if(!actual())return;
+    const activos=new Map(repartos.filter(x=>['asignado','aceptado','rechazado','en_camino'].includes(x.estado)).map(x=>[x.pedido_key,x]));
+    if(!activos.size){ultimaRevision=revision;return;}
+    const conocidos=new Map(),duplicados=new Set();
+    for(const p of deps.pedidos()){
+     if(p.suc!==SEDE)continue;
+     try{
+      const key=await pedidoKey(p);
+      if(!activos.has(key))continue;
+      if(conocidos.has(key))duplicados.add(key);
+      else conocidos.set(key,p);
+     }catch{}
+    }
+    const cambios=[];
+    for(const [key,p] of conocidos){
+     if(duplicados.has(key))continue;
+     const fila=activos.get(key),motivo=motivoRetiro(p,fila,deps.transferencia,deps.saldo);
+     if(motivo)cambios.push({key,version:fila.version,motivo,...(motivo==='saldo'?{cobrar:deps.saldo(p)}:{})});
+    }
+    let total=0;
+    for(let i=0;i<cambios.length;i+=12){
+     if(!actual())return;
+     const lote=cambios.slice(i,i+12);
+     const {retirados}=await api({action:'conciliar',cambios:lote},actual);
+     total+=retirados.length;
+     // Una versión distinta significa que el repartidor actuó entre lectura y conciliación.
+     // Volver a comparar con la misma revisión de nube en el siguiente intento.
+     if(retirados.length!==lote.length)return;
+    }
+    ultimaRevision=revision;
+    if(total)deps.aviso(total===1?'Se retiró un pedido de la bandeja del repartidor.':'Se retiraron '+total+' pedidos de la bandeja de repartidores.');
+   }catch{}finally{conciliando=false;}
+  }
+  return {gestionar,asignar,conciliar,candidato:p=>candidato(p,deps.sucursal(),deps.periodo,deps.transferencia)};
  };
 })(typeof window!=='undefined'?window:globalThis);
