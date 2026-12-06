@@ -283,8 +283,10 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
-<script src="./uki-cocina-delivery.js?v=20261206-piloto-serena"></script>
+<script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
 <style>
+.uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
+.uki-operacion-romo{background:#f9e5e5;color:#861c27}
 .fondo-dialog{box-sizing:border-box;width:min(calc(100% - 18px),640px);max-height:92dvh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:18px;padding:16px;background:var(--bg,#faf8f4);color:var(--text,#222)}
 .fondo-dialog::backdrop{background:#0008}.fondo-dialog [hidden]{display:none!important}.fondo-dialog h2{margin:0;font-size:1.2rem}
 .fondo-grid,.fondo-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}
@@ -3281,7 +3283,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -3319,9 +3321,12 @@ function ukiRepartidorDatos(p){
   const valor=texto.match(tipo)?.[1];
   return ukiRepartidorTextoBreve(String(valor||'').replace(/\*+$/,'').trim(),800);
  };
- const direccion=leer(/^[ \t]*\*?(?:Direcci[oó]n(?: escrita)?|Ubicaci[oó]n escrita)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
+ const romo=ukiMarcaPedidoRomo(p);
+ const direccion=leer(/^[ \t]*\*?(?:Direcci[oó]n(?: escrita)?|Ubicaci[oó]n escrita)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im)||
+  (romo?leer(/^[ \t]*🛵[ \t]*Delivery[ \t]*:[ \t]*([^\r\n]+)/im):'');
  const referencia=leer(/^[ \t]*\*?Referencia\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
- const punto=leer(/^[ \t]*\*?(?:Ubicaci[oó]n(?: GPS)?|GPS|Mapa)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im);
+ const punto=leer(/^[ \t]*\*?(?:Ubicaci[oó]n(?: GPS)?|GPS|Mapa)\*?[ \t]*:[ \t]*\*?[ \t]*([^\r\n]+)/im)||
+  (romo?leer(/^[ \t]*📍[ \t]*(?:Punto aproximado de la calle \(no la entrada exacta\):[ \t]*)?(https:\/\/[^\s<>]+)/im):'');
  return {direccion:[direccion,referencia].filter(Boolean).join(' · ').slice(0,400),gps:ukiRepartidorUbicacion(punto)||ukiRepartidorUbicacion(punto.match(/https:\/\/[^\s<>]+/)?.[0]),telefono:ukiTelefonoNormalizado(p?.telefono)};
 }
 function ukiRepartidorHabilitado(p){
