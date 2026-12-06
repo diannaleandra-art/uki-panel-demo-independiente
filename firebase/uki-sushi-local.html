@@ -283,6 +283,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
+<script src="./uki-cocina-delivery.js?v=20261206-piloto-serena"></script>
 <style>
 .fondo-dialog{box-sizing:border-box;width:min(calc(100% - 18px),640px);max-height:92dvh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:18px;padding:16px;background:var(--bg,#faf8f4);color:var(--text,#222)}
 .fondo-dialog::backdrop{background:#0008}.fondo-dialog [hidden]{display:none!important}.fondo-dialog h2{margin:0;font-size:1.2rem}
@@ -563,6 +564,7 @@ function ir(v){
     v="caja";
   }
   if(!S.suc&&v!=="inicio")v="inicio";
+  window.ukiCocinaDelivery?.reiniciar();
   S.vista=v;
   render();
   if(v==="inventario")setTimeout(()=>window.ukiInventarioMontar?.(),0);
@@ -5991,6 +5993,18 @@ function ukiPruebasRegimientoApartadas(sucursal,pedidos){
 }
 function vPedidos(){
   if(!S.suc) return vInicio();
+  if(!window.ukiCocinaDelivery&&window.ukiCrearCocinaDelivery){
+   window.ukiCocinaDelivery=window.ukiCrearCocinaDelivery({
+    sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
+    esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
+    comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
+    sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,ocupado:()=>!!window.ukiEstadoGuardadoPedido?.ocupado(),
+    responsable:ukiTimbreResponsableActual,guardar:guardarEnLocalStorage,
+    entregar:ukiMarcarPedidoEntregado,render,aviso,esc
+   });
+  }
+  const operacion=window.ukiCocinaDelivery, vistaOperacion=operacion?.render();
+  if(vistaOperacion)return vistaOperacion;
   const fechaTurno=fechaOperativaActual();
   const serena=S.suc==='Uki La Serena',marca=serena?filtroMarcaPedidos:'todas';
   const mostrarUki=marca!=='romo',mostrarRomo=serena&&marca!=='uki';
@@ -6104,7 +6118,7 @@ function vPedidos(){
   ).join("");
   const categoriaExtraActiva=!filtrosPrincipales.has(filtroCategoriaPedidos);
   const titulo=buscando?"Resultados de búsqueda":pedidosArchivoDia?"Pedidos del turno "+pedidosArchivoDia:"Pedidos del turno · "+fechaVista;
-  return `<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
+  return `${operacion?.pestanas()||''}<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
   ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['uki','Uki La Serena'],['romo','Romo'],['todas','Ambas marcas']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
   ${!ukiRomoCajaUnicaActiva&&(mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista anterior de Romo.</p>':'')||''}
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
