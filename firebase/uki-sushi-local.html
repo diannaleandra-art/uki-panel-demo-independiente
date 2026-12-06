@@ -284,6 +284,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
+<script src="./uki-panel-bandeja-repartidor.js?v=20261206-piloto"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
 .uki-operacion-romo{background:#f9e5e5;color:#861c27}
@@ -3332,6 +3333,12 @@ function ukiRepartidorDatos(p){
 function ukiRepartidorHabilitado(p){
  return p?.suc===S.suc&&p.modalidad==='Delivery'&&!p.esPremio&&p.estado==='Pendiente'&&Number.isSafeInteger(Number(p.id));
 }
+function ukiRepartidorSaldo(p){
+ const total=Number(p.total);
+ if(!Number.isSafeInteger(total)||total<0)return -1;
+ const sub=Math.max(0,Number(p.subtotal)||0),envio=Math.max(0,Number(p.envio)||0);
+ return p.pagado?0:Math.max(0,total-ukiMontoProductosOtroLocal(p,sub)-ukiMontoEnvioOtroLocal(p,envio,sub));
+}
 function ukiRepartidorMensaje(p,datos){
  const telefono=ukiTelefonoNormalizado(datos.telefono);
  const direccion=ukiRepartidorTextoBreve(datos.direccion,400);
@@ -5998,18 +6005,27 @@ function ukiPruebasRegimientoApartadas(sucursal,pedidos){
 }
 function vPedidos(){
   if(!S.suc) return vInicio();
+  if(!window.ukiBandejaReparto&&window.ukiCrearBandejaRepartidor){
+   window.ukiBandejaReparto=window.ukiCrearBandejaRepartidor({
+    sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,transferencia:ukiSeguimientoHayTransferenciaQA,
+    sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,token:()=>window.ukiInventarioToken?.(),
+    datos:ukiRepartidorDatos,folio:ukiReferenciaConCarta,saldo:ukiRepartidorSaldo,esRomo:ukiMarcaPedidoRomo,aviso
+   });
+  }
   if(!window.ukiCocinaDelivery&&window.ukiCrearCocinaDelivery){
    window.ukiCocinaDelivery=window.ukiCrearCocinaDelivery({
     sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
     esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
-    comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
+    comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:p=>
+     (window.ukiBandejaReparto?.candidato(p)?'<button type="button" class="sm ok" onclick="window.ukiBandejaReparto.asignar('+Number(p.id)+')">Asignar en bandeja</button>':'')+ukiRepartidorAccion(p),
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,ocupado:()=>!!window.ukiEstadoGuardadoPedido?.ocupado(),
     responsable:ukiTimbreResponsableActual,guardar:guardarEnLocalStorage,
     entregar:ukiMarcarPedidoEntregado,render,aviso,esc
    });
   }
   const operacion=window.ukiCocinaDelivery, vistaOperacion=operacion?.render();
-  if(vistaOperacion)return vistaOperacion;
+  if(vistaOperacion)return (S.suc==='Uki La Serena'&&window.ukiBandejaReparto?
+   '<button type="button" class="sm" onclick="window.ukiBandejaReparto.gestionar()">Enlaces de repartidores</button>':'')+vistaOperacion;
   const fechaTurno=fechaOperativaActual();
   const serena=S.suc==='Uki La Serena',marca=serena?filtroMarcaPedidos:'todas';
   const mostrarUki=marca!=='romo',mostrarRomo=serena&&marca!=='uki';
