@@ -282,7 +282,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 </style>
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
-<script src="./uki-retiro-rapido.js?v=20261206-retiro-asistido-v5"></script>
+<script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <style>
 .fondo-dialog{box-sizing:border-box;width:min(calc(100% - 18px),640px);max-height:92dvh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:18px;padding:16px;background:var(--bg,#faf8f4);color:var(--text,#222)}
 .fondo-dialog::backdrop{background:#0008}.fondo-dialog [hidden]{display:none!important}.fondo-dialog h2{margin:0;font-size:1.2rem}
@@ -2229,19 +2229,28 @@ function ukiDibujarNotaRetiro(){
   const p=options.find(x=>x.sku===D.rrOpcion?.[key])||(options.length===1||options[0]?.fijo?options[0]:null);
   const q=p?lib.quoteRow(p,r,romo,ctx):null;
   const origenManual=!r.options.length;
-  const precio=Number(q?.total??(origenManual?(D.rrImporte?.[priceKey]??r.manual):null)),det=[lib.detalleRolls(r),p?.detalle].filter(Boolean).join(' · ');
-  const valid=Number.isSafeInteger(precio)&&precio>0&&precio<=1000000&&Number.isSafeInteger(r.cant)&&r.cant>=1&&r.cant<=100;
+  const unidades=q?.unidades||null;
+  const precio=Number((unidades?p?.precio:q?.total)??(origenManual?(D.rrImporte?.[priceKey]??r.manual):null)),det=[lib.detalleRolls(r),p?.detalle].filter(Boolean).join(' · ');
+  const subtotal=unidades?q.total:precio*r.cant;
+  const valid=Number.isSafeInteger(precio)&&precio>0&&precio<=1000000&&Number.isSafeInteger(r.cant)&&r.cant>=1&&r.cant<=100&&
+   (!unidades||unidades.length===r.cant&&unidades.every(u=>Number.isSafeInteger(u.precio)&&u.precio>0&&u.precio<=1000000));
   if(!p&&r.options.length)err(r.q+(options.length?': elige la promoción.':': no está disponible para este pedido.'));
   else if(r.manualEnNota&&!origenManual)err(r.q+': quita el valor escrito. Se aplica el precio y los beneficios de la carta.');
   else if(!valid||q?.invalid||det.length>750||r.q.length>180||!r.q.trim())err(r.q+': '+(q?.ask||(origenManual?'escribe el precio unitario del producto fuera de carta.':'revisa el detalle.')));
-  else items.push({nombre:p?.nombre||r.q,cant:r.cant,precio,salsasUnidad:q?.info.sauces||0,det:[det,q?.info.kor?'Incluye '+q.info.kor+' korokes':''].filter(Boolean).join('\n'),skuCarta:p&&!p.fijo?p.sku:undefined,piezasUnidad:p?.piezas||undefined,rollsUnidad:p?.rolls||undefined,pagosRetiro:lib.pagosPermitidos(p?.pagos),rrNotaItem:true});
+  else{
+   const item={nombre:p?.nombre||r.q,cant:r.cant,precio,salsasUnidad:q?.info.sauces||0,det:[det,q?.info.kor?'Incluye '+q.info.kor+' korokes':''].filter(Boolean).join('\n'),skuCarta:p&&!p.fijo?p.sku:undefined,piezasUnidad:p?.piezas||undefined,rollsUnidad:p?.rolls||undefined,pagosRetiro:lib.pagosPermitidos(p?.pagos),rrNotaItem:true};
+   if(unidades)for(const u of unidades)items.push({...item,cant:1,precio:u.precio,det:u.det});
+   else items.push(item);
+  }
   const selector=options.length>1?'<select id="rrSel'+i+'" aria-label="Tipo de promoción" data-rr-key="'+esc(key)+'" data-rr-precio="'+esc(priceKey)+'" onchange="ukiRetiroElegirOpcion(this)">'+(p?'':'<option value="">Elige la promoción</option>')+options.map(x=>'<option value="'+esc(x.sku)+'" '+(x===p?'selected':'')+'>'+esc(x.nombre)+' · '+fmt(x.precio)+'</option>').join('')+'</select>':'<b>'+esc((r.cant>1?r.cant+' × ':'')+(p?.nombre||r.q))+'</b>';
   const edit='<label for="rrImporte'+i+'">Precio unitario fuera de carta ($)</label><input id="rrImporte'+i+'" inputmode="numeric" type="number" min="1" max="1000000" data-rr-key="'+esc(priceKey)+'" value="'+(valid?precio:'')+'" onchange="ukiRetiroEditarImporte(this)">';
-  return '<div class="mini-help" style="margin:6px 0">'+selector+(det?'<div style="white-space:pre-line">'+esc(det)+'</div>':'')+
+  return '<div class="mini-help" style="margin:6px 0">'+selector+
+   (unidades?unidades.map(u=>'<div class="row"><span>'+esc(u.det)+'</span><b>'+fmt(u.precio)+'</b></div>').join(''):
+   det?'<div style="white-space:pre-line">'+esc(det)+'</div>':'')+
    (p?'<div class="row"><span>Base'+(r.cant>1?' por unidad':'')+'</span><b>'+fmt(p.precio)+'</b></div>':'')+
    (q?.cargos||[]).map(([name,m])=>'<div class="row"><span>'+esc(name)+'</span><b>+'+fmt(m)+'</b></div>').join('')+
-   (q?.info?.sauces?'<div class="muted">Incluye '+q.info.sauces+(q.info.sauces===1?' salsa':' salsas')+'</div>':'')+
-   (valid?'<div class="row"><strong>Subtotal</strong><strong>'+fmt(precio*r.cant)+'</strong></div>':'')+
+   (q?.info?.sauces?'<div class="muted">Incluye '+q.info.sauces*r.cant+(q.info.sauces*r.cant===1?' salsa':' salsas')+'</div>':'')+
+   (valid?'<div class="row"><strong>Subtotal</strong><strong>'+fmt(subtotal)+'</strong></div>':'')+
    (q?.ask?'<div>'+esc(q.ask)+'</div>':'')+
    (origenManual?'<p class="muted">Producto fuera de carta</p>'+edit:'')+'</div>';
  }).join('');
