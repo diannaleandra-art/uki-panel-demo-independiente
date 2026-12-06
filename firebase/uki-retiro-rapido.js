@@ -50,13 +50,16 @@ function armado(raw){
  const flags=[];
  rest=rest.replace(/\bsin (queso(?: crema)?|nori|vegetal)\b/g,(_,x)=>{flags.push('sin '+x);return '';}).trim().replace(/\s+/g,' ');
  const wraps=[...wBasic].sort((a,b)=>b.length-a.length);
- const wrap=wraps.find(x=>rest.endsWith(' '+x)||rest===x);
- const vegetables=wrap?rest.slice(0,-wrap.length).trim():rest;
+ // En una nota de cocina «palta env queso» distingue vegetal de envoltura.
+ const explicita=rest.match(/(?:^|\s)(?:env\.?|envuelt[oa]s?|envoltura)\s+(?:(?:en|de)\s+)?(.+)$/);
+ const wrap=explicita?explicita[1].replace(/^queso crema(?=\s|$)/,'queso'):
+  wraps.find(x=>rest.endsWith(' '+x)||rest===x);
+ const vegetables=explicita?rest.slice(0,explicita.index).trim():wrap?rest.slice(0,-wrap.length).trim():rest;
  // «pollo palta» normalmente es vegetal, no envoltura. Si no se indicó
  // envoltura no se traduce automáticamente a un ingrediente pagado.
  if(!numbered&&!rest&&!flags.length)return null;
  if(!numbered&&!wrap&&!flags.length)return null;
- const asVegetable=wrap==='palta'&&!vegetables;
+ const asVegetable=!explicita&&wrap==='palta'&&!vegetables;
  const veg=asVegetable?'palta':vegetables;
  return {n,prot,wrap:asVegetable?'':wrap||'',veg,flags};
 }
@@ -174,8 +177,8 @@ function quote(p,det,romo=false,ctx=null){
   const m=s.match(new RegExp('^(?:(\\d+|uno?|una|dos|tres|cuatro|cinco|seis)'+rol+'\\s+)?(.+)$'));
   const n=m[1]?(Number(m[1])||num[m[1]]):null;
   const spec=m[2].replace(/^con\s+/,'');
-  if(/^(?:sin queso(?: crema)?|sin nori|bien cocido|salsa aparte)$/.test(spec))continue;
-  const w=spec.match(/^(?:envuelt[oa]s?(?: en)?|envoltura(?: de)?)\s+(.+)$/);
+  if(/^(?:sin queso(?: crema)?|sin nori|sin vegetal|bien cocido|salsa aparte)$/.test(spec))continue;
+  const w=spec.match(/^(?:env\.?|envuelt[oa]s?(?: en)?|envoltura(?: de)?)\s+(.+)$/);
   const e=spec.match(/^extra\s+(?:de\s+)?(.+)$/);
   const name=(w||e)?.[1]||spec;
   if(e?.[1]==='queso'||(!w&&!e&&name==='queso'))
@@ -216,13 +219,48 @@ function salsasNota(raw,sabores,catalog){
  }
  let t=norm(raw).replace(/^[-•]\s*/,'');
  const explicita=/\b(?:extras?|adicional(?:es)?)\b/.test(t);
- t=t.replace(/\b(?:extras?|adicional(?:es)?|salsas?)\b/g,' ').replace(/\s+/g,' ').trim().replace(/^de /,'');
- const m=t.match(/^(?:(\d{1,2}|un|una|dos|tres)\s*(?:x|×)?\s+)?(.+?)(?:\s*[x×]\s*(\d{1,2}))?$/);
- if(!m||!known.has(m[2]))return null;
+ const incluida=/\bincluid[oa]s?\b/.test(t);
+ if(explicita&&incluida)return null;
+ t=t.replace(/\b(?:extras?|adicional(?:es)?|salsas?|incluid[oa]s?)\b/g,' ').replace(/[:]/g,' ')
+    .replace(/\s+/g,' ').trim().replace(/^de /,'');
+ const m=t.match(/^(?:(\d{1,2}|un|una|dos|tres|cuatro|cinco|seis)\s*(?:x|×)?\s*(?:de\s+)?)?(.+?)(?:\s*[x×]\s*(\d{1,2}))?$/);
+ if(!m||!known.has(m[2])||(m[1]&&m[3]))return null;
  const name=known.get(m[2]),cantidad=Number(m[1]||m[3]||1)||num[m[1]];
  if(!pos(cantidad,50))return null;
  const product=extra.find(p=>norm(p.nombre).replace(/\s+adicional(?:es)?$/,'').replace(/^salsa(?: de)? /,'')===m[2]);
- return {name,cantidad,extra:explicita||!sabores.includes(name),product};
+ return {name,cantidad,extra:explicita||(!incluida&&!sabores.includes(name)),incluida,product};
+}
+function salsasEnLinea(raw,sabores,catalog){
+ const direct=salsasNota(raw,sabores,catalog);
+ if(direct)return [direct];
+ const grupo=norm(raw).match(/^salsas?\s+(extras?|adicional(?:es)?|incluid[oa]s?)\s*:\s*(.+)$/);
+ const partes=(grupo?grupo[2]:raw).split(/\s+y\s+|\s+[+·]\s+/i);
+ if(partes.length===1)return null;
+ const salsas=partes.map(p=>salsasNota(grupo?p+' '+grupo[1]:p,sabores,catalog));
+ return salsas.every(Boolean)?salsas:null;
+}
+function distribuirSalsas(solicitadas,cupo,base={},pendiente=false){
+ const seleccionadas=new Map(Object.entries(base).map(([name,n])=>[name,Number(n)]).filter(([,n])=>Number.isSafeInteger(n)&&n>0));
+ const cobradas=new Map(),errores=[];
+ let libre=Math.max(0,cupo-[...seleccionadas.values()].reduce((a,b)=>a+b,0));
+ // Si falta confirmar una promoción, aún no sabemos cuántas salsas incluye.
+ // No convertir en extras las salsas ordinarias antes de resolver el armado.
+ const porResolver=pendiente&&solicitadas.some(a=>!a.extra);
+ for(const a of [...solicitadas.filter(s=>s.incluida),...solicitadas.filter(s=>!s.incluida)]){
+  if(!a.extra&&pendiente)continue;
+  const incl=a.extra?0:Math.min(libre,a.cantidad);
+  if(a.incluida&&incl<a.cantidad){
+   errores.push('La cantidad de '+a.name+' marcada como incluida supera el cupo. Revisa la nota.');
+   continue;
+  }
+  if(incl){seleccionadas.set(a.name,(seleccionadas.get(a.name)||0)+incl);libre-=incl;}
+  const n=a.cantidad-incl;
+  if(!n)continue;
+  if(!a.product){errores.push('No hay precio de salsa adicional para '+a.name+'. Revisa la nota.');continue;}
+  const item=cobradas.get(a.product.sku)||{nombre:a.product.nombre,cant:0,precio:a.product.precio,det:'',skuCarta:a.product.sku,rrNotaItem:true};
+  item.cant+=n;cobradas.set(a.product.sku,item);
+ }
+ return {seleccionadas,cobradas,errores,libre,porResolver};
 }
 function minutes(value){
  if(value===''||value==null)return null;
@@ -269,5 +307,5 @@ function adjust(items,target){
  }
  return result.length<=50?result:null;
 }
-root.UkiRetiroRapido=Object.freeze({norm,fija,parse,candidates,benefits,quote,quoteRow,detalleRolls,nombreSalsas,salsasNota,minutes,eta,adjust});
+root.UkiRetiroRapido=Object.freeze({norm,fija,parse,candidates,benefits,quote,quoteRow,detalleRolls,nombreSalsas,salsasNota,salsasEnLinea,distribuirSalsas,minutes,eta,adjust});
 })(globalThis);
