@@ -1,12 +1,15 @@
 (function(root){
  'use strict';
  const SUCURSAL='Uki La Serena';
+ const REGIMIENTO='Uki Regimiento Arica';
+ const habilitada=sucursal=>sucursal===SUCURSAL||sucursal===REGIMIENTO;
+ const esMarcaRomo=(p,esRomo)=>p?.marcaCarta==='romo'||esRomo(p);
  const CAMPO='operacionCocinaDeliveryV1';
  const estado=p=>p?.[CAMPO]?.modalidad===p?.modalidad?p?.[CAMPO]?.estado||'nuevo':'nuevo';
  const bloqueaPago=(p,esTransferencia)=>esTransferencia(p)&&p.pagado!==true;
  function puedeOperar(p,{sucursal,periodo,esRomo}){
-  return Boolean(p&&sucursal===SUCURSAL&&p.suc===sucursal&&p.estado==='Pendiente'&&
-   !p.esPremio&&!esRomo(p)&&periodo(p)&&Number.isSafeInteger(p.id)&&p.id>0&&
+  return Boolean(p&&habilitada(sucursal)&&p.suc===sucursal&&p.estado==='Pendiente'&&
+   !p.esPremio&&(sucursal===SUCURSAL||!esMarcaRomo(p,esRomo))&&periodo(p)&&Number.isSafeInteger(p.id)&&p.id>0&&
    Array.isArray(p.productos)&&p.productos.some(x=>x?.nombre));
  }
  function vista(p,ctx){
@@ -34,12 +37,12 @@
  root.ukiCrearCocinaDelivery=function(deps){
   let tipo='',guardando=false;
   const escapar=deps.esc;
-  const hab=()=>deps.sucursal()===SUCURSAL&&!root.UkiContextoSerena?.enabled;
+  const hab=()=>habilitada(deps.sucursal())&&!root.UkiContextoSerena?.enabled;
   const contexto=()=>({sucursal:deps.sucursal(),periodo:deps.periodo,esRomo:deps.esRomo,esTransferencia:deps.esTransferencia});
   const azul=(label,action,id)=>'<button type="button" class="sm ok" '+(guardando?'disabled ':'')+'onclick="window.ukiCocinaDelivery.actuar('+id+',\''+action+'\')">'+label+'</button>';
   function pestanas(){
    if(!hab())return '';
-   return '<div class="chips" role="group" aria-label="Vistas del pedido · Uki La Serena">'+
+   return '<div class="chips" role="group" aria-label="Vistas del pedido · '+escapar(deps.sucursal())+'">'+
     [['','Pedidos'],['cocina','🍣 Cocina'],['delivery','🛵 Delivery']].map(([id,n])=>
      '<button type="button" class="chip'+(tipo===id?' on':'')+'" aria-pressed="'+(tipo===id)+'" onclick="window.ukiCocinaDelivery.abrir(\''+id+'\')">'+n+'</button>').join('')+'</div>';
   }
@@ -55,7 +58,9 @@
     if(e==='asignado')botones+=azul('Marcar en camino','en_camino',id);
     if(e==='en_camino')botones+=azul('Confirmar entrega','entregar',id);
    }
-   return '<article class="card order-card"><h3>'+escapar(deps.referencia(p))+' · '+escapar(p.modalidad)+'</h3>'+
+   const romo=esMarcaRomo(p,deps.esRomo);
+   const marca=romo?'Romo’s Sushi':'Uki Sushi';
+   return '<article class="card order-card"><h3><span class="uki-operacion-marca'+(romo?' uki-operacion-romo':'')+'">'+escapar(marca)+'</span> · '+escapar(deps.referencia(p))+' · '+escapar(p.modalidad)+'</h3>'+
     '<p><b>'+escapar(etiquetas[e]||'Pendiente')+'</b>'+(repartidor?' · '+escapar(repartidor):'')+' · '+(p.pagado?'Pagado':'Por cobrar')+'</p>'+
     (lane==='delivery'?'<p><b>Cliente:</b> '+escapar(p.cliente||'No indicado')+'<br><b>Dirección:</b> '+escapar(salida?.direccion||'No registrada')+
       (salida?.gps?' · <a target="_blank" rel="noopener noreferrer" href="'+escapar(salida.gps)+'">Abrir mapa</a>':'')+'</p>':
@@ -68,7 +73,7 @@
    const ctx=contexto(),lista=deps.pedidos().filter(p=>vista(p,ctx)===(tipo==='cocina'?'cocina':'delivery'));
    const listos=tipo==='cocina'?deps.pedidos().filter(p=>vista(p,ctx)==='retiro'):[];
    const pendientes=deps.pedidos().filter(p=>puedeOperar(p,ctx)&&bloqueaPago(p,ctx.esTransferencia)).length;
-   return pestanas()+'<div class="section-head"><h2>'+(tipo==='cocina'?'Cocina':'Delivery')+' · Uki La Serena</h2><p>Piloto · Mismo pedido y misma caja</p></div>'+
+   return pestanas()+'<div class="section-head"><h2>'+(tipo==='cocina'?'Cocina':'Delivery')+' · '+escapar(ctx.sucursal)+'</h2><p>'+(ctx.sucursal===SUCURSAL?'Uki y Romo · Caja compartida':'Pedidos de esta sucursal')+'</p></div>'+
     (!deps.sincronizado()?'<p class="card" role="status">Esperando la sincronización. No cambies el estado hasta que vuelva la conexión.</p>':'')+
     (tipo==='cocina'&&pendientes?'<p class="muted">'+pendientes+' pedido(s) con transferencia por verificar en Pedidos. Aún no pasan a cocina.</p>':'')+
     (lista.map(p=>tarjeta(p,tipo)).join('')||'<p class="card">No hay pedidos en esta vista.</p>')+
@@ -77,10 +82,14 @@
   function abrir(x){if(!hab()||!['','cocina','delivery'].includes(x))return;tipo=x;deps.render();}
   async function actuar(id,accion){
    if(!hab()||!tipo||guardando||deps.ocupado())return;
-   const uno=()=>deps.pedidos().find(p=>p.id===id&&p.suc===SUCURSAL);
-   const p=uno(),ctx=contexto(),lane=vista(p,ctx);
+   const ctx=contexto();
+   const uno=()=>{
+    const coincidencias=deps.pedidos().filter(p=>p.id===id&&p.suc===ctx.sucursal);
+    return coincidencias.length===1?coincidencias[0]:null;
+   };
+   const p=uno(),lane=vista(p,ctx);
    if((tipo==='cocina'&&!['cocina','retiro'].includes(lane))||(tipo==='delivery'&&lane!=='delivery'))return;
-   const enRevision=()=>deps.sincronizado()&&hab()&&!deps.ocupado()&&uno()===p;
+   const enRevision=()=>deps.sincronizado()&&hab()&&deps.sucursal()===ctx.sucursal&&!deps.ocupado()&&uno()===p;
    if(!enRevision()){deps.aviso('El pedido cambió o todavía se está sincronizando. Revisa el panel.');return;}
    if(accion==='entregar'){
     if((lane==='retiro'&&estado(p)==='listo')||(lane==='delivery'&&estado(p)==='en_camino')){
