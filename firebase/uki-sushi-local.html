@@ -466,6 +466,16 @@ function ukiReferenciaCorta(p){
 function ukiReferenciaConCarta(p){
  return (p.codigoCarta?"Carta #"+p.codigoCarta+" · ":"")+ukiReferenciaCorta(p);
 }
+function ukiCodigosDocumentoPedido(p){
+ const limpiar=v=>String(v??'').replace(/[\u0000-\u001f\u007f*]/g,'').trim().slice(0,80);
+ const id=Number(p.id),turno=ukiReferenciaCorta(p);
+ const panel=Number.isSafeInteger(id)&&id>0?'#'+id+(turno.startsWith('Turno #')?' · '+turno:''):turno;
+ const carta=limpiar(p.codigoCarta).replace(/^#+/,'').trim(),cliente=limpiar(ukiCodigoClienteVisible(p));
+ return [['Pedido del panel',panel],...(carta?[['Código de carta','#'+carta]]:[]),...(cliente?[['Código del cliente',cliente]]:[])];
+}
+function ukiCodigosDocumentoLineas(p,whatsapp=false){
+ return ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>(whatsapp?'*'+etiqueta+':*':etiqueta+':')+' '+valor);
+}
 function ukiFolioBorrador(){
  if(D.editando)return ukiReferenciaCorta(S.pedidos.find(p=>p.id===D.editando)||{id:D.editando});
  return "Turno #"+String(ukiTurnoFolioActual().numero).padStart(2,"0");
@@ -3114,9 +3124,7 @@ function ukiDetalleCuentaTexto(p){
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
  const envioFuera=ukiMontoEnvioOtroLocal(p,delivery,sub);
  const fecha=String(p.fechaISO||"").replace("T"," ");
- const id=ukiReferenciaConCarta(p);
- const rows=["UKI SUSHI · DETALLE DE CUENTA",p.suc,"Pedido "+id,fecha,
-   ukiCodigoClienteVisible(p)?"Código del cliente: "+ukiCodigoClienteVisible(p):"",
+ const rows=["UKI SUSHI · DETALLE DE CUENTA",p.suc,...ukiCodigosDocumentoLineas(p),fecha,
    p.cliente?"Cliente: "+p.cliente:"",p.mesaReferencia?"Mesa/referencia: "+p.mesaReferencia:"",
    "--------------------------"];
  for(const x of p.productos||[]){
@@ -3147,8 +3155,7 @@ function ukiDetalleCuentaVista(p){
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
  const envioFuera=ukiMontoEnvioOtroLocal(p,envio,sub);
  return '<details class="uki-documento-vista"><summary>Ver cuenta</summary>'+
-    '<p class="muted"><b>'+esc(ukiReferenciaConCarta(p))+'</b></p>'+
-   (ukiCodigoClienteVisible(p)?'<p class="muted">Código del cliente: '+esc(ukiCodigoClienteVisible(p))+'</p>':"")+
+   ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>'<p class="muted"><b>'+esc(etiqueta)+':</b> '+esc(valor)+'</p>').join('')+
    (p.mesaReferencia?'<p class="muted">Referencia: '+esc(p.mesaReferencia)+'</p>':"")+
    (p.productos||[]).map(x=>'<div class="uki-documento-item">'+row((Number(x.cantidad)||0)+' × '+String(x.nombre||""),fmt((Number(x.cantidad)||0)*(Number(x.precioUnit)||0)))+
       (x.detalle?'<small>'+esc(x.detalle)+'</small>':'')+'</div>').join("")+
@@ -3179,7 +3186,8 @@ function ukiDocumentosPedidoUI(p){
    (ukiCambioComandaCocina(p)?'<p class="mini-help">⚠️ Actualizada · reemplaza la anterior</p>':'')+
    '<div class="uki-documento-acciones">'+boton('ukiCopiarComandaCocina','Copiar','comanda de cocina',true)+boton('ukiImprimirComandaCocina','Imprimir','comanda de cocina')+'</div>'+
    '<details class="uki-documento-vista"><summary>Ver comanda</summary><pre>'+esc(texto)+'</pre></details></div>':'';
- return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
+ const codigos=ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>'<span><b>'+esc(etiqueta)+':</b> '+esc(valor)+'</span>');
+ return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><p class="muted">'+codigos.join(' · ')+'</p><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
 }
 
 function ukiWhatsAppCuenta(id){
@@ -3369,7 +3377,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,window.UkiRegalosCocinaV1?.lineaCocina(p),ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),...ukiCodigosDocumentoLineas(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,window.UkiRegalosCocinaV1?.lineaCocina(p),ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -3443,7 +3451,7 @@ function ukiRepartidorMensaje(p,datos){
  const medios=[...(p.pagosProductos?.length?p.pagosProductos.map(x=>x.medio):[p.medio]),...(envio>0?(p.pagosEnvio?.length?p.pagosEnvio.map(x=>x.medio):[p.medioEnvio]):[])];
  const medio=[...new Set(medios.map(x=>ukiRepartidorTextoBreve(x,60)).filter(Boolean))].join(' / ');
  return ['🛵 *PEDIDO PARA ENTREGA*','*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
-  '*Pedido:* '+ukiReferenciaConCarta(p),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
+  ...ukiCodigosDocumentoLineas(p,true),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
   '*Teléfono:* +'+telefono,'*WhatsApp:* https://wa.me/'+telefono,'',
   '*Ubicación GPS:* '+(gps||'No registrada'),'*Dirección escrita:* '+direccion,'',
   '*Detalle del pedido:*',...items,'','*Forma de pago:* '+(medio||'Por confirmar'),

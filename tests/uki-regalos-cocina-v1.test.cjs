@@ -18,10 +18,12 @@ const contexto={
  extraerMensajeCartaUki:()=>({lineasCocina:[],items:[]}),
  ukiModalidadComanda:p=>p.modalidad.toUpperCase(),
  ukiCambioComandaCocina:()=>null,ukiMarcaPedidoRomo:p=>p.marcaCarta==='romo',
- ukiReferenciaConCarta:()=> '#100',ukiComandaHoras:()=>[],
+ ukiReferenciaCorta:p=>p.numeroTurno?'Turno #'+String(p.numeroTurno).padStart(2,'0'):'Interno #'+p.id,
+ ukiCodigoClienteVisible:p=>p.codigoCliente||'',ukiComandaHoras:()=>[],
  ukiRetiroSalsasComanda:()=>''
 };
 vm.createContext(contexto);
+vm.runInContext(file.slice(file.indexOf('function ukiCodigosDocumentoPedido('),file.indexOf('function ukiFolioBorrador(')),contexto);
 vm.runInContext(file.slice(inicio,fin),contexto);
 const comando=contexto.ukiTextoComandaCocina;
 
@@ -53,4 +55,16 @@ test('el descuento es un ajuste de caja, no un producto de cocina',()=>{
  const q={...p,regaloPilotoV1:{version:1,estado:'confirmado',tipo:'5-porciento',descuento:1625,regalo:null}};
  assert.deepEqual(ui.confirmado(q),{descuento:1625});
  assert.doesNotMatch(comando(q),/REGALO|descuento/);
+});
+
+test('comanda de cocina usa el identificador existente del panel, carta y cliente en líneas separadas',()=>{
+ const pedido={...p,id:1042,numeroTurno:7,codigoCarta:'RS-00042',codigoCliente:'0039'};
+ const texto=comando(pedido);
+ assert.match(texto,/^Pedido del panel: #1042 · Turno #07$/m);
+ assert.match(texto,/^Código de carta: #RS-00042$/m);
+ assert.match(texto,/^Código del cliente: 0039$/m);
+ assert.doesNotMatch(comando({...pedido,codigoCarta:'',codigoCliente:''}),/Código de carta|Código del cliente/);
+ assert.equal(contexto.ukiCodigosDocumentoLineas(pedido,true)[2],'*Código del cliente:* 0039');
+ assert.match(file,/\.\.\.ukiCodigosDocumentoLineas\(p,true\)/);
+ assert.match(file,/DETALLE DE CUENTA",p\.suc,\.\.\.ukiCodigosDocumentoLineas\(p\)/);
 });
