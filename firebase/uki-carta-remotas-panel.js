@@ -5,6 +5,7 @@
 const UKI_CARTA_REMOTAS_API='https://uki-sushi-pedidos.vercel.app/api/carta-solicitudes-live';
 const UKI_ROMO_EVENTOS_API='https://romos-sushi-panel.vercel.app/api/romo-bandeja-eventos';
 let ukiCartaRemotaActiva=null;
+let ukiRegalosCuentaDisponibleV1=false;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiRomoResumenSerena=[];
 let ukiRomoActivosSerena=[];
@@ -2249,6 +2250,19 @@ async function ukiCartaReservarRegistro(id,claimToken){
  if(!claimToken||!id)throw Error('Falta identificación de la solicitud original.');
  return ukiCartaApiCambio(id,'reservar','',{claimToken});
 }
+async function ukiPedirRegaloCuentaV1(body){
+ const branch=ukiMesaBranch();
+ if(branch!=='serena'||!ukiRegalosCuentaDisponibleV1)throw Error('El beneficio no está activo en esta sucursal.');
+ const token=await ukiCartaApiSesion();
+ const response=await fetch(UKI_CARTA_REMOTAS_API,{
+  method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  body:JSON.stringify({action:'regalos-confirmar-cuenta',branch,...body}),
+  cache:'no-store',signal:AbortSignal.timeout(18000)
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.ok)throw Error(data.error||'No se confirmó el total. Revisa la misma cuenta antes de cobrar.');
+ return data;
+}
 async function ukiCartaPrepararRegaloCaja(d,{subtotal,envio,compatible}){
  const branch=ukiMesaBranch(),id=d.cartaSolicitudRemotaId;
  if(branch!=='serena'||!d.regaloCartaCandidatoV1||d.editando||ukiMarcaPedidoRomo(d))return null;
@@ -2413,6 +2427,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
     ukiRomoResumenSerena=[];ukiRomoActivosSerena=[];ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
    }
    ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
+   ukiRegalosCuentaDisponibleV1=branch==='serena'&&data.regalosCuentaDisponible===true;
    if(incluirRomo&&!ukiRomoCajaUnicaActiva){
     ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
     ukiRomoActivosSerena=ukiRomoResumenDeLaSerena(romo,branch,'aceptada');

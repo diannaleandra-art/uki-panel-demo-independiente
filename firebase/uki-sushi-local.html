@@ -285,6 +285,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261207-v1"></script>
+<script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-v1"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
@@ -3001,7 +3002,7 @@ function ukiVCorreccionesPedidoCierre(c){
   row("Antes",fmt(a.antes?.total))+row("Después",fmt(a.despues?.total))+
   '</div>').join("")+'</details>';
 }
-function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return; if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
+function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return; if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
 mixtoProductos:Array.isArray(p.pagosProductos)&&p.pagosProductos.length>0,
 mixtoEnvio:Array.isArray(p.pagosEnvio)&&p.pagosEnvio.length>0,
 pagosProductos:(p.pagosProductos||[]).map(x=>({...x})),
@@ -3322,6 +3323,7 @@ function ukiTextoComandaCocina(p){
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
  if(!p||p.estado==='Cancelado'||p.esPremio)return aviso('Este pedido no permite copiar una comanda de cocina.');
+ if(ukiRegaloCuentaBloqueaV1(p))return aviso('Confirma el respaldo del pedido antes de enviar la comanda.');
  const txt=ukiTextoComandaCocina(p);if(!txt)return aviso('Revisa los productos antes de copiar la comanda.');
  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(txt);aviso(ukiCambioComandaCocina(p)?'✅ Comanda actualizada copiada · Reemplaza la anterior en cocina.':'✅ Comanda de cocina copiada · '+ukiModalidadComanda(p));return;}}catch{}
  const f=document.createElement('textarea');f.value=txt;f.setAttribute('readonly','');f.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.append(f);f.select();f.setSelectionRange(0,txt.length);let ok=false;try{ok=document.execCommand('copy')}catch{}f.remove();
@@ -3415,10 +3417,90 @@ function ukiRepartidorAbrir(event,form,id){
 
 
 function copiarComanda(id){const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);if(!p)return;if(!p.esPremio&&p.estado!=='Cancelado')return ukiCopiarComandaCocina(id);const txt=[`${ukiReferenciaConCarta(p)} · ${p.modalidad}`, ...(p.productos||[]).map(pr=>`${pr.cantidad}x ${pr.nombre}${pr.detalle?` (${pr.detalle})`:""}`), p.envio?`Delivery ${fmt(p.envio)}`:"", `Total ${fmt(p.total)}`].filter(Boolean).join("\n"); if(navigator.clipboard) navigator.clipboard.writeText(txt).then(()=>aviso("Comanda copiada")).catch(()=>aviso(txt)); else aviso(txt);}
+let ukiRegaloCuentaEnCursoV1=null;
+const ukiRegaloCuentaDudaV1=new WeakSet();
+function ukiRegaloCuentaBloqueaV1(p){
+ return !!p&&(ukiRegaloCuentaEnCursoV1===p||ukiRegaloCuentaDudaV1.has(p));
+}
+function ukiRegaloCuentaDisponibleV1(p){
+ return S.suc==='Uki La Serena'&&typeof ukiRegalosCuentaDisponibleV1!=='undefined'&&ukiRegalosCuentaDisponibleV1&&
+  window.UkiRegalosCuentaPanelV1?.admisible(p)===true&&!ukiMarcaPedidoRomo(p)&&esDelPeriodo(p)&&
+  !ukiCierreConfirmadoPedido(p);
+}
+function ukiRegaloCuentaUIV1(p){
+ if(ukiRegaloCuentaBloqueaV1(p))return '<p role="status" class="mini-help">Total en verificación · no cobres hasta que se confirme en la nube.</p>'+
+  (ukiRegaloCuentaDudaV1.has(p)&&!ukiRegaloCuentaEnCursoV1?
+   '<button class="sm" type="button" onclick="ukiRevisarRegaloCuentaV1('+Number(p.id)+')">Volver a comprobar respaldo</button>':'');
+ if(!ukiRegaloCuentaDisponibleV1(p))return '';
+ const id=Number(p.id),variante=p.subtotal>30000?
+  '<label>Si corresponden 12 piezas, elige el relleno<select name="variante"><option value="">Selecciona</option><option value="pollo">Pollo</option><option value="kanicama">Kanicama</option><option value="vegetariano">Vegetariano</option></select></label>':'';
+ return '<details class="inner-details"><summary>🎁 Confirmar total antes de cobrar</summary>'+
+  '<form onsubmit="return ukiGuardarRegaloCuentaV1(event,'+id+')">'+variante+
+  '<label class="check"><input name="sinPago" type="checkbox" required> Todavía no recibí ni envié a cobrar este pago.</label>'+
+  '<label class="check"><input name="otro" type="checkbox"> Este pedido ya tiene otro beneficio.</label>'+
+  ((p.productos||[]).some(x=>!x.skuCarta)?
+   '<label class="check"><input name="sinPromos" type="checkbox"> Revisé los productos ingresados a mano. No son promociones del mes.</label>':'')+
+  '<button type="submit" class="sm ok">Confirmar total</button></form></details>';
+}
+async function ukiRespaldarRegaloCuentaV1(p){
+ const huella=JSON.stringify(p);
+ const enviado=await guardarEnLocalStorage();
+ const confirmado=enviado&&await window.ukiConfirmarRetiroNube?.(p.suc,p.id,guardado=>
+  guardado?.pagado===false&&JSON.stringify(guardado)===huella);
+ if(!confirmado)throw Error('El total aún no está respaldado. No cobres hasta que vuelvas a sincronizar el mismo pedido.');
+ ukiRegaloCuentaDudaV1.delete(p);
+}
+async function ukiRevisarRegaloCuentaV1(id){
+ const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id)),previo=S;
+ if(!p||p.pagado||p.estado!=='Pendiente'||!p.regaloCuentaConfirmadaV1||
+    !ukiRegaloCuentaDudaV1.has(p)||ukiRegaloCuentaEnCursoV1||S.busy||
+    !window.ukiCancelacionNubeLista?.())return aviso('Sincroniza la nube y vuelve al mismo pedido.');
+ ukiRegaloCuentaEnCursoV1=p;
+ try{
+  await ukiRespaldarRegaloCuentaV1(p);
+  if(S===previo)aviso('Total confirmado · '+fmt(p.total)+'.');
+ }catch(e){if(S===previo)aviso(String(e?.message||e));}
+ finally{if(ukiRegaloCuentaEnCursoV1===p)ukiRegaloCuentaEnCursoV1=null;if(S===previo)render();}
+}
+async function ukiPrepararBeneficioCuentaV1(id,opciones){
+ const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id)),estadoInicial=S;
+ if(ukiRegaloCuentaEnCursoV1||!ukiRegaloCuentaDisponibleV1(p)||!window.ukiCancelacionNubeLista?.()||S.busy)
+  return aviso('Abre el pedido original y sincroniza la nube antes de confirmar el total.');
+ const api=window.UkiRegalosCuentaPanelV1;
+ let body;
+ try{body=api.solicitud(p,{...opciones,mesa:ukiMesaNumeroReferencia(p.mesaReferencia)});}
+ catch(e){return aviso(e.message);}
+ const firma=JSON.stringify(p),vigente=()=>S===estadoInicial&&S.suc==='Uki La Serena'&&
+  (S.pedidos||[]).includes(p)&&!p.pagado&&p.estado==='Pendiente'&&window.ukiCancelacionNubeLista?.()===true;
+ ukiRegaloCuentaEnCursoV1=p;
+ try{
+  const r=await ukiPedirRegaloCuentaV1(body);
+  if(!vigente()||firma!==JSON.stringify(p))throw Error('La cuenta cambió. Abre el mismo pedido y sincroniza antes de cobrar.');
+  if(r.beneficio&&!window.UkiRegalosCocinaV1?.confirmado({...p,regaloPilotoV1:r.beneficio}))
+   throw Error('El beneficio no coincide con la cuenta.');
+  Object.assign(p,api.cambios(p,body,r));
+  ukiRegaloCuentaDudaV1.add(p);
+  await ukiRespaldarRegaloCuentaV1(p);
+  if(S===estadoInicial)aviso('Total confirmado · '+fmt(p.total)+(r.beneficio?' · Beneficio guardado.':'.'));
+ }catch(e){
+  if(S===estadoInicial)aviso(String(e?.message||e));
+ }finally{
+  if(ukiRegaloCuentaEnCursoV1===p)ukiRegaloCuentaEnCursoV1=null;
+  if(S===estadoInicial)render();
+ }
+}
+function ukiGuardarRegaloCuentaV1(event,id){
+ event.preventDefault();
+ const form=new FormData(event.currentTarget);
+ void ukiPrepararBeneficioCuentaV1(id,{variante:String(form.get('variante')||'')||null,
+  sinPago:form.has('sinPago'),manualSinPromos:form.has('sinPromos'),tieneOtroBeneficio:form.has('otro')});
+ return false;
+}
 function togglePagado(id){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(!p||p.esPremio||p.estado==="Cancelado")return;
+ if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el respaldo de este total en la nube.');
  if(ukiCierreConfirmadoPedido(p)){
   aviso("Este pedido pertenece a un cierre confirmado. Usa Editar para dejar constancia sin modificar su cierre.");return;
  }
@@ -3495,6 +3577,7 @@ function ukiPlanCancelarCobro(p,tipo){
 async function cancelarPedido(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p){aviso("Pedido no encontrado en esta sucursal.");return;}
+ if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el estado de este pedido en la nube.');
  if(!ukiFormularioCancelarDisponible(p)){
   ukiErrorCancelarPedido(id,ukiAyudaCancelarPedido(p)||"Esta cancelación necesita revisión.");
   return;
@@ -6235,6 +6318,7 @@ function vPedidos(){
       '<p class="muted"><b>Retiro:</b> este pedido no cuenta como delivery para el repartidor.</p>':""}
     ${p.mesaReferencia?`<p class="muted">Mesa: ${esc(p.mesaReferencia)}</p>`:""}
     ${!p.esPremio?ukiDetalleCuentaVista(p):""}
+    ${ukiRegaloCuentaUIV1(p)}
     ${ukiDetallePago(p,"productos")}${ukiDetallePago(p,"envio")}
     ${ukiCodigoClienteVisible(p)?`<p class='muted'>Código cliente: ${esc(ukiCodigoClienteVisible(p))}</p>`:''}
     ${ukiRepartidorAccion(p)}
@@ -6489,6 +6573,9 @@ async function ndGuardar(){
 }
 async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   const originalRevisionBanco=originalQR;
+  if(originalQR&&ukiRegaloCuentaBloqueaV1(originalQR)){
+   aviso('Espera la confirmación en la nube antes de modificar el pago del pedido.');return;
+  }
   if(D.retiroRapido&&window.ukiCancelacionNubeLista?.()!==true){ukiRetiroError('Conecta la nube de esta sucursal para guardar el retiro.');return;}
   const conservaCobro=ukiEdicionMantieneCobro(D,originalRevisionBanco);
   if(D.pagado&&!conservaCobro&&ukiSeguimientoHayTransferenciaQA(D)){
@@ -8020,7 +8107,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261207-regalos-caja" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261207-regalos-mesas-caja" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
