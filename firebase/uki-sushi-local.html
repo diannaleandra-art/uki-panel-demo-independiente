@@ -307,8 +307,8 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
-<script src="./uki-impresion-cocina.js?v=20261207-impresora-v1"></script>
-<script src="./uki-cocina-delivery.js?v=20261207-impresora-v1"></script>
+<script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
+<script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
@@ -3450,8 +3450,9 @@ function ukiRepartidorMensaje(p,datos){
  const envio=Math.max(0,Number(p.envio)||0),saldo=ukiRepartidorSaldo(p);
  const medios=[...(p.pagosProductos?.length?p.pagosProductos.map(x=>x.medio):[p.medio]),...(envio>0?(p.pagosEnvio?.length?p.pagosEnvio.map(x=>x.medio):[p.medioEnvio]):[])];
  const medio=[...new Set(medios.map(x=>ukiRepartidorTextoBreve(x,60)).filter(Boolean))].join(' / ');
+ const repartidor=ukiRepartidorTextoBreve(p.operacionCocinaDeliveryV1?.repartidor,80).replace(/\*/g,'');
  return ['🛵 *PEDIDO PARA ENTREGA*','*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
-  ...ukiCodigosDocumentoLineas(p,true),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
+  ...ukiCodigosDocumentoLineas(p,true),...(repartidor?['*Repartidor:* '+repartidor]:[]),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
   '*Teléfono:* +'+telefono,'*WhatsApp:* https://wa.me/'+telefono,'',
   '*Ubicación GPS:* '+(gps||'No registrada'),'*Dirección escrita:* '+direccion,'',
   '*Detalle del pedido:*',...items,'','*Forma de pago:* '+(medio||'Por confirmar'),
@@ -6249,6 +6250,8 @@ function vPedidos(){
     esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
     comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
     comandaBloqueada:ukiRegaloCuentaBloqueaV1,imprimir:ukiImprimirDocumentoPedido,
+    textoDocumento:(tipo,p)=>tipo==='cuenta'?ukiDetalleCuentaTexto(p):
+     tipo==='repartidor'?ukiRepartidorPlano(ukiRepartidorMensaje(p,ukiRepartidorDatos(p))):'',
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,ocupado:()=>!!window.ukiEstadoGuardadoPedido?.ocupado(),
     responsable:ukiTimbreResponsableActual,guardar:guardarEnLocalStorage,
     entregar:ukiMarcarPedidoEntregado,render,aviso,esc

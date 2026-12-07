@@ -2,11 +2,11 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {crearControl,clavePedido,cola}=require('../firebase/uki-impresion-cocina.js');
-const {vista}=require('../firebase/uki-cocina-delivery.js');
+const {vista,CAMPO,documentosParaImpresion}=require('../firebase/uki-cocina-delivery.js');
 const suc='Uki La Serena',reg='Uki Regimiento Arica';
 const fecha=Date.UTC(2026,11,7,18);
 const p=(id,extra={})=>({id,suc,registradoEn:fecha+id,estado:'Pendiente',modalidad:'Retiro',productos:[{nombre:'Roll'}],...extra});
-function entorno(inicial=[]){
+function entorno(inicial=[],documentos=false){
  const d={suc,pedidos:inicial,estacion:true,cocina:true,disponible:true,imprime:true};
  const impresiones=[],almacen=new Map(),locks=new Set();
  const candado=async(k,f)=>{
@@ -14,20 +14,66 @@ function entorno(inicial=[]){
   locks.add(k);
   try{return await f();}finally{locks.delete(k);}
  };
+ const contexto=()=>({sucursal:d.suc,periodo:q=>!q.anterior,esRomo:q=>q.marcaCarta==='romo',esTransferencia:q=>q.transferencia===true});
  const deps={
   sucursal:()=>d.suc,pedidos:()=>d.pedidos,estacion:()=>d.estacion,enCocina:()=>d.cocina,
-  listo:()=>d.disponible,elegible:pedido=>vista(pedido,{sucursal:d.suc,periodo:()=>true,esRomo:q=>q.marcaCarta==='romo',esTransferencia:q=>q.transferencia===true})==='cocina'&&!pedido.bloqueada,
+  listo:()=>d.disponible,elegible:pedido=>vista(pedido,contexto())==='cocina'&&!pedido.bloqueada,
   almacen:{getItem:k=>almacen.get(k)??null,setItem:(k,v)=>almacen.set(k,v)},candado,
   imprimir:async(t,txt)=>{impresiones.push([t,txt]);return d.imprime;},
   referencia:q=>'Turno #'+q.id,comanda:q=>'COCINA · Turno #'+q.id,mostrar:()=>{}
  };
- return {d,impresiones,almacen,deps,ctrl:crearControl(deps)};
+ const x={d,impresiones,almacen,deps};
+ if(documentos)usarDocumentos(x);else x.ctrl=crearControl(deps);
+ return x;
+}
+function usarDocumentos(x){
+ x.deps={...x.deps,
+  documentos:q=>documentosParaImpresion(q,{sucursal:x.d.suc,periodo:r=>!r.anterior,esRomo:r=>r.marcaCarta==='romo',esTransferencia:r=>r.transferencia===true},r=>r.bloqueada),
+  textoDocumento:(tipo,q)=>tipo==='repartidor'&&q.sinDireccion?'':tipo+' · Turno #'+q.id
+ };
+ x.ctrl=crearControl(x.deps);
 }
 async function armar(x){
  await x.ctrl.probar();assert.equal(x.ctrl.estado().prueba,true);
  await x.ctrl.activar();assert.equal(x.ctrl.estado().activo,true);
 }
 const num=x=>x.impresiones.filter(([t])=>t==='COMANDA DE COCINA').map(([,texto])=>Number(texto.match(/#(\d+)/)[1]));
+const docs=x=>x.impresiones.slice(1);
+const delivery=(id,estado='listo',repartidor='',extra={})=>p(id,{modalidad:'Delivery',[CAMPO]:{estado,modalidad:'Delivery',repartidor},...extra});
+
+test('la cuenta espera el pago y el delivery espera la asignación, incluso fuera de la vista Cocina',async()=>{
+ const x=entorno([],true);await armar(x);x.d.cocina=false;
+ const retiro=p(1,{pagado:false}),envio=delivery(2);
+ x.d.pedidos.push(retiro,envio);
+ await x.ctrl.avanzar();await x.ctrl.avanzar();assert.deepEqual(num(x),[1]);assert.equal(docs(x).length,1);
+ retiro.pagado=true;envio[CAMPO].estado='asignado';
+ await x.ctrl.avanzar();await x.ctrl.avanzar();assert.deepEqual(docs(x).slice(1),[['CUENTA DEL CLIENTE','cuenta · Turno #1']]);
+ envio[CAMPO].repartidor='Ana';await x.ctrl.avanzar();
+ envio[CAMPO].estado='en_camino';envio[CAMPO].repartidor='Mario';retiro.pagado=false;
+ await x.ctrl.avanzar();retiro.pagado=true;await x.ctrl.avanzar();
+ assert.deepEqual(docs(x).slice(1),[['CUENTA DEL CLIENTE','cuenta · Turno #1'],['COMANDA DEL REPARTIDOR','repartidor · Turno #2']]);
+});
+
+test('actualizar una estación activa omite papeles previos sin perder su registro de Cocina',async()=>{
+ const x=entorno();await armar(x);x.d.pedidos.push(p(3));await x.ctrl.avanzar();
+ x.d.pedidos[0].pagado=true;
+ x.d.pedidos.push(delivery(4,'asignado','Ana'));
+ usarDocumentos(x);
+ await x.ctrl.avanzar();await x.ctrl.avanzar();assert.deepEqual(num(x),[3]);assert.equal(docs(x).length,1);
+ x.d.pedidos.push(p(5,{pagado:true,estado:'Entregado'}));await x.ctrl.avanzar();
+ assert.deepEqual(docs(x).slice(1),[['CUENTA DEL CLIENTE','cuenta · Turno #5']]);
+});
+
+test('un delivery incompleto no bloquea la cuenta de otro pedido ni vuelve a imprimir al corregirse',async()=>{
+ const x=entorno([],true);await armar(x);
+ const envio=delivery(1,'asignado','Ana',{sinDireccion:true});
+ x.d.pedidos.push(envio,p(2,{pagado:true,estado:'Entregado'}),p(3,{estado:'Cancelado',pagado:true}),
+  delivery(4,'asignado','Ana',{transferencia:true,pagado:false}),p(5,{bloqueada:true,pagado:true}),p(6,{anterior:true,pagado:true}));
+ await x.ctrl.avanzar();await x.ctrl.avanzar();assert.equal(x.ctrl.estado().pendientesDatos,1);
+ assert.deepEqual(docs(x),[['CUENTA DEL CLIENTE','cuenta · Turno #2']]);
+ envio.sinDireccion=false;await x.ctrl.avanzar();await x.ctrl.avanzar();assert.equal(x.ctrl.estado().pendientesDatos,0);
+ assert.deepEqual(docs(x).slice(1),[['COMANDA DEL REPARTIDOR','repartidor · Turno #1']]);
+});
 
 test('la prueba física es necesaria; no saca comandas anteriores al activar',async()=>{
  const x=entorno([p(1),p(2)]);

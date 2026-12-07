@@ -20,6 +20,18 @@
   if(['listo','asignado','en_camino'].includes(e)&&p.modalidad==='Delivery')return 'delivery';
   return null;
  }
+ function documentosParaImpresion(p,ctx,bloqueado){
+  if(!p||!habilitada(ctx.sucursal)||p.suc!==ctx.sucursal||!['Pendiente','Entregado'].includes(p.estado)||p.esPremio||
+     (ctx.sucursal!==SUCURSAL&&esMarcaRomo(p,ctx.esRomo))||!ctx.periodo(p)||bloqueado?.(p)||
+     !Array.isArray(p.productos)||!p.productos.some(x=>x?.nombre))return [];
+  const documentos=[];
+  const carril=vista(p,ctx);
+  if(carril==='cocina')documentos.push('cocina');
+  if(p.pagado===true)documentos.push('cuenta');
+  if(carril==='delivery'&&['asignado','en_camino'].includes(estado(p))&&String(p[CAMPO]?.repartidor||'').trim())
+   documentos.push('repartidor');
+  return documentos;
+ }
  function siguiente(p,accion,ctx,{repartidor='',responsable='',ahora=()=>new Date()}={}){
   const carril=vista(p,ctx),e=estado(p);
   const nombre=String(repartidor||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,60);
@@ -33,7 +45,7 @@
   return n;
  }
  const etiquetas={nuevo:'Por preparar',preparando:'En preparación',listo:'Listo',asignado:'Asignado',en_camino:'En camino'};
- if(typeof module==='object'&&module.exports){module.exports={CAMPO,SUCURSAL,estado,vista,siguiente};return;}
+ if(typeof module==='object'&&module.exports){module.exports={CAMPO,SUCURSAL,estado,vista,siguiente,documentosParaImpresion};return;}
  root.ukiCrearCocinaDelivery=function(deps){
   let tipo='',guardando=false;
   const escapar=deps.esc;
@@ -41,7 +53,8 @@
   const contexto=()=>({sucursal:deps.sucursal(),periodo:deps.periodo,esRomo:deps.esRomo,esTransferencia:deps.esTransferencia});
   const impresora=root.ukiCrearImpresionCocina?.({...deps,
    enCocina:()=>hab()&&tipo==='cocina',
-   elegible:p=>vista(p,contexto())==='cocina'&&!deps.comandaBloqueada?.(p)
+   ocupado:()=>!hab()||guardando||deps.ocupado(),
+   documentos:p=>documentosParaImpresion(p,contexto(),deps.comandaBloqueada)
   });
   const azul=(label,action,id)=>'<button type="button" class="sm ok" '+(guardando?'disabled ':'')+'onclick="window.ukiCocinaDelivery.actuar('+id+',\''+action+'\')">'+label+'</button>';
   function pestanas(){
