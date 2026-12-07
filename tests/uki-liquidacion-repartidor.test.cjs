@@ -1,5 +1,5 @@
 const test=require('node:test'),a=require('node:assert/strict');
-const {calcular,week,empty,resumenCompartible,fechaLocal}=require('../firebase/uki-liquidacion-repartidor.js');
+const {calcular,week,empty,resumenCompartible,fechaLocal,calcularRango,mensajeCompartible}=require('../firebase/uki-liquidacion-repartidor.js');
 const sucursal='Uki La Serena';
 const perfil={id:'a',nombre:'Álex',base:15000,descanso:4};
 const alt={id:'b',nombre:'Fran',base:10000,descanso:2};
@@ -42,4 +42,17 @@ test('excepción semanal no cambia la configuración habitual ni añade días fu
  const state=s();state.semanas['a|2026-12-07']={base:12000,descanso:2,dias:{'2026-12-10':'no_trabajo'}};
  const z=w(state,[],{hoy:'2026-12-11'});
  a.equal(z.nDias,3);a.equal(z.base,36000);a.equal(perfil.descanso,4);a.equal(perfil.base,15000);
+});
+test('rango con dos semanas conserva importes ya pagados y limita conceptos y entregas a las fechas',()=>{
+ const state=s();
+ state.semanas['a|2026-12-07']={conceptos:[{tipo:'bono',fecha:'2026-12-11',monto:3000,nota:'PRIVADO'},{tipo:'bono',fecha:'2026-12-09',monto:6000}]};
+ const one=p(1,{envio:3500,codigoCarta:'FOLIO_PRIVADO'}),two=p(2,{entregadoEn:'2026-12-14T16:00:00Z',envio:2000});
+ const z=w(state,[one]);state.semanas['a|2026-12-07'].pagada={fecha:'2026-12-15',resumen:z};
+ const args={sucursal,pedidos:[{...one,envio:8000},two],state,perfil:{...perfil,base:16000},hoy:'2026-12-16',folio:x=>x.codigoCarta||x.id};
+ const r=calcularRango(args,'2026-12-11','2026-12-14');
+ a.equal(r.base,61000);a.equal(r.envio,5500);a.equal(r.neto,69500);a.equal(r.yaLiquidado,51500);a.equal(r.nEntregas,2);
+ a.equal(calcularRango(args,'2026-12-14','2026-12-17'),null);
+ a.equal(calcularRango(args,'2026-12-15','2026-12-14'),null);
+ const msg=mensajeCompartible(r,true);a.match(msg,/Ya liquidado/);a.doesNotMatch(msg,/PRIVADO|FOLIO/);
+ a.match(mensajeCompartible({...z,pagada:{fecha:'2026-12-15'}}),/Total pagado/);
 });
