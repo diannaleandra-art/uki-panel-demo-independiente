@@ -284,7 +284,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
-<script src="./uki-metricas-carta-v1.js"></script>
+<script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
 .uki-operacion-romo{background:#f9e5e5;color:#861c27}
@@ -950,7 +950,6 @@ function vInicio(){
 
   const t=totales(),turno=fechaOperativaActual();
   return `<div class="welcome"><div class="eyebrow">UKI SUSHI · ${esc(S.suc)}</div><h2>Hola, Uki 🍣</h2><p id="ukiFechaHoraInicio" class="muted" style="font-weight:650">${esc(ukiFechaHoraInicio())}</p><p id="ukiFraseDiariaInicio" class="uki-turno-frase">${esc(ukiFraseDiaria())}</p><p class="muted" style="font-size:12px">Jornada operativa: ${esc(turno)} · Continúa hasta su cierre confirmado.</p></div>
-  ${window.ukiMetricasCarta?.html({branch:S.suc==="Uki Regimiento Arica"?"arica":S.suc==="Uki La Serena"?"serena":"",sucursal:S.suc,pedidos:S.pedidos||[],fecha:fechaRegistroMs,token:()=>window.ukiMesasTokenEquipo?.(),sincronizado:window.ukiCancelacionNubeLista?.()===true,refresh:render})||""}
   ${vInicioTrabajador()}
   ${S.suc==='Uki La Serena'?'<h2>Resumen · Uki La Serena</h2>':''}
   <section class="kpis" aria-label="Resumen de ventas">
@@ -963,7 +962,8 @@ function vInicio(){
   <button class="big cta" onclick="ir('nuevo')">＋ Registrar nuevo pedido</button>
   <div class="quick-grid"><button class="quick" onclick="ir('pedidos')"><b>▤</b> Revisar pedidos <span>›</span></button><button class="quick" onclick="ir('inventario')"><b>📦</b> Inventario <span>›</span></button><button class="quick" onclick="ir('clientes')"><b>✧</b> Tarjetas (${Object.keys(S.clientes).length}) <span>›</span></button><button class="quick" onclick="ir('cierre')"><b>🔒</b> Cierre definitivo <span>›</span></button><button class="quick" onclick="ir('historial')"><b>◷</b> Ver historial <span>›</span></button><button class="quick" onclick="cajaTab='semana';ir('caja')"><b>▥</b> Reportes <span>›</span></button></div>
     <details class="card" id="ukiAccesoJefes" style="border-color:#dcbfa2;background:#fffcf7"><summary style="cursor:pointer;font-weight:700">🔒 Administración de jefes · acceso privado</summary><p class="muted">Módulo existente en entorno de pruebas. Requiere una cuenta Google autorizada y el PIN exclusivo de dueños. No comparte claves del agendador ni modifica pedidos o caja desde este acceso.</p><a href="https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html" target="_blank" rel="noopener noreferrer" class="big" style="display:block;background:#ed810e;color:#fff!important;text-align:center;text-decoration:none;font-weight:700;padding:14px 12px;margin-top:14px;border-radius:12px;min-height:48px;line-height:1.4">Abrir Mi Administración</a></details>
-  <div class="mini-help">🎟️ Timbres: 6 compras = 12 piezas · 10 compras = 36 piezas + 2 korokes.</div>`;
+  <div class="mini-help">🎟️ Timbres: 6 compras = 12 piezas · 10 compras = 36 piezas + 2 korokes.</div>
+  ${window.ukiMetricasCarta?.html({branch:S.suc==="Uki Regimiento Arica"?"arica":S.suc==="Uki La Serena"?"serena":"",sucursal:S.suc,pedidos:S.pedidos||[],fecha:fechaRegistroMs,token:()=>window.ukiMesasTokenConfirmar?.(),tokenEquipo:()=>window.ukiMesasTokenEquipo?.(),sincronizado:window.ukiCancelacionNubeLista?.()===true,refresh:render})||""}`;
 }
 // Datos temporales de cierre: no alteran el respaldo ni el formato guardado.
 let cierreDraft={resp:"",obs:"",contado:""};
