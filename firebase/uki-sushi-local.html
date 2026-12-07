@@ -185,7 +185,15 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
 .uki-documento-vista>summary{cursor:pointer;padding:7px 0;color:#7c461f;font-size:.84rem;font-weight:750}
 .uki-documento-vista pre{margin:5px 0 0;padding:9px;background:#faf6f1;border-radius:6px;font:inherit;font-size:.85rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;color:#30251e}
 .uki-documento-item small{display:block;margin:2px 0 8px;color:#69574b;white-space:pre-line;overflow-wrap:anywhere}
+.uki-documento-repartidor{grid-column:1/-1}
+.uki-documento-repartidor .uki-entrega-resumen{font-size:.85rem;color:#594033;margin:7px 0 4px;overflow-wrap:anywhere}
+.uki-entrega-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.uki-entrega-campos label{min-width:0;margin:3px 0}
+.uki-entrega-campos label:nth-child(2){grid-column:1/-1}
+.uki-documento-repartidor .uki-entrega-aviso{margin:7px 0 0;font-size:.82rem;color:#853610}
+.uki-documento-repartidor [hidden]{display:none!important}
 @media(max-width:640px){.uki-documentos-lista{grid-template-columns:1fr}}
+@media(max-width:470px){.uki-entrega-campos{grid-template-columns:1fr}}
 @media print{
  body{margin:0!important;padding:0!important;background:#fff!important;color:#000!important}
  body>:not(#ukiReciboImpresion){display:none!important}
@@ -3170,7 +3178,7 @@ function ukiDocumentosPedidoUI(p){
    (ukiCambioComandaCocina(p)?'<p class="mini-help">⚠️ Actualizada · reemplaza la anterior</p>':'')+
    '<div class="uki-documento-acciones">'+boton('ukiCopiarComandaCocina','Copiar','comanda de cocina',true)+boton('ukiImprimirComandaCocina','Imprimir','comanda de cocina')+'</div>'+
    '<details class="uki-documento-vista"><summary>Ver comanda</summary><pre>'+esc(texto)+'</pre></details></div>':'';
- return '<section class="uki-documentos" aria-label="Cuenta y comanda"><h3>Documentos del pedido</h3><div class="uki-documentos-lista">'+cuenta+cocina+'</div></section>';
+ return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
 }
 
 function ukiWhatsAppCuenta(id){
@@ -3410,6 +3418,12 @@ function ukiRepartidorDatos(p){
 function ukiRepartidorHabilitado(p){
  return p?.suc===S.suc&&p.modalidad==='Delivery'&&!p.esPremio&&p.estado==='Pendiente'&&Number.isSafeInteger(Number(p.id));
 }
+function ukiRepartidorSaldo(p){
+ const total=Number(p.total);
+ if(!Number.isSafeInteger(total)||total<0)return null;
+ const sub=Math.max(0,Number(p.subtotal)||0),envio=Math.max(0,Number(p.envio)||0);
+ return p.pagado?0:Math.max(0,total-ukiMontoProductosOtroLocal(p,sub)-ukiMontoEnvioOtroLocal(p,envio,sub));
+}
 function ukiRepartidorMensaje(p,datos){
  const telefono=ukiTelefonoNormalizado(datos.telefono);
  const direccion=ukiRepartidorTextoBreve(datos.direccion,400);
@@ -3422,8 +3436,9 @@ function ukiRepartidorMensaje(p,datos){
   return '• '+Number(x.cantidad||1)+' × '+precio(x.nombre)+(detalle?' · '+detalle:'');
  });
  if(!items.length)return '';
- const sub=Math.max(0,Number(p.subtotal)||0),envio=Math.max(0,Number(p.envio)||0);
- const saldo=p.pagado?0:Math.max(0,total-ukiMontoProductosOtroLocal(p,sub)-ukiMontoEnvioOtroLocal(p,envio,sub));
+ const regalo=window.UkiRegalosCocinaV1?.confirmado(p);
+ if(regalo?.nombre)items.push('• Regalo incluido · '+precio(regalo.nombre));
+ const envio=Math.max(0,Number(p.envio)||0),saldo=ukiRepartidorSaldo(p);
  const medios=[...(p.pagosProductos?.length?p.pagosProductos.map(x=>x.medio):[p.medio]),...(envio>0?(p.pagosEnvio?.length?p.pagosEnvio.map(x=>x.medio):[p.medioEnvio]):[])];
  const medio=[...new Set(medios.map(x=>ukiRepartidorTextoBreve(x,60)).filter(Boolean))].join(' / ');
  return ['🛵 *PEDIDO PARA ENTREGA*','*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
@@ -3433,28 +3448,72 @@ function ukiRepartidorMensaje(p,datos){
   '*Detalle del pedido:*',...items,'','*Forma de pago:* '+(medio||'Por confirmar'),
   '*Total del pedido:* '+fmt(total),saldo?'*Cobrar al entregar:* '+fmt(saldo):'*No cobrar — sin saldo pendiente*'].join('\n');
 }
+function ukiRepartidorPlano(texto){return texto.replace(/^(?:🛵 )?\*([^*\n]+)\*/gm,'$1');}
 function ukiRepartidorAccion(p){
  if(!ukiRepartidorHabilitado(p))return '';
+ if(ukiRegaloCuentaBloqueaV1(p))return '<div class="uki-documento uki-documento-repartidor"><div class="uki-documento-cabecera"><strong>🛵 Comanda del repartidor</strong></div><p class="uki-entrega-resumen">Confirma el respaldo del pedido antes de compartir la comanda de entrega.</p></div>';
  const datos=ukiRepartidorDatos(p);
- return `<details class="inner-details" style="margin:10px 0">
-  <summary>🛵 Enviar al repartidor por WhatsApp</summary>
-  <form onsubmit="return ukiRepartidorAbrir(event,this,${Number(p.id)})" style="padding:10px 0">
-   <label>Teléfono / WhatsApp del cliente<input name="telefono" type="tel" required value="${esc(datos.telefono)}"></label>
-   <label>Dirección escrita y referencia<input name="direccion" type="text" required maxlength="400" value="${esc(datos.direccion)}"></label>
-   <label>Ubicación GPS (Google Maps)<input name="gps" type="text" maxlength="800" value="${esc(datos.gps)}" placeholder="Pega el enlace si lo tienes"></label>
-   <p class="muted">Estos datos solo se usan en este mensaje. Elige al repartidor en WhatsApp y revisa antes de enviar.</p>
-   <button class="sm ok" type="submit">Abrir WhatsApp</button>
-  </form></details>`;
+ const saldo=ukiRepartidorSaldo(p),texto=ukiRepartidorMensaje(p,datos),id=Number(p.id);
+ const cobro=saldo===null?'Cobro por revisar':saldo>0?'Cobrar al entregar · '+fmt(saldo):'No cobrar';
+ const incompleto=!datos.direccion||!/^\d{8,15}$/.test(datos.telefono);
+ return `<div class="uki-documento uki-documento-repartidor">
+  <div class="uki-documento-cabecera"><strong>🛵 Comanda del repartidor</strong><small>${esc(cobro)}</small></div>
+  <p class="uki-entrega-resumen">${datos.direccion?'📍 '+esc(datos.direccion):'Falta la dirección de entrega.'}</p>
+  <form novalidate onsubmit="return ukiRepartidorAbrir(event,this,${id})" oninput="ukiRepartidorVista(this,${id})">
+   <div class="uki-documento-acciones">
+    <button class="sm ok" type="submit" name="accion" value="whatsapp" aria-label="WhatsApp comanda del repartidor">WhatsApp</button>
+    <button class="sm" type="submit" name="accion" value="copiar" aria-label="Copiar comanda del repartidor">Copiar</button>
+    <button class="sm" type="submit" name="accion" value="imprimir" aria-label="Imprimir comanda del repartidor">Imprimir</button>
+   </div>
+   <p class="uki-entrega-aviso" data-entrega-aviso role="status" hidden></p>
+   <details class="uki-documento-vista" data-entrega-detalle${incompleto?' open':''}>
+    <summary>Ver comanda y ajustar datos</summary>
+    <div class="uki-entrega-campos">
+     <label>Teléfono / WhatsApp del cliente<input name="telefono" type="tel" required value="${esc(datos.telefono)}"></label>
+     <label>Dirección y referencia<input name="direccion" type="text" required maxlength="400" value="${esc(datos.direccion)}"></label>
+     <label>Ubicación GPS (opcional)<input name="gps" type="text" maxlength="800" value="${esc(datos.gps)}" placeholder="Enlace de Google Maps"></label>
+    </div>
+    <pre data-entrega-vista${texto?'':' hidden'}>${esc(ukiRepartidorPlano(texto))}</pre>
+    <p class="muted">Si ajustas estos datos aquí, solo cambian en esta comanda.</p>
+   </details>
+  </form></div>`;
+}
+function ukiRepartidorVista(form,id){
+ const p=(S.pedidos||[]).find(x=>Number(x.id)===id&&x.suc===S.suc);
+ const vista=form.querySelector('[data-entrega-vista]'),aviso=form.querySelector('[data-entrega-aviso]');
+ if(aviso)aviso.hidden=true;
+ if(!vista||!ukiRepartidorHabilitado(p)||ukiRegaloCuentaBloqueaV1(p))return;
+ const texto=ukiRepartidorMensaje(p,Object.fromEntries(new FormData(form)));
+ vista.hidden=!texto;vista.textContent=ukiRepartidorPlano(texto);
 }
 function ukiRepartidorAbrir(event,form,id){
  event.preventDefault();
  const p=(S.pedidos||[]).find(x=>Number(x.id)===id&&x.suc===S.suc);
  if(!ukiRepartidorHabilitado(p)){aviso('Este pedido no está pendiente de entrega.');return false;}
+ if(ukiRegaloCuentaBloqueaV1(p)){aviso('Confirma el respaldo del pedido antes de compartir la comanda de entrega.');return false;}
  const datos=Object.fromEntries(new FormData(form));
  const texto=ukiRepartidorMensaje(p,datos);
- if(!texto){aviso('Revisa el teléfono, la dirección, el enlace de Google Maps y el detalle del pedido.');return false;}
- window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank','noopener,noreferrer');
+ if(!texto){
+  const det=form.querySelector('[data-entrega-detalle]');if(det)det.open=true;
+  const nota=form.querySelector('[data-entrega-aviso]');
+  const errores=[['telefono',!/^\d{8,15}$/.test(ukiTelefonoNormalizado(datos.telefono)),'Completa un teléfono válido.'],
+   ['direccion',!ukiRepartidorTextoBreve(datos.direccion),'Completa la dirección de entrega.'],
+   ['gps',!!datos.gps&&!ukiRepartidorUbicacion(datos.gps),'Revisa el enlace de Google Maps o borra el campo si no lo tienes.']];
+  const campo=errores.find(x=>x[1]);
+  if(nota){nota.textContent=campo?.[2]||'Revisa los productos y el total en el pedido.';nota.hidden=false;}
+  if(campo)form.elements[campo[0]]?.focus();
+  return false;
+ }
+ const nota=form.querySelector('[data-entrega-aviso]');if(nota)nota.hidden=true;
+ const accion=event.submitter?.value;
+ if(accion==='imprimir')ukiImprimirDocumentoPedido('COMANDA DEL REPARTIDOR',ukiRepartidorPlano(texto));
+ else if(accion==='copiar')void ukiRepartidorCopiar(ukiRepartidorPlano(texto));
+ else window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank','noopener,noreferrer');
  return false;
+}
+async function ukiRepartidorCopiar(texto){
+ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(texto);aviso('✅ Comanda del repartidor copiada.');return;}}catch{}
+ window.prompt('Copia esta comanda del repartidor:',texto);
 }
 
 
@@ -6363,7 +6422,6 @@ function vPedidos(){
     ${ukiRegaloCuentaUIV1(p)}
     ${ukiDetallePago(p,"productos")}${ukiDetallePago(p,"envio")}
     ${ukiCodigoClienteVisible(p)?`<p class='muted'>Código cliente: ${esc(ukiCodigoClienteVisible(p))}</p>`:''}
-    ${ukiRepartidorAccion(p)}
     ${!p.esPremio?ukiPedidoOriginalCompartido(p.textoOriginal):''}
     ${ukiVCorreccionesPedido(p)}
     ${ukiDiferenciaPedidoUI(p)}
