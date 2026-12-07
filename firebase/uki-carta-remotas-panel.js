@@ -2249,6 +2249,19 @@ async function ukiCartaReservarRegistro(id,claimToken){
  if(!claimToken||!id)throw Error('Falta identificación de la solicitud original.');
  return ukiCartaApiCambio(id,'reservar','',{claimToken});
 }
+async function ukiCartaPrepararRegaloCaja(d,{subtotal,envio,compatible}){
+ const branch=ukiMesaBranch(),id=d.cartaSolicitudRemotaId;
+ if(branch!=='serena'||!d.regaloCartaCandidatoV1||d.editando||ukiMarcaPedidoRomo(d))return null;
+ const canal={Delivery:'delivery',Retiro:'retiro','Consumo en local':'local'}[d.modalidad];
+ const token=await ukiCartaApiSesion();
+ const r=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',
+  headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+  body:JSON.stringify({action:'regalos-confirmar-carta',branch,id,claimToken:d.cartaReservaToken,
+   canal,subtotal,envio,compatible,variante:d.regaloCartaVarianteV1||null}),signal:AbortSignal.timeout(15000)});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok||!data.ok)throw Error(data.error||'No se confirmó el beneficio. Reintenta con este mismo pedido.');
+ return data.regalo??null;
+}
 function ukiCartaPedidoAceptadoEnCaja(r){
  if(!r?.id)return false;
  return S.pedidos.some(p=>p.suc===S.suc&&p.estado!=='Cancelado'&&String(p.cartaSolicitudRemotaId||'')===String(r.id));
@@ -2329,7 +2342,8 @@ async function ukiCartaVincularPedidoRegistrado(id){
   if(r?.estado==='aceptada')return aviso('La solicitud ya está confirmada en la bandeja. No se creó otro pedido.');
   const p=ukiCartaPedidoVinculable(r);
   if(!p)throw Error('No hay un único pedido activo con la reserva original. Revisa el comprobante o el historial. No vuelvas a ingresarlo.');
-  const data=await ukiCartaApiCambio(id,'aceptada','',{claimToken:p.cartaReservaToken,pedidoId:String(p.id)});
+  const data=await ukiCartaApiCambio(id,'aceptada','',{claimToken:p.cartaReservaToken,pedidoId:String(p.id),
+     ...((p.regaloPilotoV1||p.pagoDiferidoRegaloV1)?{totalPedido:p.subtotal+Number(p.envio||0)}:{})});
   if(data.id!==id||data.estado!=='aceptada'||String(data.pedido_interno)!==String(p.id))
    throw Error('No se pudo comprobar el vínculo. Actualiza Pedidos antes de repetir.');
   r.estado='aceptada';
@@ -2348,7 +2362,8 @@ async function ukiCartaConfirmarRespaldados(){
    if(!window.ukiCancelacionNubeLista?.()||r.branch!==ukiMesaBranch())break;
    try{
     const p=S.pedidos.find(p=>p.suc===S.suc&&p.estado!=='Cancelado'&&String(p.cartaSolicitudRemotaId||'')===String(r.id));
-    const extra=p?.cartaReservaToken?{claimToken:p.cartaReservaToken,pedidoId:String(p.id)}:{};
+    const extra=p?.cartaReservaToken?{claimToken:p.cartaReservaToken,pedidoId:String(p.id),
+     ...((p.regaloPilotoV1||p.pagoDiferidoRegaloV1)?{totalPedido:p.subtotal+Number(p.envio||0)}:{})}:{};
     await ukiCartaApiCambio(r.id,'aceptada','',extra);r.estado='aceptada';
     if(p&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true)
      void window.ukiQAConfirmPaymentMethodAfterSave?.({storeId:r.branch==='arica'?'uki:arica':'uki:serena',solicitudId:r.id,pedido:p});
@@ -2560,6 +2575,11 @@ function ukiCartaRemotaAbrir(id){
  D.cliente=String(r.cliente||D.cliente||'');D.telefono=String(r.telefono||D.telefono||'');
  D.codigoCliente=ukiCodigoWhatsApp(D.telefono)||D.codigoCliente||'';
  D.cartaSolicitudRemotaId=id; // vínculo exacto, evita confundir pedidos con el mismo código de 3 dígitos
+ if(r.branch==='serena'&&r.marca_carta!=='romo'&&r.regalo_piloto){
+  D.regaloCartaCandidatoV1={bienvenida:r.regalo_piloto.solicitaBienvenida===true,pagoDiferido:r.regalo_piloto.pagoDiferido===true,
+   firma:ukiFirmaItemsRegaloCarta(D)};
+  D.regaloCartaVarianteV1=['pollo','kanicama','vegetariano'].includes(r.regalo_piloto.variante)?r.regalo_piloto.variante:'';
+ }
  D.pagado=false;D.editando=null;
  ukiCartaRemotaActiva=id;ukiSolicitudWhatsAppActiva=null;ukiBorradorActivo=null;modoNuevo='whatsapp';
  S.vista='nuevo';S.msg='Verifica el WhatsApp, ajusta pedido y pagos en el formulario habitual; se aceptará al guardar.';

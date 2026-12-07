@@ -1186,6 +1186,23 @@ function ukiExportarPrecierres(){
    "-"+hoyLocal()+".csv",csv,"text/csv;charset=utf-8");
 }
 
+function ukiFirmaItemsRegaloCarta(d){
+ return JSON.stringify((d.items||[]).filter(x=>x.nombre).map(x=>[x.nombre,Number(x.cant),Number(x.precio),x.det||'']));
+}
+function ukiDescuentoRegaloGuardado(p){
+ return window.UkiRegalosCocinaV1?.confirmado(p)?.descuento||0;
+}
+function ukiSubtotalBorradorConRegalo(d,bruto){
+ const p=d?.editando?(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(d.editando)):null;
+ return bruto-ukiDescuentoRegaloGuardado(p);
+}
+function ukiPreferenciaRegaloCajaUI(d,bruto){
+ if(!d.regaloCartaCandidatoV1||d.editando||d.regaloCartaCandidatoV1.bienvenida||bruto<=30000||
+    d.regaloCartaCandidatoV1.firma!==ukiFirmaItemsRegaloCarta(d))return '';
+ return '<label>Si corresponden 12 piezas gratis, elige el relleno</label><select onchange="D.regaloCartaVarianteV1=this.value">'+
+  [['','Elige un relleno'],['pollo','Pollo'],['kanicama','Kanicama'],['vegetariano','Vegetariano']]
+   .map(([op,et])=>'<option value="'+op+'" '+(op===d.regaloCartaVarianteV1?'selected':'')+'>'+et+'</option>').join('')+'</select>';
+}
 function setModalidad(modalidad){
   D.modalidad=modalidad;
   if(modalidad!=="Delivery"){D.envio=0;D.envioPagadoOtroLocal=false;D.montoEnvioOtroLocal="";D.mixtoEnvio=false;D.pagosEnvio=[];}
@@ -1196,7 +1213,7 @@ function setEnvioManual(valor){
   const monto=D.modalidad==="Delivery"?D.envio:0;
   const sub=D.items.reduce((s,x)=>s+(Number(x.cant)||0)*(Number(x.precio)||0),0);
   const dl=$("pedidoEnvioVista"); if(dl) dl.textContent=fmt(monto);
-  const total=$("pedidoTotalVista"); if(total) total.textContent=fmt(sub+monto+ukiMontoPropina(D,sub));
+  const total=$("pedidoTotalVista"); if(total) total.textContent=fmt(ukiSubtotalBorradorConRegalo(D,sub)+monto+ukiMontoPropina(D,sub));
   const txt=$("pedidoEnvioAyuda");
   if(txt) txt.textContent=D.modalidad==="Delivery"?"Delivery seleccionado - "+fmt(monto)+" se suma al total":"Toca Delivery arriba para sumar envío";
 }
@@ -1820,8 +1837,9 @@ function ukiEdicionMantieneCobro(d,p){
  if(!d?.pagado||!p?.pagado||p.suc!==S.suc||Number(d.editando)!==Number(p.id)||
     p.estado==='Cancelado'||d.modalidad!==p.modalidad)return false;
  if(['cartaSolicitudRemotaId','seguimientoSolicitudId','localPagoExterno'].some(k=>String(d[k]||'')!==String(p[k]||'')))return false;
- const subtotal=d.items.reduce((s,i)=>s+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0);
- const envio=d.modalidad==='Delivery'?Number(d.envio):0,propina=ukiMontoPropina(d,subtotal);
+ const bruto=d.items.reduce((s,i)=>s+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0);
+ const subtotal=bruto-ukiDescuentoRegaloGuardado(p);
+ const envio=d.modalidad==='Delivery'?Number(d.envio):0,propina=ukiMontoPropina(d,bruto);
  if(subtotal!==Number(p.subtotal)||envio!==Number(p.envio||0)||propina!==Number(p.propina||0)||
     subtotal+envio+propina!==Number(p.total)||(propina>0&&d.medioPropina!==p.medioPropina))return false;
  if(ukiMontoProductosOtroLocal(d,subtotal)!==ukiMontoProductosOtroLocal(p,subtotal)||
@@ -2496,8 +2514,9 @@ function vNuevo(){
    ukiMarcaNuevoPedidoUI('romo',romoManual.busy)+ukiNuevoModosIngresoUI(romoManual)+ukiNuevoAccionesUI(romoManual)+ukiRomoManualSecciones(romoManual);
   if(!D.fecha) nuevoDraft();
   const retiro=ukiRetiroModo();
-  const sub=D.items.reduce((a,i)=>a+(i.cant||0)*(i.precio||0),0);
-  const envio=D.modalidad==="Delivery"?D.envio:0; const propina=ukiMontoPropina(D,sub); const total=sub+envio+propina;
+  const brutoRegalo=D.items.reduce((a,i)=>a+(i.cant||0)*(i.precio||0),0);
+  const sub=ukiSubtotalBorradorConRegalo(D,brutoRegalo);
+  const envio=D.modalidad==="Delivery"?D.envio:0; const propina=ukiMontoPropina(D,brutoRegalo); const total=sub+envio+propina;
   const cli=getCliente(D.cliente,D.codigoCliente,D.telefono);
   const ventasCli=cli?ventasValidas(cli):0;
   const revisandoSolicitud=!D.editando&&!!(D.cartaSolicitudRemotaId||ukiSolicitudWhatsAppActiva);
@@ -2523,8 +2542,9 @@ function vNuevo(){
   ${retiro?ukiRetiroRapidoUI(total)+ukiRetiroRapidoPagoUI(total):`${ukiNuevoPanelCliente(`${entregaUI}${modoNuevo==="manual"?`<div class="mini-help"><b>🔢 Número visible: ${esc(ukiFolioBorrador())}</b><p class="muted" style="margin:6px 0 0">${D.editando?"Este número ya pertenece al pedido y no cambiará.":"El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código."}</p></div>`:`<div class="mini-help"><b>${esc(ukiFolioBorrador())}</b> · Identificador visible del turno.</div>`}${D.codigoCarta&&esMensajeCartaUki(D.texto||"")?`<div style="padding:10px;background:var(--bg);border-radius:10px"><b>📋 Carta #${esc(D.codigoCarta)}</b><p class="muted" style="margin:5px 0 0">Código original detectado automáticamente desde el pedido de la carta. No se escribe ni se modifica aquí.</p></div>`:modoNuevo!=="manual"?`<label>Código de la carta (solo si existe)</label><input value="${esc(D.codigoCarta||"")}" placeholder="Se detecta al procesar WhatsApp" oninput="D.codigoCarta=this.value.trim()" inputmode="text"><p class="muted">Si el pedido llegó desde la carta digital, pega su mensaje completo para detectar el código automáticamente.</p>`:""}<label>Código del cliente · últimos 4 dígitos del WhatsApp</label><input id="ukiCodigoAuto" value="${esc(ukiCodigoWhatsApp(D.telefono)||D.codigoCliente||"")}" placeholder="Automático al escribir WhatsApp" readonly inputmode="numeric"><p class="muted">Se calcula automáticamente. Para identificarlo y buscarlo usa también su nombre o el WhatsApp completo.</p><label>Fecha y hora</label><input type="datetime-local" value="${D.fecha}" oninput="D.fecha=this.value"><label>Cliente (no se autocompleta con total)</label><input value="${esc(D.cliente)}" placeholder="Ej: Camila Rojas" oninput="D.cliente=this.value">${cli?`<div style="margin-top:8px;padding:8px;background:#fff1e0;border-radius:8px"><b>${esc(cli.nombre)}</b> tiene <b>${ventasCli}/10</b> timbres ${ventasCli>=6?'<span class="tag" style="background:var(--ok);color:#fff">Puede canjear 12 piezas!</span>':''} ${ventasCli>=10?'<span class="tag" style="background:#111;color:#fff">Puede canjear 36+2 korokes!</span>':''}<div class="tarjeta" style="margin-top:6px">${Array.from({length:10},(_,i)=>`<div class="timbre ${i<ventasCli?'lleno':''} ${i===5||i===9?'premio':''}">${i<ventasCli?'✓':i+1}</div>`).join("")}</div></div>`:"<p class='muted'>Nuevo cliente - empezará con 1 timbre</p>"}<label>📱 WhatsApp / Teléfono</label><input value="${esc(D.telefono)}" placeholder="+56 9 1234 5678" oninput="D.telefono=this.value;D.codigoCliente=ukiCodigoWhatsApp(D.telefono);const cod=document.getElementById('ukiCodigoAuto');if(cod)cod.value=D.codigoCliente" onchange="D.telefono=this.value;render()" inputmode="tel">`)}
   ${ukiNuevoPanelProductos(ukiProductoAgregadoMensaje()+ukiNuevoFilasProductos(D.items.map((i,k)=>({i,k})).filter(({i})=>i.nombre),'delItem')+
    (modoNuevo==='manual'&&!revisandoSolicitud?ukiResumenPiezasSeleccionManual()+ukiProductoManualUI()+ukiCatalogoManualUI():ukiProductoManualUI())+
-   ukiNuevoResumenTotales({sub,envio,propina,total,extra:`<div class="row"><span>Este pedido da</span><b>${D.productosPagadosOtroLocal?"Pago registrado en otro local":"⭐ +1 timbre"}</b></div>`}))}
-  ${ukiPropinaUI(sub)}
+   ukiPreferenciaRegaloCajaUI(D,brutoRegalo)+
+   ukiNuevoResumenTotales({sub,envio,propina,total,extra:`${brutoRegalo>sub?row('Descuento regalo',fmt(brutoRegalo-sub)):''}<div class="row"><span>Este pedido da</span><b>${D.productosPagadosOtroLocal?"Pago registrado en otro local":"⭐ +1 timbre"}</b></div>`}))}
+  ${ukiPropinaUI(brutoRegalo)}
   <div class="card"><h2>3 · Pago del pedido</h2><p class="muted">Si todavía no han pagado, no marques la confirmación. El pedido quedará registrado por cobrar.</p>
     ${romoPagoNormal?'':`    <div style="padding:12px;margin-bottom:14px;background:var(--bg);border-radius:12px">
       <h3 style="margin:0 0 6px">${D.pagado?"Cobro confirmado en Uki":"Cobro por confirmar en Uki"}</h3>
@@ -2798,7 +2818,7 @@ async function ukiRectificarPagoEnEdicion(original,d){
    if(cobraAqui&&!ukiRevisionBancoBorradorValidaQA(d,original))
     return ukiMensajeRectificacionEdicion(d,'Si queda una transferencia, confirma que el abono entró al banco.',true);
    const firmado=JSON.stringify(original),draftFirmado=JSON.stringify({...d,rectificacionMensaje:null,rectificacionError:null});
-   const sub=d.items.reduce((n,i)=>n+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0);
+   const sub=ukiSubtotalBorradorConRegalo(d,d.items.reduce((n,i)=>n+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0));
    const montoEnvio=d.modalidad==='Delivery'?Number(d.envio):0;
    const repartoIncompleto=ukiComponentesReparablesRectificacion(original).length>0;
    if((d.pagado!==Boolean(original.pagado)&&!cobraAqui&&!repartoIncompleto)||sub!==Number(original.subtotal)||montoEnvio!==Number(original.envio||0)||d.modalidad!==original.modalidad||
@@ -3059,7 +3079,9 @@ function ukiAgregarACuenta(id){
 }
 function ukiDetalleCuentaTexto(p){
  if(!p||p.suc!==S.suc)return "";
- const sub=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
+ const bruto=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
+ const descuento=ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
+ const regalo=window.UkiRegalosCocinaV1?.confirmado(p);
  const delivery=p.modalidad==="Delivery"?Math.max(0,Number(p.envio)||0):0;
  const tip=Number(p.propina)||0;
  const total=sub+delivery+tip;
@@ -3076,6 +3098,8 @@ function ukiDetalleCuentaTexto(p){
    rows.push(cant+" x "+x.nombre+" · "+fmt(cant*unit)+" ("+fmt(unit)+" c/u)");
    if(x.detalle)rows.push("  "+x.detalle);
  }
+ if(regalo?.nombre)rows.push(regalo.nombre+' · '+fmt(0));
+ if(descuento)rows.push('Descuento regalo: −'+fmt(descuento));
  rows.push("--------------------------","Subtotal: "+fmt(sub));
  if(delivery)rows.push("Delivery: "+fmt(delivery));
  rows.push("Propina opcional: "+fmt(tip)+(tip>0?" · "+String(p.medioPropina||"Efectivo"):""));
@@ -3089,7 +3113,9 @@ function ukiDetalleCuentaTexto(p){
  return rows.filter(x=>x!==undefined&&x!==null&&x!=="").join("\n");
 }
 function ukiDetalleCuentaVista(p){
- const sub=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
+ const bruto=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
+ const descuento=ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
+ const regalo=window.UkiRegalosCocinaV1?.confirmado(p);
  const envio=p.modalidad==="Delivery"?Number(p.envio)||0:0;
  const tip=Number(p.propina)||0;
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
@@ -3100,6 +3126,8 @@ function ukiDetalleCuentaVista(p){
    (p.mesaReferencia?'<p class="muted">Referencia: '+esc(p.mesaReferencia)+'</p>':"")+
    (p.productos||[]).map(x=>row((Number(x.cantidad)||0)+' × '+String(x.nombre||"")+
       (x.detalle?' · '+x.detalle:'')+' ('+fmt(x.precioUnit)+' c/u)',fmt((Number(x.cantidad)||0)*(Number(x.precioUnit)||0)))).join("")+
+   (regalo?.nombre?row(regalo.nombre,fmt(0)):"")+
+   (descuento?row("Descuento regalo","−"+fmt(descuento)):"")+
    row("Subtotal",fmt(sub))+
    (envio?row("Envío",fmt(envio)):"")+
    row("Propina opcional"+(tip>0?" · "+String(p.medioPropina||"Efectivo"):""),fmt(tip))+
@@ -4161,7 +4189,7 @@ function ukiLineasPago(p,tipo,monto){
 }
 // Cobros por local: el dinero recibido y el reparto son controles independientes.
 function ukiAjustarPagoPorLocal(valor){
- const sub=D.items.filter(x=>x.nombre).reduce((n,x)=>n+(Number(x.cant)||0)*(Number(x.precio)||0),0);
+ const sub=ukiSubtotalBorradorConRegalo(D,D.items.filter(x=>x.nombre).reduce((n,x)=>n+(Number(x.cant)||0)*(Number(x.precio)||0),0));
  const envio=D.modalidad==="Delivery"?Math.max(0,Number(D.envio)||0):0;
  const total=sub+envio;
  if(String(valor).trim()===""||!Number.isSafeInteger(Number(valor))||Number(valor)<0||Number(valor)>total){
@@ -5267,19 +5295,19 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
  return String(order?.medioPropina||'').trim().toLowerCase()==='transferencia'?value:0;
 }
  function ukiSeguimientoImportesCajaQA(p){
-  const sub=Array.isArray(p?.items)?
-   p.items.filter(x=>x.nombre).reduce((sum,x)=>sum+Number(x.cant)*Number(x.precio),0):
-   Number(p?.subtotal);
+  const bruto=Array.isArray(p?.items)?p.items.filter(x=>x.nombre)
+   .reduce((sum,x)=>sum+Number(x.cant)*Number(x.precio),0):Number(p?.subtotal)+ukiDescuentoRegaloGuardado(p);
+  const sub=Array.isArray(p?.items)?ukiSubtotalBorradorConRegalo(p,bruto):Number(p?.subtotal);
   const envio=p?.modalidad==='Delivery'?Number(p.envio):0;
   const total=sub+envio;
   if(!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(envio)||envio<0||
-     !Number.isSafeInteger(total)||(p.total!==undefined&&Number(p.total)!==total))
+     !Number.isSafeInteger(total)||(p.total!==undefined&&Number(p.total)!==total+((p.regaloPilotoV1||p.pagoDiferidoRegaloV1)?Number(p.propina)||0:0)))
    return null;
   const pedido={...p,subtotal:sub,envio,total};
   if(ukiErrorDistribucionPago(pedido,sub,envio))return null;
   const lines=[...ukiLineasPago(pedido,'productos',sub),...ukiLineasPago(pedido,'envio',envio)];
   if(lines.some(x=>!Number.isSafeInteger(x.monto)||x.monto<=0))return null;
-  const tip=seguimientoPropinaTransferenciaQA(p,sub);
+  const tip=seguimientoPropinaTransferenciaQA(p,bruto);
   if(tip===null)return null;
   const montoTransferencia=lines.filter(x=>String(x.medio||'').trim().toLowerCase()==='transferencia')
    .reduce((sum,x)=>sum+x.monto,0)+tip;
@@ -6544,10 +6572,12 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     aviso("Ya existe un pedido con ese codigo de carta en esta sucursal.");return;
   }
   if(!D.items.filter(x=>x.nombre).length){aviso("Agrega producto");return;}
-  let sub=D.items.filter(x=>x.nombre).reduce((a,i)=>a+i.cant*i.precio,0); 
-  const envio=D.modalidad==="Delivery"?D.envio:0; 
-  const propina=ukiMontoPropina(D,sub);
-  if(!ukiPropinaConfigurada(D,sub)){aviso("La propina debe ser un monto válido (o selecciona Sin propina).");return;}
+  const brutoRegalo=D.items.filter(x=>x.nombre).reduce((a,i)=>a+i.cant*i.precio,0);
+  let sub=ukiSubtotalBorradorConRegalo(D,brutoRegalo);
+  if(sub<0){aviso('El subtotal no puede ser menor que el descuento ya aplicado. Revisa la cuenta original.');return;}
+  const envio=D.modalidad==="Delivery"?D.envio:0;
+  const propina=ukiMontoPropina(D,brutoRegalo);
+  if(!ukiPropinaConfigurada(D,brutoRegalo)){aviso("La propina debe ser un monto válido (o selecciona Sin propina).");return;}
   if(propina>0&&!MEDIOS.filter(m=>!APPS.includes(m)).includes(D.medioPropina)){aviso("Selecciona un medio válido para la propina.");return;}
   if(D.editando&&propina>0&&(S.propinas||[]).some(x=>
     x.suc===S.suc&&Number(x.pedidoId)===Number(D.editando)&&x.origen==="manual")){
@@ -6559,7 +6589,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     if(!Number.isFinite(km)||km<=0||km>1000){aviso("Kilómetros inválidos. Escribe, por ejemplo, 4,5 o deja el campo vacío.");return;}
   }
   const kmRecorrido=ukiKmRecorridoBorrador();
-  const datosPago=ukiDatosPago(D,sub);
+  let datosPago=ukiDatosPago(D,sub);
   if((D.productosPagadosOtroLocal||D.envioPagadoOtroLocal)&&!String(D.localPagoExterno||"").trim()){
     aviso("Indica qué local recibió el pago de los productos o el delivery.");return;
   }
@@ -6681,6 +6711,11 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     }
     return;
   }
+  let regaloCartaConfirmado=null;
+  const candidatoRegalo=D.regaloCartaCandidatoV1&&!ukiMarcaPedidoRomo(D)&&S.suc==='Uki La Serena';
+  if(candidatoRegalo&&D.pagado){
+   aviso('Guarda este pedido por cobrar. Confirma el abono desde el pedido guardado con su total definitivo.');return;
+  }
   // Exclusión mutua central ANTES de añadir la venta. Si no confirma, no
   // incrementamos el contador ni tocamos caja. Sin cambio para pedidos manuales.
   if(D.cartaSolicitudRemotaId){
@@ -6702,6 +6737,17 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     if(!window.ukiCancelacionNubeLista?.()){
      aviso('La solicitud quedó reservada, pero cambió la nube. Recarga y concilia antes de continuar; no crees otro pedido.');return;
     }
+    if(candidatoRegalo){
+     const compatible=D.regaloCartaCandidatoV1.firma===ukiFirmaItemsRegaloCarta(D)&&
+      !D.productosPagadosOtroLocal&&!D.envioPagadoOtroLocal&&!(D.mixtoProductos||D.mixtoEnvio);
+     regaloCartaConfirmado=await ukiCartaPrepararRegaloCaja(D,{subtotal:brutoRegalo,envio,compatible});
+     if(firmaAntesReserva!==JSON.stringify({sucursal:S.suc,datos:D})||!window.ukiCancelacionNubeLista?.()){
+      aviso('La solicitud cambió mientras se confirmó el beneficio. Revisa este mismo pedido antes de repetir.');return;
+     }
+     const descuento=regaloCartaConfirmado?.descuento??0;
+     if(!Number.isSafeInteger(descuento)||descuento<0||descuento>sub)throw Error('No se pudo confirmar el descuento.');
+     sub-=descuento;total-=descuento;datosPago=ukiDatosPago(D,sub);
+    }
    }catch(e){
     aviso('No se registró ninguna venta: '+String(e?.message||e)+
      ' Revisa la solicitud original, no la ingreses manualmente.');return;
@@ -6710,8 +6756,10 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   const {numero:numeroTurno,clave:turnoClave}=ukiTurnoFolioActual();
   const idNuevo=S.nextId++;
   const nuevoPedido={id:idNuevo,numeroTurno,turnoClave,suc:S.suc,fechaISO:D.fecha,registradoEn:Date.now(),...(D.retiroRapido?{retiroRapido:true,cocinaMinutos:D.cocinaMinutos??null,salsasIncluidasRetiro:ukiRetiroSeleccionSalsas().filter(x=>x.cantidad>0)}:{}),cliente:D.cliente,telefono:D.telefono||"",codigoCarta:D.codigoCarta||"",codigoCliente:D.codigoCliente||"",cartaSolicitudRemotaId:String(D.cartaSolicitudRemotaId||""),cartaReservaToken:String(D.cartaReservaToken||""),qrSolicitudes:Array.isArray(D.qrSolicitudes)?[...new Set(D.qrSolicitudes)]:[],sucursalCarta:D.sucursalCarta||"",mesaReferencia:D.modalidad==="Consumo en local"?String(D.mesaReferencia||"").trim():"",modalidad:D.modalidad,envio:envio,kmRecorrido,medio:D.medio,medioEnvio:D.medioEnvio,...datosPago,pagado:D.pagado,estado:"Pendiente",productos:D.items.filter(x=>x.nombre).map(x=>({nombre:x.nombre,cantidad:x.cant,precioUnit:x.precio,detalle:x.det,...ukiDatosCatalogoItem(x)})),total:total,subtotal:sub,propina:propina,propinaModo:D.propinaModo,medioPropina:D.medioPropina,textoOriginal:D.texto,esPremio:false};
-  if(ukiMarcaPedidoRomo(D)){
-   nuevoPedido.marcaCarta='romo';
+   if(regaloCartaConfirmado)nuevoPedido.regaloPilotoV1=regaloCartaConfirmado;
+  if(candidatoRegalo&&D.regaloCartaCandidatoV1.pagoDiferido)nuevoPedido.pagoDiferidoRegaloV1=true;
+   if(ukiMarcaPedidoRomo(D)){
+    nuevoPedido.marcaCarta='romo';
    if(D.cartaSolicitudRemotaId&&envio>=1300&&D.tarifaCartaConRecargo===envio)nuevoPedido.tarifaCartaConRecargo=envio;
   }
   if(nuevoPedido.marcaCarta==='romo')filtroMarcaPedidos='todas';
@@ -7960,10 +8008,10 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261204-cierre-pedido-respaldado-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261207-regalos-caja" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=retiro-por-cobrar-20261126"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>

@@ -195,7 +195,7 @@ function seguimientoDistribucionRealQA(order){
  const env=order.modalidad==='Delivery'?Number(order.envio):0;
  const total=sub+env;
  if(!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(env)||env<0||
-  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total)return null;
+  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total+((order.regaloPilotoV1||order.pagoDiferidoRegaloV1)?Number(order.propina)||0:0))return null;
  const external=(flag,value,limit)=>{
   if(!flag)return 0;
   if(value===undefined||value===null||value==='')return limit;
