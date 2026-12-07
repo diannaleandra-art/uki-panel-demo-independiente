@@ -308,8 +308,8 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
-<script src="./uki-regalos-cocina-v1.js?v=20261207-v1"></script>
-<script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-v1"></script>
+<script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
+<script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
@@ -3524,8 +3524,9 @@ function ukiRegaloCuentaBloqueaV1(p){
  return !!p&&(ukiRegaloCuentaEnCursoV1===p||ukiRegaloCuentaDudaV1.has(p));
 }
 function ukiRegaloCuentaDisponibleV1(p){
- return S.suc==='Uki La Serena'&&typeof ukiRegalosCuentaDisponibleV1!=='undefined'&&ukiRegalosCuentaDisponibleV1&&
-  window.UkiRegalosCuentaPanelV1?.admisible(p)===true&&!ukiMarcaPedidoRomo(p)&&esDelPeriodo(p)&&
+ return ['Uki La Serena','Uki Regimiento Arica'].includes(S.suc)&&typeof ukiRegalosCuentaDisponibleV1!=='undefined'&&
+  (ukiMarcaPedidoRomo(p)?ukiRegalosCuentaRomoDisponibleV1:ukiRegalosCuentaDisponibleV1)&&
+  window.UkiRegalosCuentaPanelV1?.admisible(p)===true&&esDelPeriodo(p)&&
   !ukiCierreConfirmadoPedido(p);
 }
 function ukiRegaloCuentaUIV1(p){
@@ -3571,7 +3572,7 @@ async function ukiPrepararBeneficioCuentaV1(id,opciones){
  let body;
  try{body=api.solicitud(p,{...opciones,mesa:ukiMesaNumeroReferencia(p.mesaReferencia)});}
  catch(e){return aviso(e.message);}
- const firma=JSON.stringify(p),vigente=()=>S===estadoInicial&&S.suc==='Uki La Serena'&&
+ const firma=JSON.stringify(p),vigente=()=>S===estadoInicial&&S.suc===p.suc&&
   (S.pedidos||[]).includes(p)&&!p.pagado&&p.estado==='Pendiente'&&window.ukiCancelacionNubeLista?.()===true;
  ukiRegaloCuentaEnCursoV1=p;
  try{
@@ -6911,7 +6912,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     return;
   }
   let regaloCartaConfirmado=null;
-  const candidatoRegalo=D.regaloCartaCandidatoV1&&!ukiMarcaPedidoRomo(D)&&S.suc==='Uki La Serena';
+  const candidatoRegalo=D.regaloCartaCandidatoV1&&['Uki La Serena','Uki Regimiento Arica'].includes(S.suc);
   if(candidatoRegalo&&D.pagado){
    aviso('Guarda este pedido por cobrar. Confirma el abono desde el pedido guardado con su total definitivo.');return;
   }
@@ -8207,7 +8208,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261207-regalos-mesas-caja" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261207-regalos-sucursales" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>

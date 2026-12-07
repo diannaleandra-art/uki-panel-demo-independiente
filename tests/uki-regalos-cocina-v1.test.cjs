@@ -39,8 +39,10 @@ test('la función del panel que alimenta Cocina muestra el regalo confirmado una
  assert.match(cocina,/const detalle=deps\.comanda\(p\)/);
 });
 
-test('no muestra regalos de borradores, otras marcas, Regimiento o pedidos cancelados',()=>{
- for(const q of [{...p,suc:'Uki Regimiento Arica'},{...p,marcaCarta:'romo'},{...p,estado:'Cancelado'},
+test('muestra sólo regalos confirmados de sucursales Uki, incluidas las compras Romo de la caja compartida',()=>{
+ assert.match(comando({...p,suc:'Uki Regimiento Arica'}),/REGALO/);
+ assert.match(comando({...p,marcaCarta:'romo'}),/REGALO/);
+ for(const q of [{...p,suc:'Otro local'},{...p,estado:'Cancelado'},
   {...p,esPremio:true},{...p,regaloPilotoV1:{...p.regaloPilotoV1,estado:'borrador'}},
   {...p,regaloPilotoV1:{...p.regaloPilotoV1,regalo:{precio:1,variante:'vegetariano'}}}]){
   assert.doesNotMatch(comando(q),/REGALO/);

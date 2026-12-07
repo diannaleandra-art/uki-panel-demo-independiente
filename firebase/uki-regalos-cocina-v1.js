@@ -2,7 +2,7 @@
 'use strict';
 const rellenos=Object.freeze({pollo:'Pollo',kanicama:'Kanicama',vegetariano:'Vegetariano'});
 function confirmado(p){
- if(p?.suc!=='Uki La Serena'||p.marcaCarta==='romo'||p.estado==='Cancelado'||p.esPremio)return null;
+ if(!['Uki La Serena','Uki Regimiento Arica'].includes(p?.suc)||p.estado==='Cancelado'||p.esPremio)return null;
  const b=p.regaloPilotoV1;
  if(b?.version!==1||b.estado!=='confirmado')return null;
  if(b.tipo==='5-porciento'){

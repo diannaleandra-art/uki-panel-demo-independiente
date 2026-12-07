@@ -5,7 +5,7 @@ const varianteValida=x=>x==null||['pollo','kanicama','vegetariano'].includes(x);
 const clp=x=>Number.isSafeInteger(x)&&x>=0&&x<=100000000;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function admisible(p){
- return !!p&&p.suc==='Uki La Serena'&&p.marcaCarta!=='romo'&&p.estado==='Pendiente'&&p.pagado===false&&
+ return !!p&&['Uki La Serena','Uki Regimiento Arica'].includes(p.suc)&&p.estado==='Pendiente'&&p.pagado===false&&
  !p.esPremio&&!p.regaloPilotoV1&&!p.regaloCuentaConfirmadaV1&&!p.cartaSolicitudRemotaId&&!p.seguimientoSolicitudId&&
  !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&!p.transferenciaManualQA&&!p.ajusteCobroPendiente&&
  !(p.pagosProductos||[]).length&&!(p.pagosEnvio||[]).length&&
@@ -30,14 +30,14 @@ function solicitud(p,{sinPago,manualSinPromos,tieneOtroBeneficio,variante,mesa}=
  // Petición de bienvenida del pedido previo: no superponer otro beneficio.
  const otro=tieneOtroBeneficio===true||/\*BENEFICIO CLIENTE NUEVO\*/i.test(String(p.textoOriginal||''));
  if(subtotal>30000&&!otro&&!variante)throw Error('Elige pollo, kanicama o vegetariano.');
- return {sinPago:true,numero:p.id,registradoEn:p.registradoEn,canal,subtotal,envio,
+ return {sinPago:true,...(p.marcaCarta==='romo'?{marca:'romo'}:{}),numero:p.id,registradoEn:p.registradoEn,canal,subtotal,envio,
   variante:variante||null,manualSinPromos:manualSinPromos===true,tieneOtroBeneficio:otro,
   mesa:idsRondas.length?mesa:null,idsRondas,items};
 }
 function cambios(p,body,r){
  const id=r?.id,beneficio=r?.beneficio,n=r?.subtotalNeto;
  const idValido=body.idsRondas.length?(typeof id==='string'&&id.startsWith('mesa:')&&uuid.test(id.slice(5))):
-  id==='caja:serena:'+body.numero+':'+body.registradoEn;
+  id==='caja:'+(body.marca==='romo'?'romo':p.suc==='Uki Regimiento Arica'?'arica':'serena')+':'+body.numero+':'+body.registradoEn;
  if(!admisible(p)||!idValido||r.subtotal!==body.subtotal||r.envio!==body.envio||!clp(n)||n>body.subtotal||
     (beneficio!==null&&(!beneficio||beneficio.version!==1||beneficio.estado!=='confirmado')))
   throw Error('No se comprobó el beneficio. No se cambió el total.');

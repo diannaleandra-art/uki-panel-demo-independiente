@@ -21,7 +21,9 @@ test('la clasificación no puede venir de otra cuenta ni cambiar importes',()=>{
  const b=ui.solicitud(p,opciones);
  assert.throws(()=>ui.cambios(p,b,{id:clave+'0',subtotal:19000,envio:3200,subtotalNeto:18050,beneficio:cinco}),/No se comprobó/);
  assert.throws(()=>ui.cambios(p,b,{id:clave,subtotal:19000,envio:3200,subtotalNeto:17000,beneficio:cinco}),/No coincide/);
- for(const t of [{...p,marcaCarta:'romo'},{...p,suc:'Uki Regimiento Arica'},
+ assert.equal(ui.solicitud({...p,marcaCarta:'romo'},opciones).marca,'romo');
+ assert.equal(ui.admisible({...p,suc:'Uki Regimiento Arica'}),true);
+ for(const t of [{...p,suc:'Otro local'},
   {...p,cartaSolicitudRemotaId:'carta-confirmada'},{...p,pagosProductos:[{medio:'Transferencia'}]}])
    assert.equal(ui.admisible(t),false);
 });

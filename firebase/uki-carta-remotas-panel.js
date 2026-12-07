@@ -5,7 +5,7 @@
 const UKI_CARTA_REMOTAS_API='https://uki-sushi-pedidos.vercel.app/api/carta-solicitudes-live';
 const UKI_ROMO_EVENTOS_API='https://romos-sushi-panel.vercel.app/api/romo-bandeja-eventos';
 let ukiCartaRemotaActiva=null;
-let ukiRegalosCuentaDisponibleV1=false;
+let ukiRegalosCuentaDisponibleV1=false,ukiRegalosCuentaRomoDisponibleV1=false;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiRomoResumenSerena=[];
 let ukiRomoActivosSerena=[];
@@ -2252,7 +2252,7 @@ async function ukiCartaReservarRegistro(id,claimToken){
 }
 async function ukiPedirRegaloCuentaV1(body){
  const branch=ukiMesaBranch();
- if(branch!=='serena'||!ukiRegalosCuentaDisponibleV1)throw Error('El beneficio no está activo en esta sucursal.');
+ if(!['arica','serena'].includes(branch)||!(body.marca==='romo'?ukiRegalosCuentaRomoDisponibleV1:ukiRegalosCuentaDisponibleV1))throw Error('El beneficio no está activo en esta sucursal.');
  const token=await ukiCartaApiSesion();
  const response=await fetch(UKI_CARTA_REMOTAS_API,{
   method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -2265,13 +2265,13 @@ async function ukiPedirRegaloCuentaV1(body){
 }
 async function ukiCartaPrepararRegaloCaja(d,{subtotal,envio,compatible}){
  const branch=ukiMesaBranch(),id=d.cartaSolicitudRemotaId;
- if(branch!=='serena'||!d.regaloCartaCandidatoV1||d.editando||ukiMarcaPedidoRomo(d))return null;
+ if(!['arica','serena'].includes(branch)||!d.regaloCartaCandidatoV1||d.editando)return null;
  const canal={Delivery:'delivery',Retiro:'retiro','Consumo en local':'local'}[d.modalidad];
  const token=await ukiCartaApiSesion();
  const r=await fetch(UKI_CARTA_REMOTAS_API,{method:'PATCH',cache:'no-store',
   headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
   body:JSON.stringify({action:'regalos-confirmar-carta',branch,id,claimToken:d.cartaReservaToken,
-   canal,subtotal,envio,compatible,variante:d.regaloCartaVarianteV1||null}),signal:AbortSignal.timeout(15000)});
+   canal,subtotal,envio,compatible,...(ukiMarcaPedidoRomo(d)?{marca:'romo'}:{}),variante:d.regaloCartaVarianteV1||null}),signal:AbortSignal.timeout(15000)});
  const data=await r.json().catch(()=>({}));
  if(!r.ok||!data.ok)throw Error(data.error||'No se confirmó el beneficio. Reintenta con este mismo pedido.');
  return data.regalo??null;
@@ -2427,7 +2427,8 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
     ukiRomoResumenSerena=[];ukiRomoActivosSerena=[];ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
    }
    ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
-   ukiRegalosCuentaDisponibleV1=branch==='serena'&&data.regalosCuentaDisponible===true;
+   ukiRegalosCuentaDisponibleV1=data.regalosCuentaDisponible===true;
+   ukiRegalosCuentaRomoDisponibleV1=branch==='serena'&&data.regalosCuentaRomoDisponible===true;
    if(incluirRomo&&!ukiRomoCajaUnicaActiva){
     ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
     ukiRomoActivosSerena=ukiRomoResumenDeLaSerena(romo,branch,'aceptada');
@@ -2590,7 +2591,7 @@ function ukiCartaRemotaAbrir(id){
  D.cliente=String(r.cliente||D.cliente||'');D.telefono=String(r.telefono||D.telefono||'');
  D.codigoCliente=ukiCodigoWhatsApp(D.telefono)||D.codigoCliente||'';
  D.cartaSolicitudRemotaId=id; // vínculo exacto, evita confundir pedidos con el mismo código de 3 dígitos
- if(r.branch==='serena'&&r.marca_carta!=='romo'&&r.regalo_piloto){
+ if(r.branch===ukiMesaBranch()&&r.regalo_piloto){
   D.regaloCartaCandidatoV1={bienvenida:r.regalo_piloto.solicitaBienvenida===true,pagoDiferido:r.regalo_piloto.pagoDiferido===true,
    firma:ukiFirmaItemsRegaloCarta(D)};
   D.regaloCartaVarianteV1=['pollo','kanicama','vegetariano'].includes(r.regalo_piloto.variante)?r.regalo_piloto.variante:'';
