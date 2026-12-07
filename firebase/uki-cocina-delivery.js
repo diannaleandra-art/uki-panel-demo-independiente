@@ -39,6 +39,10 @@
   const escapar=deps.esc;
   const hab=()=>habilitada(deps.sucursal())&&!root.UkiContextoSerena?.enabled;
   const contexto=()=>({sucursal:deps.sucursal(),periodo:deps.periodo,esRomo:deps.esRomo,esTransferencia:deps.esTransferencia});
+  const impresora=root.ukiCrearImpresionCocina?.({...deps,
+   enCocina:()=>hab()&&tipo==='cocina',
+   elegible:p=>vista(p,contexto())==='cocina'&&!deps.comandaBloqueada?.(p)
+  });
   const azul=(label,action,id)=>'<button type="button" class="sm ok" '+(guardando?'disabled ':'')+'onclick="window.ukiCocinaDelivery.actuar('+id+',\''+action+'\')">'+label+'</button>';
   function pestanas(){
    if(!hab())return '';
@@ -74,6 +78,7 @@
    const listos=tipo==='cocina'?deps.pedidos().filter(p=>vista(p,ctx)==='retiro'):[];
    const pendientes=deps.pedidos().filter(p=>puedeOperar(p,ctx)&&bloqueaPago(p,ctx.esTransferencia)).length;
    return pestanas()+'<div class="section-head"><h2>'+(tipo==='cocina'?'Cocina':'Delivery')+' · '+escapar(ctx.sucursal)+'</h2><p>'+(ctx.sucursal===SUCURSAL?'Uki y Romo · Caja compartida':'Pedidos de esta sucursal')+'</p></div>'+
+    (tipo==='cocina'&&impresora?impresora.html():'')+
     (!deps.sincronizado()?'<p class="card" role="status">Esperando la sincronización. No cambies el estado hasta que vuelva la conexión.</p>':'')+
     (tipo==='cocina'&&pendientes?'<p class="muted">'+pendientes+' pedido(s) con transferencia por verificar en Pedidos. Aún no pasan a cocina.</p>':'')+
     (lista.map(p=>tarjeta(p,tipo)).join('')||'<p class="card">No hay pedidos en esta vista.</p>')+
@@ -108,6 +113,6 @@
     if(!ok){if(p[CAMPO]===n){if(anterior)p[CAMPO]=anterior;else delete p[CAMPO];}return;}
    }finally{guardando=false;deps.render();}
   }
-  return {pestanas,render,abrir,actuar,reiniciar:()=>{tipo='';}};
+  return {pestanas,render,abrir,actuar,accionImpresora:event=>impresora?.accion(event),reiniciar:()=>{tipo='';}};
  };
 })(typeof window!=='undefined'?window:globalThis);

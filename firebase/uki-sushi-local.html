@@ -307,7 +307,8 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
-<script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
+<script src="./uki-impresion-cocina.js?v=20261207-impresora-v1"></script>
+<script src="./uki-cocina-delivery.js?v=20261207-impresora-v1"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
@@ -6239,6 +6240,7 @@ function vPedidos(){
     sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
     esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
     comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
+    comandaBloqueada:ukiRegaloCuentaBloqueaV1,imprimir:ukiImprimirDocumentoPedido,
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,ocupado:()=>!!window.ukiEstadoGuardadoPedido?.ocupado(),
     responsable:ukiTimbreResponsableActual,guardar:guardarEnLocalStorage,
     entregar:ukiMarcarPedidoEntregado,render,aviso,esc
