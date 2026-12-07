@@ -284,6 +284,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
+<script src="./uki-regalos-cocina-v1.js?v=20261207-v1"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
@@ -3288,7 +3289,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,window.UkiRegalosCocinaV1?.lineaCocina(p),ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -6182,6 +6183,9 @@ function vPedidos(){
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
     ${ukiPedidoProductosCompartidos(p.productos||[])}
+    ${(()=>{const b=window.UkiRegalosCocinaV1?.confirmado(p);return b?.nombre?
+     '<p class="mini-help">🎁 '+esc(b.nombre)+' · '+fmt(0)+'</p>':b?.descuento?
+     '<p class="mini-help">5% de descuento aplicado · −'+fmt(b.descuento)+'</p>':'';})()}
     ${p.envio?row('Delivery',fmt(p.envio)):''}
     ${p.modalidad==="Delivery"?row("Kilómetros del recorrido",ukiKmTexto(p)):''}
     ${ukiPropinaVisiblePedido(p)>0?row("Propina voluntaria",fmt(ukiPropinaVisiblePedido(p))):''}
