@@ -284,6 +284,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
+<script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v1"></script>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
@@ -880,6 +881,7 @@ async function salirSuc(){
  if(ukiSolicitudWhatsAppActiva)ukiWhatsAppPausarRevision();
  if(S.suc){const ok=await guardarEnLocalStorage();if(!ok)return;await colaGuardado;}
  window.ukiMetricasCarta?.reset();
+ window.ukiLiquidacionRepartidor?.reset();
  if(typeof ukiRomoCerrarSesionSerena==='function')ukiRomoCerrarSesionSerena();
  revisionGuardado++;claveSesion=null;saltSesion=null;sucursalSesion=null;
  cargarDesdeLocalStorage();nuevoDraft();
@@ -4903,7 +4905,12 @@ function vMovimientos(){
   const cards=Array.from(tmp.children);
   const index={apps:1,delivery:2,gastos:3,repartidor:4,propinas:5,retiros:6,chica:7}[movimientoTab];
   const selected=cards[index];
-  return nav+(selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>');
+  const liquidacion=movimientoTab==='repartidor'?(window.ukiLiquidacionRepartidor?.html({
+    get:()=>S,folio:ukiReferenciaConCarta,render,save:guardarEnLocalStorage,
+    sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,
+    confirmar:(s,k,h)=>window.ukiConfirmarLiquidacionRepartidor?.(s,k,h)
+  })||''):'';
+  return nav+liquidacion+(selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>');
 }
 
 function vRegistros(){
@@ -8397,6 +8404,7 @@ window.ukiRegistrarRectificacionDelivery=async datos=>{
 };
 window.ukiConfirmarRetiroNube=(sucursal,id,valida)=>auto.confirmar(sucursal,estado=>
  estado?.suc===sucursal&&valida((estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id)));
+window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella)=>auto.confirmar(sucursal,estado=>estado?.suc===sucursal&&!!huella&&JSON.stringify(estado.liquidacionRepartidorV1?.semanas?.[key]?.pagada)===huella);
 window.ukiConfirmarGuardadoPago=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>{
  if(estado?.suc!==sucursal||!huella)return false;
  const pago=(estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id);
