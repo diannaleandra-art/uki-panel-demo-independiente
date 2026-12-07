@@ -172,12 +172,28 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
 </style>
 <style id="uki-cuenta-impresion">
 #ukiReciboImpresion{display:none}
+.uki-documentos{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fffaf5}
+.uki-documentos>h3{font-size:1rem;color:#542d17;margin:0 0 9px}
+.uki-documentos-lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.uki-documento{min-width:0;padding:10px;border:1px solid #e7d6c4;border-radius:11px;background:#fff}
+.uki-documento-cabecera{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;color:#332620}
+.uki-documento-cabecera strong{font-size:.92rem}
+.uki-documento-cabecera small{font-size:.77rem;color:#734322;font-weight:700}
+.uki-documento-acciones{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+#app .uki-documento-acciones button{margin:0;min-height:44px;min-width:48px;padding:6px 9px;font-weight:720}
+.uki-documento .uki-documento-vista{margin:7px 0 0}
+.uki-documento-vista>summary{cursor:pointer;padding:7px 0;color:#7c461f;font-size:.84rem;font-weight:750}
+.uki-documento-vista pre{margin:5px 0 0;padding:9px;background:#faf6f1;border-radius:6px;font:inherit;font-size:.85rem;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;color:#30251e}
+.uki-documento-item small{display:block;margin:2px 0 8px;color:#69574b;white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:640px){.uki-documentos-lista{grid-template-columns:1fr}}
 @media print{
  body{margin:0!important;padding:0!important;background:#fff!important;color:#000!important}
  body>:not(#ukiReciboImpresion){display:none!important}
  #ukiReciboImpresion{display:block!important;position:static!important;max-width:80mm;width:100%;padding:4mm 2mm;margin:0!important;background:#fff!important;color:#000!important;
   font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;
-  white-space:pre-wrap;overflow-wrap:anywhere}
+  box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
+ #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
+ #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
  @page{margin:5mm}
 }
 </style>
@@ -2893,7 +2909,7 @@ function ukiCorreccionesTurnoUI(p){
   (cambios.length===1?' modificación':' modificaciones')+'</summary>';
  const inicio='<details class="inner-details uki-historial-modificaciones" '+
   'style="margin:12px 0;border:2px solid #e5a36a;background:#fffaf5;border-radius:12px;padding:13px"'+
-  (cambios.length?'':' open')+'>'+titulo;
+  '>'+titulo;
  if(!cambios.length)return inicio+
   '<p class="muted" style="margin:10px 0 0">No hay modificaciones registradas para este pedido. '+
   'Los cambios anteriores a la activación del historial no pueden reconstruirse automáticamente.</p>'+
@@ -3121,12 +3137,12 @@ function ukiDetalleCuentaVista(p){
  const tip=Number(p.propina)||0;
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
  const envioFuera=ukiMontoEnvioOtroLocal(p,envio,sub);
- return '<details class="inner-details"><summary>🧾 Ver cuenta del cliente</summary>'+
+ return '<details class="uki-documento-vista"><summary>Ver cuenta</summary>'+
     '<p class="muted"><b>'+esc(ukiReferenciaConCarta(p))+'</b></p>'+
    (ukiCodigoClienteVisible(p)?'<p class="muted">Código del cliente: '+esc(ukiCodigoClienteVisible(p))+'</p>':"")+
    (p.mesaReferencia?'<p class="muted">Referencia: '+esc(p.mesaReferencia)+'</p>':"")+
-   (p.productos||[]).map(x=>row((Number(x.cantidad)||0)+' × '+String(x.nombre||"")+
-      (x.detalle?' · '+x.detalle:'')+' ('+fmt(x.precioUnit)+' c/u)',fmt((Number(x.cantidad)||0)*(Number(x.precioUnit)||0)))).join("")+
+   (p.productos||[]).map(x=>'<div class="uki-documento-item">'+row((Number(x.cantidad)||0)+' × '+String(x.nombre||""),fmt((Number(x.cantidad)||0)*(Number(x.precioUnit)||0)))+
+      (x.detalle?'<small>'+esc(x.detalle)+'</small>':'')+'</div>').join("")+
    (regalo?.nombre?row(regalo.nombre,fmt(0)):"")+
    (descuento?row("Descuento regalo","−"+fmt(descuento)):"")+
    row("Subtotal",fmt(sub))+
@@ -3138,10 +3154,23 @@ function ukiDetalleCuentaVista(p){
    row(p.pagado?"Estado":"Saldo por pagar en Uki",p.pagado?"Pagado":fmt(Math.max(0,sub+envio+tip-externo-envioFuera)))+
    (!p.pagado&&sub+envio+tip<=externo+envioFuera?'<p class="muted">Pago recibido fuera de Uki: falta confirmar el pago en este pedido.</p>':"")+
    '<p class="muted">Detalle informativo, no sustituye una boleta tributaria.</p>'+
-   '<button class="sm ok" onclick="ukiWhatsAppCuenta('+Number(p.id)+')">💬 Enviar por WhatsApp</button> '+
-   '<button class="sm" onclick="ukiImprimirCuenta('+Number(p.id)+')">🖨️ Imprimir cuenta</button> '+
-   '<button class="sm" onclick="ukiCompartirCuenta('+Number(p.id)+')">Compartir detalle</button> '+
-   '<button class="sm" onclick="ukiCopiarCuenta('+Number(p.id)+')">Copiar detalle</button></details>';
+   '<button type="button" class="sm" onclick="ukiCompartirCuenta('+Number(p.id)+')">Compartir detalle</button></details>';
+}
+
+function ukiDocumentosPedidoUI(p){
+ if(!p||p.esPremio)return '';
+ const id=Number(p.id);if(!Number.isSafeInteger(id))return '';
+ const boton=(accion,titulo,contexto,principal=false)=>'<button type="button" class="sm'+(principal?' ok':'')+'" aria-label="'+titulo+' '+contexto+'" onclick="'+accion+'('+id+')">'+titulo+'</button>';
+ const cuenta='<div class="uki-documento"><div class="uki-documento-cabecera"><strong>🧾 Cuenta del cliente</strong></div>'+
+   '<div class="uki-documento-acciones">'+boton('ukiCopiarCuenta','Copiar','cuenta del cliente')+boton('ukiImprimirCuenta','Imprimir','cuenta del cliente')+
+   boton('ukiWhatsAppCuenta','WhatsApp','cuenta del cliente',true)+'</div>'+ukiDetalleCuentaVista(p)+'</div>';
+ const permite=p.estado!=='Cancelado'&&!ukiRegaloCuentaBloqueaV1(p);
+ const texto=permite?ukiTextoComandaCocina(p):'';
+ const cocina=texto?'<div class="uki-documento"><div class="uki-documento-cabecera"><strong>👩‍🍳 Comanda de cocina</strong><small>'+esc(ukiModalidadComanda(p))+'</small></div>'+
+   (ukiCambioComandaCocina(p)?'<p class="mini-help">⚠️ Actualizada · reemplaza la anterior</p>':'')+
+   '<div class="uki-documento-acciones">'+boton('ukiCopiarComandaCocina','Copiar','comanda de cocina',true)+boton('ukiImprimirComandaCocina','Imprimir','comanda de cocina')+'</div>'+
+   '<details class="uki-documento-vista"><summary>Ver comanda</summary><pre>'+esc(texto)+'</pre></details></div>':'';
+ return '<section class="uki-documentos" aria-label="Cuenta y comanda"><h3>Documentos del pedido</h3><div class="uki-documentos-lista">'+cuenta+cocina+'</div></section>';
 }
 
 function ukiWhatsAppCuenta(id){
@@ -3164,6 +3193,9 @@ function ukiImprimirCuenta(id){
  if(!p){aviso("No se encontró la cuenta en esta sucursal.");return;}
  const texto=ukiDetalleCuentaTexto(p);
  if(!texto)return;
+ ukiImprimirDocumentoPedido('CUENTA DEL CLIENTE',texto);
+}
+function ukiImprimirDocumentoPedido(titulo,texto){
  let recibo=document.getElementById("ukiReciboImpresion");
  if(!recibo){
    recibo=document.createElement("div");
@@ -3172,8 +3204,18 @@ function ukiImprimirCuenta(id){
    document.body.appendChild(recibo);
  }
  // textContent evita interpretar productos o nombres del cliente como HTML.
- recibo.textContent=texto;
+ const cabecera=document.createElement('h1'),detalle=document.createElement('pre');
+ cabecera.textContent=titulo;detalle.textContent=texto;
+ recibo.replaceChildren(cabecera,detalle);
  window.print();
+}
+function ukiImprimirComandaCocina(id){
+ const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
+ if(!p||p.estado==='Cancelado'||p.esPremio)return aviso('Este pedido no permite imprimir una comanda de cocina.');
+ if(ukiRegaloCuentaBloqueaV1(p))return aviso('Confirma el respaldo del pedido antes de imprimir la comanda.');
+ const texto=ukiTextoComandaCocina(p);
+ if(!texto)return aviso('Revisa los productos antes de imprimir la comanda.');
+ ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto);
 }
 
 function ukiCopiarCuenta(id){
@@ -6305,6 +6347,7 @@ function vPedidos(){
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
+    ${ukiDocumentosPedidoUI(p)}
     ${ukiPedidoProductosCompartidos(p.productos||[])}
     ${(()=>{const b=window.UkiRegalosCocinaV1?.confirmado(p);return b?.nombre?
      '<p class="mini-help">🎁 '+esc(b.nombre)+' · '+fmt(0)+'</p>':b?.descuento?
@@ -6317,7 +6360,6 @@ function vPedidos(){
       p.modalidad==="Retiro"&&!p.esPremio?
       '<p class="muted"><b>Retiro:</b> este pedido no cuenta como delivery para el repartidor.</p>':""}
     ${p.mesaReferencia?`<p class="muted">Mesa: ${esc(p.mesaReferencia)}</p>`:""}
-    ${!p.esPremio?ukiDetalleCuentaVista(p):""}
     ${ukiRegaloCuentaUIV1(p)}
     ${ukiDetallePago(p,"productos")}${ukiDetallePago(p,"envio")}
     ${ukiCodigoClienteVisible(p)?`<p class='muted'>Código cliente: ${esc(ukiCodigoClienteVisible(p))}</p>`:''}
@@ -6333,7 +6375,7 @@ function vPedidos(){
     <label>Que ocurrio</label><textarea rows="2" id="incProblema${p.id}" placeholder="Ej: falto una salsa"></textarea>
     <label>Solucion (opcional)</label><textarea rows="2" id="incSolucion${p.id}" placeholder="Ej: reposicion enviada"></textarea>
     <button class="sm ok" onclick="anotarIncidencia(${p.id})">Guardar error</button></details>
-    <div class="order-actions">${ukiCuentaAbierta(p)&&esDelPeriodo(p)?`<button class="sm ok" onclick="ukiAgregarACuenta(${p.id})">+ Agregar a cuenta</button>`:""}${p.estado!=="Cancelado"?`<button class="sm ok" onclick="editarPedido(${p.id})">Editar</button><button class="sm" onclick="togglePagado(${p.id})">${p.pagado?'Quitar pagado':'Marcar pagado'}</button>${p.estado==="Pendiente"?`<button class="sm ok" onclick="ukiMarcarPedidoEntregado(${p.id})">✓ Marcar entregado</button>`:""}`:""}${window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true?ukiSeguimientoEnPedidoQA(p):""}<button class="sm" onclick="copiarComanda(${p.id})">${!p.esPremio&&p.estado!=='Cancelado'?esc(ukiEtiquetaComandaCocina(p)):'Copiar comanda'}</button>${ukiTiempoPedidoUI(p)}</div>
+    <div class="order-actions">${ukiCuentaAbierta(p)&&esDelPeriodo(p)?`<button class="sm ok" onclick="ukiAgregarACuenta(${p.id})">+ Agregar a cuenta</button>`:""}${p.estado!=="Cancelado"?`<button class="sm ok" onclick="editarPedido(${p.id})">Editar</button><button class="sm" onclick="togglePagado(${p.id})">${p.pagado?'Quitar pagado':'Marcar pagado'}</button>${p.estado==="Pendiente"?`<button class="sm ok" onclick="ukiMarcarPedidoEntregado(${p.id})">✓ Marcar entregado</button>`:""}`:""}${window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true?ukiSeguimientoEnPedidoQA(p):""}${p.esPremio||p.estado==='Cancelado'?`<button class="sm" onclick="copiarComanda(${p.id})">Copiar detalle del pedido</button>`:''}${ukiTiempoPedidoUI(p)}</div>
     ${p.estado!=="Cancelado"&&!p.esPremio?`<details class="inner-details uki-cancelar-pedido" style="padding:12px;margin-top:12px;border:1px solid #e7c8b3;border-radius:12px"><summary style="cursor:pointer;color:#9b3328;font-weight:750">❌ Cancelar pedido</summary>${ukiFormularioCancelarDisponible(p)?`<div style="margin-top:12px"><label for="motivoCancelacion${p.id}">¿Quién canceló? · Obligatorio</label><select id="motivoCancelacion${p.id}"><option value="">Selecciona una opción</option><option value="cliente">Lo canceló el cliente</option><option value="local">Lo canceló el local</option></select><label for="detalleCancelacion${p.id}">¿Por qué se cancela? · Motivo obligatorio</label><textarea id="detalleCancelacion${p.id}" rows="2" maxlength="300" placeholder="Ej.: El cliente desistió del pedido"></textarea>${ukiCobroPendiente(p)?`<div class="mini-help" style="padding:10px;margin-top:12px;border-left:3px solid var(--accent)"><b>¿Qué pasó con el dinero que figuraba pagado? · ${fmt(Number(ukiCobroPendiente(p).saldo))}</b><p class="muted">El pago anterior puede haberse marcado por error. No significa que haya devolución.</p><select id="cobroCancelacion${p.id}"><option value="">Selecciona qué ocurrió</option><option value="no_recibido">Nunca recibimos ese dinero; se marcó pagado por error</option><option value="devuelto">Sí se cobró, pero YA lo devolvimos al cliente</option><option value="pendiente">Sí se cobró y todavía falta devolverlo</option></select><label for="respCancelacion${p.id}">¿Quién verificó el dinero? · Obligatorio</label><input id="respCancelacion${p.id}" maxlength="80" autocomplete="off" placeholder="Nombre del responsable"><p class="muted">No se puede cancelar si falta devolver dinero. El panel no realiza devoluciones.</p></div>`:""}<p id="ukiErrorCancelar${p.id}" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p><button class="sm" type="button" onclick="cancelarPedido(${p.id})" style="color:#9b3328;border-color:#dcb4a5">Confirmar cancelación del pedido</button><p class="muted">El motivo queda guardado y no crea otro cobro.</p></div>`:`<p class="muted" style="margin-top:10px">${esc(ukiAyudaCancelarPedido(p))}</p>`}</details>`:""}
     </div></details>`).join('')}
   ${visiblesRemotas.filter(r=>!mostrarPrioridad||r.estado!=='pendiente').map(r=>ukiCartaRemotaFicha(r)).join('')}
