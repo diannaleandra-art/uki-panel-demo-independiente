@@ -5869,6 +5869,18 @@ async function ukiMesaRegistrarRondaCentral(id,automatico=false){
   return false;
  }
 }
+function ukiMesaCobroCubreSubtotalCentral(p,totalCentral){
+ const neto=Number(p?.subtotal),central=Number(totalCentral);
+ if(!Number.isSafeInteger(neto)||neto<0||!Number.isSafeInteger(central)||central<1)return false;
+ const descuento=ukiDescuentoRegaloGuardado(p);
+ if(!descuento)return neto>=central;
+ // QR conserva las rondas a precio original. Caja conoce el neto cobrado:
+ // para liberar la mesa, reconstruir el bruto y contrastarlo con ese detalle.
+ const bruto=(p.productos||[]).reduce((s,x)=>s+Number(x.cantidad)*Number(x.precioUnit),0);
+ const propina=Number(p.propina||0),envio=Number(p.envio||0);
+ return Number.isSafeInteger(bruto)&&Number.isSafeInteger(propina)&&propina>=0&&envio===0&&
+  bruto===neto+descuento&&bruto>=central&&Number(p.total)===neto+propina;
+}
 let ukiMesasCerrando=false;
 async function ukiMesaCerrarPagadasCentralSeguro(){
  if(!UKI_MESAS_PANEL_ACTIVADO||UKI_MESAS_ENDPOINT!==UKI_MESAS_LIVE_URL||ukiMesasCerrando||ukiMesas.busy||
@@ -5886,7 +5898,7 @@ async function ukiMesaCerrarPagadasCentralSeguro(){
   return saved.pedidos.some(p=>
    p.suc===S.suc&&p.modalidad==='Consumo en local'&&p.pagado===true&&
    p.estado!=='Cancelado'&&ukiMesaNumeroReferencia(p.mesaReferencia)===Number(c.mesa)&&
-   Number(p.subtotal)>=Number(c.total)&&
+   ukiMesaCobroCubreSubtotalCentral(p,c.total)&&
    detalle.every(r=>ukiPedidoTieneQR(p,ukiMesaCode(r.id)))&&
    ukiMesaDetalleCubreRondas(p.productos,detalle));
  });
