@@ -174,6 +174,7 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
 #ukiReciboImpresion{display:none}
 .uki-documentos{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fffaf5}
 .uki-documentos>h3{font-size:1rem;color:#542d17;margin:0 0 9px}
+.uki-documentos-codigo{display:block;margin:-3px 0 9px;color:#734322;font-size:.86rem;font-weight:760}
 .uki-documentos-lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .uki-documento{min-width:0;padding:10px;border:1px solid #e7d6c4;border-radius:11px;background:#fff}
 .uki-documento-cabecera{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;color:#332620}
@@ -201,6 +202,7 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
   font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;
   box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
  #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
+ #ukiReciboImpresion .uki-impresion-codigo{margin:0 0 2.5mm;font:700 14px/1.25 ui-monospace,monospace!important;break-after:avoid}
  #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
  @page{margin:5mm}
 }
@@ -464,6 +466,16 @@ function ukiReferenciaCorta(p){
 }
 function ukiReferenciaConCarta(p){
  return (p.codigoCarta?"Carta #"+p.codigoCarta+" · ":"")+ukiReferenciaCorta(p);
+}
+// Los documentos comparten el ID ya guardado. El folio de turno puede
+// repetirse y los códigos de cliente o carta tienen otro uso.
+function ukiCodigoPedidoPanel(p){
+ const id=Number(p?.id);
+ return Number.isSafeInteger(id)&&id>0?'Pedido del panel #'+id:'';
+}
+function ukiReferenciaSecundariaPedido(p){
+ const turno=ukiReferenciaCorta(p);
+ return [p?.codigoCarta?'Carta #'+p.codigoCarta:'',turno.startsWith('Turno #')?turno:''].filter(Boolean).join(' · ');
 }
 function ukiFolioBorrador(){
  if(D.editando)return ukiReferenciaCorta(S.pedidos.find(p=>p.id===D.editando)||{id:D.editando});
@@ -3113,8 +3125,7 @@ function ukiDetalleCuentaTexto(p){
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
  const envioFuera=ukiMontoEnvioOtroLocal(p,delivery,sub);
  const fecha=String(p.fechaISO||"").replace("T"," ");
- const id=ukiReferenciaConCarta(p);
- const rows=["UKI SUSHI · DETALLE DE CUENTA",p.suc,"Pedido "+id,fecha,
+ const rows=["UKI SUSHI · DETALLE DE CUENTA",ukiCodigoPedidoPanel(p),p.suc,ukiReferenciaSecundariaPedido(p),fecha,
    ukiCodigoClienteVisible(p)?"Código del cliente: "+ukiCodigoClienteVisible(p):"",
    p.cliente?"Cliente: "+p.cliente:"",p.mesaReferencia?"Mesa/referencia: "+p.mesaReferencia:"",
    "--------------------------"];
@@ -3145,8 +3156,10 @@ function ukiDetalleCuentaVista(p){
  const tip=Number(p.propina)||0;
  const externo=p.productosPagadosOtroLocal?ukiMontoProductosOtroLocal(p,sub):0;
  const envioFuera=ukiMontoEnvioOtroLocal(p,envio,sub);
+ const secundaria=ukiReferenciaSecundariaPedido(p);
  return '<details class="uki-documento-vista"><summary>Ver cuenta</summary>'+
-    '<p class="muted"><b>'+esc(ukiReferenciaConCarta(p))+'</b></p>'+
+   '<p><b>'+esc(ukiCodigoPedidoPanel(p))+'</b></p>'+
+   (secundaria?'<p class="muted">'+esc(secundaria)+'</p>':'')+
    (ukiCodigoClienteVisible(p)?'<p class="muted">Código del cliente: '+esc(ukiCodigoClienteVisible(p))+'</p>':"")+
    (p.mesaReferencia?'<p class="muted">Referencia: '+esc(p.mesaReferencia)+'</p>':"")+
    (p.productos||[]).map(x=>'<div class="uki-documento-item">'+row((Number(x.cantidad)||0)+' × '+String(x.nombre||""),fmt((Number(x.cantidad)||0)*(Number(x.precioUnit)||0)))+
@@ -3178,7 +3191,7 @@ function ukiDocumentosPedidoUI(p){
    (ukiCambioComandaCocina(p)?'<p class="mini-help">⚠️ Actualizada · reemplaza la anterior</p>':'')+
    '<div class="uki-documento-acciones">'+boton('ukiCopiarComandaCocina','Copiar','comanda de cocina',true)+boton('ukiImprimirComandaCocina','Imprimir','comanda de cocina')+'</div>'+
    '<details class="uki-documento-vista"><summary>Ver comanda</summary><pre>'+esc(texto)+'</pre></details></div>':'';
- return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
+ return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><b class="uki-documentos-codigo">'+esc(ukiCodigoPedidoPanel(p))+'</b><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
 }
 
 function ukiWhatsAppCuenta(id){
@@ -3201,9 +3214,9 @@ function ukiImprimirCuenta(id){
  if(!p){aviso("No se encontró la cuenta en esta sucursal.");return;}
  const texto=ukiDetalleCuentaTexto(p);
  if(!texto)return;
- ukiImprimirDocumentoPedido('CUENTA DEL CLIENTE',texto);
+ ukiImprimirDocumentoPedido('CUENTA DEL CLIENTE',texto,ukiCodigoPedidoPanel(p));
 }
-function ukiImprimirDocumentoPedido(titulo,texto){
+function ukiImprimirDocumentoPedido(titulo,texto,codigo=''){
  let recibo=document.getElementById("ukiReciboImpresion");
  if(!recibo){
    recibo=document.createElement("div");
@@ -3213,8 +3226,13 @@ function ukiImprimirDocumentoPedido(titulo,texto){
  }
  // textContent evita interpretar productos o nombres del cliente como HTML.
  const cabecera=document.createElement('h1'),detalle=document.createElement('pre');
- cabecera.textContent=titulo;detalle.textContent=texto;
- recibo.replaceChildren(cabecera,detalle);
+ cabecera.textContent=titulo;
+ if(codigo){
+  const folio=document.createElement('p'),lineas=texto.split('\n'),indice=lineas.indexOf(codigo);
+  if(indice>=0)lineas.splice(indice,1);
+  folio.className='uki-impresion-codigo';folio.textContent=codigo;detalle.textContent=lineas.join('\n');
+  recibo.replaceChildren(cabecera,folio,detalle);
+ }else{detalle.textContent=texto;recibo.replaceChildren(cabecera,detalle);}
  window.print();
 }
 function ukiImprimirComandaCocina(id){
@@ -3223,7 +3241,7 @@ function ukiImprimirComandaCocina(id){
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Confirma el respaldo del pedido antes de imprimir la comanda.');
  const texto=ukiTextoComandaCocina(p);
  if(!texto)return aviso('Revisa los productos antes de imprimir la comanda.');
- ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto);
+ ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto,ukiCodigoPedidoPanel(p));
 }
 
 function ukiCopiarCuenta(id){
@@ -3368,7 +3386,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,window.UkiRegalosCocinaV1?.lineaCocina(p),ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,ukiCodigoPedidoPanel(p),ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · '+String(p.suc||''):String(p.suc||''),'COCINA',ukiReferenciaSecundariaPedido(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,window.UkiRegalosCocinaV1?.lineaCocina(p),ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -3441,8 +3459,9 @@ function ukiRepartidorMensaje(p,datos){
  const envio=Math.max(0,Number(p.envio)||0),saldo=ukiRepartidorSaldo(p);
  const medios=[...(p.pagosProductos?.length?p.pagosProductos.map(x=>x.medio):[p.medio]),...(envio>0?(p.pagosEnvio?.length?p.pagosEnvio.map(x=>x.medio):[p.medioEnvio]):[])];
  const medio=[...new Set(medios.map(x=>ukiRepartidorTextoBreve(x,60)).filter(Boolean))].join(' / ');
- return ['🛵 *PEDIDO PARA ENTREGA*','*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
-  '*Pedido:* '+ukiReferenciaConCarta(p),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
+ const codigo=ukiCodigoPedidoPanel(p);
+ return ['🛵 *PEDIDO PARA ENTREGA*',...(codigo?['*'+codigo+'*']:[]),'*Local:* '+(ukiMarcaPedidoRomo(p)?"Romo’s Sushi La Serena":p.suc),
+  ...(p.codigoCarta?['*Carta:* #'+ukiRepartidorTextoBreve(p.codigoCarta,60)]:[]),'','*Cliente:* '+(ukiRepartidorTextoBreve(p.cliente,100)||'No indicado'),
   '*Teléfono:* +'+telefono,'*WhatsApp:* https://wa.me/'+telefono,'',
   '*Ubicación GPS:* '+(gps||'No registrada'),'*Dirección escrita:* '+direccion,'',
   '*Detalle del pedido:*',...items,'','*Forma de pago:* '+(medio||'Por confirmar'),
@@ -3506,7 +3525,7 @@ function ukiRepartidorAbrir(event,form,id){
  }
  const nota=form.querySelector('[data-entrega-aviso]');if(nota)nota.hidden=true;
  const accion=event.submitter?.value;
- if(accion==='imprimir')ukiImprimirDocumentoPedido('COMANDA DEL REPARTIDOR',ukiRepartidorPlano(texto));
+ if(accion==='imprimir')ukiImprimirDocumentoPedido('COMANDA DEL REPARTIDOR',ukiRepartidorPlano(texto),ukiCodigoPedidoPanel(p));
  else if(accion==='copiar')void ukiRepartidorCopiar(ukiRepartidorPlano(texto));
  else window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank','noopener,noreferrer');
  return false;
@@ -5702,7 +5721,7 @@ function ukiCambiarCategoriaPedidos(categoria){
 // Se buscan los registros de la sucursal, incluidos los días anteriores.
 function ukiPedidoCoincideBusqueda(p,texto){
  return ukiBusquedaPorDatos(texto,[p.cliente,ukiCodigoClienteVisible(p),p.codigoCliente,
-  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno]);
+  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno,ukiCodigoPedidoPanel(p)]);
 }
 
 /* Bandeja QR QA: los envíos del cliente NO son ventas pagadas. */
@@ -6236,7 +6255,7 @@ function vPedidos(){
   if(!window.ukiCocinaDelivery&&window.ukiCrearCocinaDelivery){
    window.ukiCocinaDelivery=window.ukiCrearCocinaDelivery({
     sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
-    esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
+    esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:p=>ukiCodigoPedidoPanel(p)||ukiReferenciaConCarta(p),
     comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,ocupado:()=>!!window.ukiEstadoGuardadoPedido?.ocupado(),
     responsable:ukiTimbreResponsableActual,guardar:guardarEnLocalStorage,
@@ -6393,7 +6412,7 @@ function vPedidos(){
   </div>
   ${pedidosArchivoDia||buscando?'<button class="sm" onclick="limpiarFiltrosPedidos()">← Volver al turno abierto</button>':''}
   <details class="card uki-bloque-busqueda" ${buscando?'open':''}><summary style="cursor:pointer"><b>🔎 Buscar por nombre, WhatsApp, código del cliente, pedido o fecha</b></summary>
-    <div style="margin-top:12px"><label>Nombre, últimos 4 del WhatsApp, celular completo o número del pedido</label><input id="codigoFiltro" value="${esc(filtroCodigoCarta)}" placeholder="Ej: Camila, 5678 o 56912345678" inputmode="text">
+    <div style="margin-top:12px"><label>Código del pedido, nombre, código del cliente o WhatsApp</label><input id="codigoFiltro" value="${esc(filtroCodigoCarta)}" placeholder="Ej: #1042, Camila o 5678" inputmode="text">
     <label>Fecha del pedido o turno</label><input id="diaPedidoFiltro" type="date" value="${esc(filtroDiaPedidos)}">
     <button class="sm ok" onclick="aplicarFiltrosPedidos()">Buscar pedidos</button>
     <button class="sm" onclick="limpiarFiltrosPedidos()">Ver turno abierto</button>
@@ -6401,12 +6420,13 @@ function vPedidos(){
   </details>
   <details class="card uki-bloque-incidencias" ${erroresAbiertos?'open':''}><summary onclick="erroresAbiertos=!erroresAbiertos"><b>⚠️ Errores e incidencias</b> · ${pendientes} pendientes</summary><label>Buscar errores por dia de reporte</label><input id="diaErrorFiltro" type="date" value="${esc(filtroDiaIncidencias)}"><button class="sm ok" onclick="aplicarDiaIncidencias()">Buscar errores</button><p class="muted">Los reportes se conservan aunque se cierre la caja del dia.</p>${incidencias.length?incidencias.map(x=>renderIncidencia(x,"lista")).join(""):"<p class='muted'>No hay errores para esta busqueda.</p>"}</details>
   ${unificados.map(({p,marca})=>marca==='romo'?ukiRomoCardRegistrada(p):`<details data-uki-pedido-id="${p.id}" class="card order-card ${p.estado==="Cancelado"?"uki-pedido-cancelado":p.esPremio?"uki-pedido-premio":p.estado==="Entregado"&&p.pagado?"uki-pedido-entregado":p.pagado?"uki-pedido-pagado":"uki-pedido-cobrar"}">
-    ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
+    ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiCodigoPedidoPanel(p)||ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),total:p.total,
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
     ${ukiDocumentosPedidoUI(p)}
+    ${ukiReferenciaSecundariaPedido(p)?'<p class="muted">'+esc(ukiReferenciaSecundariaPedido(p))+'</p>':''}
     ${ukiPedidoProductosCompartidos(p.productos||[])}
     ${(()=>{const b=window.UkiRegalosCocinaV1?.confirmado(p);return b?.nombre?
      '<p class="mini-help">🎁 '+esc(b.nombre)+' · '+fmt(0)+'</p>':b?.descuento?
