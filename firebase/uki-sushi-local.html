@@ -284,6 +284,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-cocina-delivery.js?v=20261206-regimiento-romo"></script>
+<script src="./uki-metricas-carta-v1.js"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
 .uki-operacion-romo{background:#f9e5e5;color:#861c27}
@@ -878,6 +879,7 @@ async function salirSuc(){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  if(ukiSolicitudWhatsAppActiva)ukiWhatsAppPausarRevision();
  if(S.suc){const ok=await guardarEnLocalStorage();if(!ok)return;await colaGuardado;}
+ window.ukiMetricasCarta?.reset();
  if(typeof ukiRomoCerrarSesionSerena==='function')ukiRomoCerrarSesionSerena();
  revisionGuardado++;claveSesion=null;saltSesion=null;sucursalSesion=null;
  cargarDesdeLocalStorage();nuevoDraft();
@@ -948,6 +950,7 @@ function vInicio(){
 
   const t=totales(),turno=fechaOperativaActual();
   return `<div class="welcome"><div class="eyebrow">UKI SUSHI · ${esc(S.suc)}</div><h2>Hola, Uki 🍣</h2><p id="ukiFechaHoraInicio" class="muted" style="font-weight:650">${esc(ukiFechaHoraInicio())}</p><p id="ukiFraseDiariaInicio" class="uki-turno-frase">${esc(ukiFraseDiaria())}</p><p class="muted" style="font-size:12px">Jornada operativa: ${esc(turno)} · Continúa hasta su cierre confirmado.</p></div>
+  ${window.ukiMetricasCarta?.html({branch:S.suc==="Uki Regimiento Arica"?"arica":S.suc==="Uki La Serena"?"serena":"",sucursal:S.suc,pedidos:S.pedidos||[],fecha:fechaRegistroMs,token:()=>window.ukiMesasTokenEquipo?.(),sincronizado:window.ukiCancelacionNubeLista?.()===true,refresh:render})||""}
   ${vInicioTrabajador()}
   ${S.suc==='Uki La Serena'?'<h2>Resumen · Uki La Serena</h2>':''}
   <section class="kpis" aria-label="Resumen de ventas">
