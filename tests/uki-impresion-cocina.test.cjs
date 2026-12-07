@@ -154,3 +154,35 @@ test('el control del navegador queda desactivado sin acceso de Cocina y usa el r
  env.d.pedidos.push(p(42));sondeo();await esperar();
  assert.deepEqual(num(env),[42]);assert.match(estacion.html(),/Turno #42/);
 });
+
+test('el recibo de cocina aumenta la letra tanto a mano como en automático, sin cambiar los otros documentos',()=>{
+ const {readFileSync}=require('node:fs');
+ const {runInNewContext}=require('node:vm');
+ const html=readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'utf8');
+ const inicio=html.indexOf('function ukiImprimirDocumentoPedido(');
+ const fin=html.indexOf('function ukiImprimirComandaCocina(',inicio);
+ const elements=new Map(),copias=[];
+ const document={
+  getElementById:id=>elements.get(id),
+  createElement:tag=>({tag,dataset:{},setAttribute(){},replaceChildren(...parts){this.parts=parts;}}),
+  body:{appendChild:el=>elements.set(el.id,el)}
+ };
+ const window={print:()=>{
+  const el=elements.get('ukiReciboImpresion');
+  copias.push([el.dataset.formato,...el.parts.map(x=>x.textContent)]);
+ }};
+ const imprimir=runInNewContext(html.slice(inicio,fin)+'\nukiImprimirDocumentoPedido',{document,window});
+ const cuerpo='MODALIDAD: RETIRO\nCódigo de carta: #959\nCódigo del cliente: 1319\n2 × Handroll';
+ const conFolio=cuerpo.replace('RETIRO\n','RETIRO\nPedido del panel: #02\n');
+ for(const titulo of ['COMANDA DE COCINA','CUENTA DEL CLIENTE','COMANDA DEL REPARTIDOR'])imprimir(titulo,conFolio);
+ imprimir('COMANDA DE COCINA',cuerpo);
+ const nota='MODALIDAD: RETIRO\n────────────────\nPedido del panel: #99\n2 × Handroll';
+ imprimir('COMANDA DE COCINA',nota);
+ assert.deepEqual(copias,[['cocina','Pedido #02','COMANDA DE COCINA',cuerpo],['normal','CUENTA DEL CLIENTE',conFolio],
+  ['normal','COMANDA DEL REPARTIDOR',conFolio],['cocina','COMANDA DE COCINA',cuerpo],['cocina','COMANDA DE COCINA',nota]]);
+ assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\]\{max-width:48mm;[^}]+font:600 17px/);
+ assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\] h1\{font:800 20px/);
+ assert.match(html,/\.uki-recibo-folio\{[^}]+font:800 24px/);
+ assert.match(html,/ukiImprimirDocumentoPedido\('COMANDA DE COCINA',texto\)/);
+ assert.match(html,/imprimir:ukiImprimirDocumentoPedido/);
+});

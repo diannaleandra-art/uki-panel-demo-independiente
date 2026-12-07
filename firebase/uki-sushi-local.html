@@ -202,6 +202,9 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
   box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
  #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
  #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
+ #ukiReciboImpresion[data-formato="cocina"]{max-width:48mm;padding:2mm 0;font:600 17px/1.35 Arial,sans-serif!important}
+ #ukiReciboImpresion[data-formato="cocina"] h1{font:800 20px/1.2 Arial,sans-serif!important}
+ #ukiReciboImpresion .uki-recibo-folio{margin:0 0 2mm;font:800 24px/1.1 Arial,sans-serif;break-after:avoid}
  @page{margin:5mm}
 }
 </style>
@@ -3219,10 +3222,23 @@ function ukiImprimirDocumentoPedido(titulo,texto){
    recibo.setAttribute("aria-hidden","true");
    document.body.appendChild(recibo);
  }
+ const cocina=titulo==='COMANDA DE COCINA';
+ recibo.dataset.formato=cocina?'cocina':'normal';
  // textContent evita interpretar productos o nombres del cliente como HTML.
  const cabecera=document.createElement('h1'),detalle=document.createElement('pre');
- cabecera.textContent=titulo;detalle.textContent=texto;
- recibo.replaceChildren(cabecera,detalle);
+ cabecera.textContent=titulo;
+ const corte=cocina?texto.indexOf('\n────────────────'):-1;
+ const folio=cocina?/^Pedido del panel: (#\d+)\n/m.exec(corte<0?texto:texto.slice(0,corte+1)):null;
+ if(folio){
+  const numero=document.createElement('p');
+  numero.className='uki-recibo-folio';
+  numero.textContent='Pedido '+folio[1];
+  detalle.textContent=texto.slice(0,folio.index)+texto.slice(folio.index+folio[0].length);
+  recibo.replaceChildren(numero,cabecera,detalle);
+ }else{
+  detalle.textContent=texto;
+  recibo.replaceChildren(cabecera,detalle);
+ }
  window.print();
 }
 function ukiImprimirComandaCocina(id){
