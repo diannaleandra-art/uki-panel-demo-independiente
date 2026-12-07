@@ -468,10 +468,9 @@ function ukiReferenciaConCarta(p){
 }
 function ukiCodigosDocumentoPedido(p){
  const limpiar=v=>String(v??'').replace(/[\u0000-\u001f\u007f*]/g,'').trim().slice(0,80);
- const id=Number(p.id),turno=ukiReferenciaCorta(p);
- const panel=Number.isSafeInteger(id)&&id>0?'#'+id+(turno.startsWith('Turno #')?' · '+turno:''):turno;
+ const panel=/^Turno (#\d+)$/.exec(ukiReferenciaCorta(p))?.[1];
  const carta=limpiar(p.codigoCarta).replace(/^#+/,'').trim(),cliente=limpiar(ukiCodigoClienteVisible(p));
- return [['Pedido del panel',panel],...(carta?[['Código de carta','#'+carta]]:[]),...(cliente?[['Código del cliente',cliente]]:[])];
+ return [...(panel?[['Pedido del panel',panel]]:[]),...(carta?[['Código de carta','#'+carta]]:[]),...(cliente?[['Código del cliente',cliente]]:[])];
 }
 function ukiCodigosDocumentoLineas(p,whatsapp=false){
  return ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>(whatsapp?'*'+etiqueta+':*':etiqueta+':')+' '+valor);
