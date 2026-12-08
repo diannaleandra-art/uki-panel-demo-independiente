@@ -452,11 +452,21 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 <link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
-<script defer src="./la-serena-contexto.js?v=20261129-tarjetas5"></script>
+<script defer src="./la-serena-contexto.js?v=20261208-continuidad-v1"></script>
 <link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-tarjetas5">
 <script defer src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5"></script>
 <script defer src="./la-serena-romo-adaptador.js?v=20261129-tarjetas5"></script>
 <script defer src="./la-serena-pedidos-tarjetas.js?v=20261129-tarjetas5"></script>
+<script src="./uki-continuidad-operativa.js?v=20261208-continuidad-v1"></script>
+<style id="uki-continuidad-movil">
+@media (max-width:699px){
+ html{overflow-x:clip}
+ body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+ #nav{position:fixed;inset:auto 0 0;inline-size:100%;max-inline-size:100%}
+ html.uki-teclado-visible #nav,html.uki-teclado-visible #ukiScrollRapido{visibility:hidden;pointer-events:none}
+ #app input[type=date]{min-inline-size:0;max-inline-size:100%}
+}
+</style>
 </head>
 <body>
 
@@ -1054,14 +1064,18 @@ function render(){
   }
   $("nav").style.display=S.suc?"grid":"none";
   ukiAccesosDesplazamiento();
-  $("nav").innerHTML=(S.suc===ROMO_SUCURSAL_QA?VISTAS.filter(([k])=>['inicio','pedidos','nuevo','clientes','caja'].includes(k)):VISTAS).map(([k,l,icon])=>`<button type="button" class="${S.vista===k?"on":""}" onclick="ir('${k}')" aria-label="${l}" ${S.vista===k?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${icon}</span><span>${l}</span></button>`).join("");
-  if(S.suc===ROMO_SUCURSAL_QA)
-   $("nav").innerHTML+='<button type="button" class="'+(S.vista==='inventario'?'on':'')+
-    '" onclick="ir(\'inventario\')" aria-label="Inventario" '+(S.vista==='inventario'?'aria-current="page"':'')+
-    '><span class="nav-icon" aria-hidden="true">▦</span><span>Inventario</span></button>'+
-    '<button type="button" class="'+(S.vista==='promos'?'on':'')+
-    '" onclick="ir(\'promos\')" aria-label="Promociones" '+(S.vista==='promos'?'aria-current="page"':'')+
-    '><span class="nav-icon" aria-hidden="true">▣</span><span>Promos</span></button>';
+  const nav=$("nav"),entradas=S.suc===ROMO_SUCURSAL_QA?[
+   ...VISTAS,["inventario","Inventario","▦"],["promos","Promos","▣"]]:VISTAS;
+  const menu=entradas.map(([k])=>k).join("|");
+  if(nav.dataset.ukiMenu!==menu){
+   nav.innerHTML=entradas.map(([k,l,icon])=>`<button type="button" data-uki-nav="${k}" onclick="ir('${k}')" aria-label="${l}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${l}</span></button>`).join("");
+   nav.dataset.ukiMenu=menu;
+  }
+  for(const boton of nav.querySelectorAll("[data-uki-nav]")){
+   const enVista=boton.dataset.ukiNav===S.vista;
+   boton.classList.toggle("on",enVista);
+   if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
+  }
   const f={inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,
    inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>',
    promos:()=>S.suc===ROMO_SUCURSAL_QA?
@@ -1095,6 +1109,7 @@ function render(){
      void ukiRomoMontarEditorDuenosEnPromosQA();
     }
    },0);
+  window.ukiContinuidadOperativa?.restaurar($("app"));
   ukiRestaurarVistaTrasRender(ukiVistaAnterior);
   ukiUltimaVistaRender=S.vista;ukiUltimaSucursalRender=S.suc;
   window.dispatchEvent(new Event("ls-romo-vista"));
@@ -10317,7 +10332,8 @@ function ukiRomoCajaConsultaHTMLQA(seccion='resumen'){
   }
  }
  const movimientosHtml=(baseConfirmada?'':avisoBase)+navMovimientos+
-  (baseConfirmada?'':movimientoPanelRomoQA.base)+'<div data-romo-movimiento="'+esc(activo)+'">'+
+  (baseConfirmada?'':movimientoPanelRomoQA.base)+'<div data-romo-movimiento="'+esc(activo)+'"'+
+  (activo==='repartidor'&&caja.turnoId?' data-uki-borrador-turno="true" data-uki-liquidacion-contexto="'+esc(JSON.stringify([S.suc,caja.turnoId]))+'"':'')+'>'+
   (card?.outerHTML||'<div class="card">No se pudo cargar el movimiento.</div>')+'</div>';
 
  return seccion==='movimientos'?movimientosHtml:
