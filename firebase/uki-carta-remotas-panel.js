@@ -7,6 +7,7 @@ const UKI_ROMO_EVENTOS_API='https://romos-sushi-panel.vercel.app/api/romo-bandej
 let ukiCartaRemotaActiva=null;
 let ukiRegalosCuentaDisponibleV1=false,ukiRegalosCuentaRomoDisponibleV1=false;
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
+let ukiCartaCursorBandeja=null; // Solo memoria de esta página y sesión, nunca disco.
 let ukiRomoResumenSerena=[];
 let ukiRomoActivosSerena=[];
 let ukiRomoRechazadosSerena=[],ukiRomoCierreSerena=null,ukiRomoPuedeManualSerena=false;
@@ -1224,6 +1225,7 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoDetenerEventos(true);
  ukiRomoCajaUnicaActiva=false;
  ukiRomoSesionSerena++;
+ ukiCartaCursorBandeja=null;
  ukiRomoResumenTurnoDetalle=null;
  ukiRomoBorradorCierre=null;ukiRomoGuardandoPlan=false;
  ukiRomoDiaPedidos=null;ukiRomoTurnoCompleto=false;
@@ -2398,6 +2400,68 @@ function ukiCartaRefrescoSilencioso(){
  });
  return ukiCartaRefrescoPantalla;
 }
+// El servidor conserva la lista clásica para actualización manual, comprobaciones
+// de cierre y versiones anteriores de este panel.
+function ukiCartaBandejaCombinarV1(data,previa,branch){
+ const delta=data?.bandejaV1,huella=/^[a-f0-9]{32}$/;
+ const idValido=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ if(data?.branch!==branch||!huella.test(delta?.revision||''))throw Error('Revisión inválida.');
+ if(delta.sinCambios===true){
+  if(!previa||previa.revision!==delta.revision)throw Error('Falta la lista de esta revisión.');
+  return previa;
+ }
+ if(!Array.isArray(delta.indice)||!Array.isArray(delta.cambios)||delta.indice.length>100||delta.cambios.length>delta.indice.length)
+  throw Error('Lista incompleta.');
+ const nuevas=new Map();
+ for(const row of delta.cambios){
+  if(!idValido.test(row?.id||'')||row.branch!==branch||nuevas.has(row.id))throw Error('Solicitud inválida.');
+  nuevas.set(row.id,row);
+ }
+ const filas=new Map();
+ for(const entrada of delta.indice){
+  if(!Array.isArray(entrada)||entrada.length!==2)throw Error('Índice inválido.');
+  const [id,revision]=entrada;
+  if(!idValido.test(id||'')||!huella.test(revision||'')||filas.has(id))throw Error('Índice inválido.');
+  const anterior=previa?.filas.get(id);
+  if(nuevas.has(id)){
+   filas.set(id,{revision,row:nuevas.get(id)});nuevas.delete(id);
+  }else if(anterior?.revision===revision)filas.set(id,anterior);
+  else throw Error('Falta un pedido de la lista.');
+ }
+ if(nuevas.size)throw Error('La lista no corresponde a esta revisión.');
+ return {revision:delta.revision,filas};
+}
+async function ukiCartaBandejaLeerV1({branch,soloUki,automatico,token,previa}){
+ const url=new URL(UKI_CARTA_REMOTAS_API);
+ url.searchParams.set('branch',branch);
+ if(soloUki&&branch==='serena')url.searchParams.set('modo','solo-uki');
+ const leer=async destino=>{
+  const r=await fetch(destino.toString(),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok||!data.ok)throw Error(String(data.error||'No se pudo consultar'));
+  return data;
+ };
+ const completa=async data=>{
+  data=data??await leer(url);
+  if(!Array.isArray(data.orders)||data.branch!==branch)throw Error('No se pudo confirmar la lista de este local.');
+  return {data,orders:data.orders,revision:null};
+ };
+ if(!automatico)return completa();
+ const compacta=new URL(url);
+ compacta.searchParams.set('actualizarBandeja','v1');
+ if(previa){
+  compacta.searchParams.set('revision',previa.revision);
+  compacta.searchParams.set('conocidas',Array.from(previa.filas.values(),x=>x.revision).join(','));
+ }
+ const data=await leer(compacta);
+ if(!Object.hasOwn(data,'bandejaV1'))return completa(data); // API anterior o modo clásico.
+ let revision;
+ try{revision=ukiCartaBandejaCombinarV1(data,previa,branch);}catch{return completa();}
+ // La conciliación existente puede editar las filas visibles. No debe alterar
+ // la copia del servidor ni hacer que una lectura sin cambios pierda un estado.
+ const orders=JSON.parse(JSON.stringify(Array.from(revision.filas.values(),x=>x.row)));
+ return {data,orders,revision};
+}
 async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,soloUki=false}={}){
  if(!S.suc||ukiCartaRemotas.busy||document.body.classList.contains('uki-operativo-bloqueado'))return;
  const branch=ukiMesaBranch();if(!branch)return;
@@ -2412,11 +2476,9 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
  ukiCartaRemotas.busy=true;ukiCartaRemotas.used=true;
  try{
   const token=await ukiCartaApiSesion();
-  const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch)+(soloUki&&branch==='serena'?'&modo=solo-uki':''),{
-   headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
-  });
-  const data=await r.json().catch(()=>({}));
-  if(!r.ok||!data.ok)throw Error(String(data.error||'No se pudo consultar'));
+  const previa=ukiCartaCursorBandeja?.branch===branch&&ukiCartaCursorBandeja?.sesionRomo===sesionRomo&&
+   ukiCartaCursorBandeja?.token===token?ukiCartaCursorBandeja.revision:null;
+  const {data,orders,revision}=await ukiCartaBandejaLeerV1({branch,soloUki,automatico,token,previa});
   const romo=branch==='serena'&&sesionRomo===ukiRomoSesionSerena?data.romo:null;
   const horaServidor=Date.parse(String(data.ahoraServidor||''));
   if(Number.isFinite(horaServidor))ukiCartaReservaDesfaseServidorQA=horaServidor-Date.now();
@@ -2426,7 +2488,8 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
     movimientoMarca='uki';ukiRomoMarcaReporte='uki';
     ukiRomoResumenSerena=[];ukiRomoActivosSerena=[];ukiRomoRechazadosSerena=[];ukiRomoCierreSerena=null;
    }
-   ukiCartaRemotas.rows=Array.isArray(data.orders)?data.orders.filter(x=>x.branch===branch):[];
+   ukiCartaCursorBandeja=revision?{branch,sesionRomo,token,revision}:null;
+   ukiCartaRemotas.rows=orders.filter(x=>x.branch===branch);
    ukiRegalosCuentaDisponibleV1=data.regalosCuentaDisponible===true;
    ukiRegalosCuentaRomoDisponibleV1=branch==='serena'&&data.regalosCuentaRomoDisponible===true;
    if(incluirRomo&&!ukiRomoCajaUnicaActiva){
@@ -2452,6 +2515,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
    if(sinVinculo)ukiCartaRemotas.status+=' · '+sinVinculo+' aceptada(s) por revisar tras sincronizar la caja.';
   }
  }catch(e){if(S.suc&&branch===ukiMesaBranch()&&sesionRomo===ukiRomoSesionSerena){
+  ukiCartaCursorBandeja=null;
   if(incluirRomo){
    ukiRomoResumenSerena=[];
    ukiRomoActivosSerena=[];
