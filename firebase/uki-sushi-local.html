@@ -314,7 +314,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
-<script src="./uki-liquidacion-repartidor.js?v=20261207-liquidacion-v2"></script>
+<script src="./uki-liquidacion-repartidor.js?v=20261208-dias-y-pagos-parciales-v1"></script>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
@@ -5147,7 +5147,7 @@ function vMovimientos(){
   const liquidacion=movimientoTab==='repartidor'?(window.ukiLiquidacionRepartidor?.html({
     get:()=>S,folio:ukiReferenciaConCarta,render,save:guardarEnLocalStorage,
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,
-    confirmar:(s,k,h)=>window.ukiConfirmarLiquidacionRepartidor?.(s,k,h)
+    confirmar:(s,k,h,idParcial)=>window.ukiConfirmarLiquidacionRepartidor?.(s,k,h,idParcial)
   })||''):'';
   return nav+liquidacion+(selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>');
 }
@@ -8684,7 +8684,12 @@ window.ukiRegistrarRectificacionDelivery=async datos=>{
 };
 window.ukiConfirmarRetiroNube=(sucursal,id,valida)=>auto.confirmar(sucursal,estado=>
  estado?.suc===sucursal&&valida((estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id)));
-window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella)=>auto.confirmar(sucursal,estado=>estado?.suc===sucursal&&!!huella&&JSON.stringify(estado.liquidacionRepartidorV1?.semanas?.[key]?.pagada)===huella);
+window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella,idParcial)=>auto.confirmar(sucursal,estado=>{
+ if(estado?.suc!==sucursal||!huella)return false;
+ const semana=estado.liquidacionRepartidorV1?.semanas?.[key];
+ const registro=idParcial?semana?.pagosParciales?.find(p=>p.id===idParcial):semana?.pagada;
+ return !!registro&&JSON.stringify(registro)===huella;
+});
 window.ukiConfirmarGuardadoPago=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>{
  if(estado?.suc!==sucursal||!huella)return false;
  const pago=(estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id);
