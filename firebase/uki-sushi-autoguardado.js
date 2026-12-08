@@ -107,5 +107,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  }
  function resumen(){return Object.freeze({estado,revision,sucursal,activo,bloqueado,ocupado,guardados,
   actualRespaldado:estadoActualRespaldado()});}
- return Object.freeze({activar,desactivar,cambioLocal,revisionRemota,enviar,confirmar,resumen});
+ // Copia independiente de la revisión exacta confirmada, para conciliar sin pisar cambios.
+ function baseConfirmada(){return activo&&huellaGuardada!==null?JSON.parse(huellaGuardada):null;}
+ return Object.freeze({activar,desactivar,cambioLocal,revisionRemota,enviar,confirmar,resumen,baseConfirmada});
 }

@@ -177,6 +177,7 @@ async function save(x){
  try{
   const ok=await ctx.save();
   if(ok!==true)throw Error();
+  root.ukiContinuidadOperativa?.limpiarFormulario(x.form);
   if(x.pago){
    const registro=x.parcial||x.state.semanas[x.pago].pagada;
    const okNube=await Promise.resolve().then(()=>ctx?.confirmar?.(x.S.suc,x.pago,JSON.stringify(registro),x.parcial?.id)).catch(()=>false);
@@ -260,7 +261,7 @@ function html(opts){
  state.perfiles.map(p=>'<option value="'+attr(p.id)+'"'+checked(p.id,perfil?.id)+'>'+esc(p.nombre)+'</option>').join('')+'</select>'+
  '<label>Nombre (igual al asignado en Delivery)</label><input name="nombre" required maxlength="80" value="'+attr(perfil?.nombre)+'"><label>Base diaria en pesos</label><input name="base" required type="number" min="0" max="100000000" step="1" value="'+attr(perfil?.base)+'">'+
  '<label>Descanso fijo</label><select name="descanso">'+[1,2,3,4,5,6,0].map(n=>'<option value="'+n+'"'+checked(n,perfil?.descanso)+'>'+DIAS[n]+'</option>').join('')+'</select><button type="submit" class="sm">Guardar repartidor</button></form></details>';
- let out='<section class="card"><h2>Liquidación semanal del repartidor</h2><p class="muted">Corte lunes a domingo · Pago martes o miércoles. Registrar aquí no realiza transferencias ni registra un gasto en caja.</p>'+
+ let out='<section class="card" data-uki-liquidacion-contexto="'+attr(JSON.stringify([suc,perfil?.id||'',r?.desde||'']))+'"><h2>Liquidación semanal del repartidor</h2><p class="muted">Corte lunes a domingo · Pago martes o miércoles. Registrar aquí no realiza transferencias ni registra un gasto en caja.</p>'+
  (view.alert?'<p role="status">'+esc(view.alert)+'</p>':'')+action('Cerrar vista','cerrar()')+cfg;
  if(!r)return out+'<p>Agrega el repartidor, su base diaria y su descanso para empezar.</p></section>';
  out+='<label>Repartidor</label><select onchange="ukiLiquidacionRepartidor.seleccionar(this.value)">'+state.perfiles.map(p=>'<option value="'+attr(p.id)+'"'+checked(p.id,perfil.id)+'>'+esc(p.nombre)+'</option>').join('')+'</select>'+
@@ -298,7 +299,7 @@ function html(opts){
 }
 function share(r,rango=false){return '<a class="sm" href="https://wa.me/?text='+attr(encodeURIComponent(mensajeCompartible(r,rango)))+'" target="_blank" rel="noopener noreferrer">Compartir resumen'+(rango?' del período':'')+' por WhatsApp</a>';}
 function verRango(){const {S,state,hoy,perfil}=current();return view.rango&&perfil?calcularRango({sucursal:S.suc,pedidos:S.pedidos,state,perfil,hoy,folio:ctx.folio},view.rango.desde,view.rango.hasta):null;}
-const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:'',alert:''};},abrir(){view.open=true;refrescar();},cerrar(){view.open=false;view.editaBase=null;view.lote=null;refrescar();},seleccionar(id){view.perfil=id;view.editaBase=null;view.lote=null;view.alert='';refrescar();},
+const api={html,reset(){root.ukiContinuidadOperativa?.limpiar();ctx=null;view={sucursal:'',open:false,perfil:'',fecha:'',alert:''};},abrir(){view.open=true;refrescar();},cerrar(){root.ukiContinuidadOperativa?.limpiar();view.open=false;view.editaBase=null;view.lote=null;refrescar();},seleccionar(id){view.perfil=id;view.editaBase=null;view.lote=null;view.alert='';refrescar();},
  semana(f){if(fechaISO(f)){view.fecha=f;view.editaBase=null;view.lote=null;view.alert='';refrescar();}},
  abrirBaseDia(f){const m=baseDiaEditable(f);if(!m)return;
   const semana=weekKey(m.perfil.id,m.r.desde);
@@ -309,7 +310,7 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
   if(valor===null)return alerta('Escribe un monto válido en pesos, sin decimales.');
   const x=begin(),id=weekKey(m.perfil.id,m.r.desde);
   const s=x.state.semanas[id]??={dias:{},conceptos:[]};(s.basesPorDia??={})[f]=valor;
-  view.editaBase=null;return save(x);},
+  x.form=e.target;view.editaBase=null;return save(x);},
  quitarBaseDia(f){const m=baseDiaEditable(f,true);if(!m)return;
   const x=begin(),s=semEdit(x,m.r,m.perfil);
   if(!s.basesPorDia||!Object.hasOwn(s.basesPorDia,f))return;
@@ -339,7 +340,7 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
   if(valor===null)return alerta('Escribe un monto válido en pesos, sin decimales.');
   const x=begin(),s=x.state.semanas[m.clave]??={dias:{},conceptos:[]};
   for(const f of m.fechas)(s.basesPorDia??={})[f]=valor;
-  view.editaBase=null;return save(x);},
+  x.form=e.target;view.editaBase=null;return save(x);},
  pagarParcial(e){e.preventDefault();const m=contextoLote();if(!m||!m.fechas.length)return;
   if(ctx.sincronizado?.()!==true)return alerta('Espera a que se sincronice la nube para registrar el parcial.');
   if(m.r.conflictos.some(x=>m.fechas.includes(x.fecha)))return alerta('Revisa las entregas pendientes de los días seleccionados.');
@@ -351,7 +352,7 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
   const x=begin(),s=x.state.semanas[m.clave]??={dias:{},conceptos:[]};
   x.pago=m.clave;x.parcial={id:crypto.randomUUID(),fecha,referencia:text(datos.get('referencia'),100),monto:parte.neto,dias:parte.dias,conceptos:parte.conceptos};
   (s.pagosParciales??=[]).push(x.parcial);s.pagada=guardiaPanelAnterior(m.r,s,fecha);
-  view.editaBase=null;return save(x);},
+  x.form=e.target;view.editaBase=null;return save(x);},
  rango(e){e.preventDefault();const d=new FormData(e.target),desde=d.get('desde'),hasta=d.get('hasta'),{hoy}=current();if(!fechaISO(desde)||!fechaISO(hasta)||desde>hasta||hasta>hoy||hasta>fechaMas(desde,365))return alerta('Elige fechas en orden, hasta hoy, para un período de máximo un año.');view.rango={desde,hasta};view.alert='';refrescar();},
  editarPerfil(f){const p=current().state.perfiles.find(p=>p.id===f.elements.id.value);f.elements.nombre.value=p?.nombre||'';f.elements.base.value=p?.base??'';f.elements.descanso.value=p?.descanso??1;},
  perfil(e){e.preventDefault();const d=new FormData(e.target),nombre=text(d.get('nombre'),80),base=valueMoney(d.get('base')),descanso=Number(d.get('descanso')),id=String(d.get('id')||'');const x=begin();
@@ -360,12 +361,12 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
   if(a&&norm(a.nombre)!==norm(nombre))return alerta('Conserva el nombre de las asignaciones ya registradas. Para otro repartidor, crea un perfil nuevo.');
   const p={id:a?.id||crypto.randomUUID(),nombre,base,descanso};
   if(a)Object.assign(a,p);else x.state.perfiles.push(p);
-  view.perfil=p.id;void save(x);
+  x.form=e.target;view.perfil=p.id;void save(x);
  },
  reglas(e){e.preventDefault();const {r,perfil}=current();if(!r||r.pagada)return;
   const d=new FormData(e.target),base=valueMoney(d.get('base')),descanso=Number(d.get('descanso'));
   if(base===null||!Number.isInteger(descanso)||descanso<0||descanso>6)return alerta('Revisa la base y el día de descanso.');
-  const x=begin(), s=semEdit(x,r,perfil);s.base=base;s.descanso=descanso;void save(x);},
+  const x=begin(), s=semEdit(x,r,perfil);s.base=base;s.descanso=descanso;x.form=e.target;void save(x);},
  dia(d,k){const {perfil,r,hoy}=current();if(!r||r.pagada||!r.dias.some(y=>y.fecha===d&&!y.baseLiquidada)||d>hoy||!values.includes(k))return;
   if(view.editaBase?.fecha===d)view.editaBase=null;
   const x=begin();semEdit(x,r,perfil).dias[d]=k;void save(x);},
@@ -378,7 +379,7 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
  concepto(e){e.preventDefault();const {r,perfil}=current();if(!r||r.pagada)return;
   const d=new FormData(e.target),fecha=d.get('fecha'),tipo=d.get('tipo'),monto=valueMoney(d.get('monto')),nota=text(d.get('nota'),160);
   if(!r.dias.some(y=>y.fecha===fecha)||!Object.hasOwn(CONCEPTOS,tipo)||!monto)return alerta('Revisa el concepto, la fecha y el monto.');
-  const x=begin();semEdit(x,r,perfil).conceptos.push({id:crypto.randomUUID(),fecha,tipo,monto,nota});void save(x);},
+  const x=begin();semEdit(x,r,perfil).conceptos.push({id:crypto.randomUUID(),fecha,tipo,monto,nota});x.form=e.target;void save(x);},
  quitar(id){const {r,perfil}=current();if(!r||r.pagada||!r.conceptos.some(c=>c.id===id&&!c.liquidado)||!root.confirm('¿Quitar este concepto de la liquidación?'))return;
   const x=begin(),s=semEdit(x,r,perfil);s.conceptos=s.conceptos.filter(y=>y.id!==id);void save(x);},
  pagar(e){e.preventDefault();const {r,perfil,hoy}=current();if(!r||r.pagada||saving||hoy<=r.hasta||r.saldo<0||r.conflictos.length||ctx.sincronizado?.()!==true)return;
@@ -386,7 +387,7 @@ const api={html,reset(){ctx=null;view={sucursal:'',open:false,perfil:'',fecha:''
   const pregunta=r.parciales.length?(r.saldo===0?'¿Cerrar la semana sin registrar otro pago?':'¿Registrar el saldo de '+money(r.saldo)+' y cerrar la semana?'):'¿Registrar como pagada la liquidación por '+money(r.saldo)+'?';
   if(!root.confirm(pregunta+' No se realiza un pago ni se modifica la caja.'+(r.sinAsignar.length?' Hay '+r.sinAsignar.length+' entregas sin asignar que no se incluyen.':'')))return;
   const x=begin(),s=semEdit(x,r,perfil);
-  x.pago=weekKey(perfil.id,r.desde);s.pagada={fecha,montoFinal:r.saldo,referencia:text(d.get('referencia'),100),resumen:{...r,sinAsignar:[],conflictos:[]}};return save(x);},
+  x.pago=weekKey(perfil.id,r.desde);s.pagada={fecha,montoFinal:r.saldo,referencia:text(d.get('referencia'),100),resumen:{...r,sinAsignar:[],conflictos:[]}};x.form=e.target;return save(x);},
  imprimir(){const {r}=current();if(!r)return;
   const v=resumenCompartible(r),w=root.open('','_blank');if(!w)return alerta('Permite abrir la vista de impresión para guardar el PDF.');
   w.opener=null;

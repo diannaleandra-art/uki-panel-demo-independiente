@@ -314,7 +314,20 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
-<script src="./uki-liquidacion-repartidor.js?v=20261208-dias-y-pagos-parciales-v1"></script>
+<script src="./uki-continuidad-operativa.js?v=20261208-continuidad-v1"></script>
+<script src="./uki-liquidacion-repartidor.js?v=20261208-continuidad-v1"></script>
+<style id="uki-continuidad-movil">
+@media (max-width:699px){
+ html{overflow-x:clip}
+ body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+ #nav{position:fixed;inset:auto 0 0;inline-size:100%;max-inline-size:100%}
+ html.uki-teclado-visible #nav,html.uki-teclado-visible #ukiScrollRapido{visibility:hidden;pointer-events:none}
+ #app input[type=date]{min-inline-size:0;max-inline-size:100%}
+}
+#ukiIndicacionConflicto{margin:6px 0 0;color:#82390e;font-size:13px;line-height:1.3}
+#ukiRevisarConflicto{min-height:36px;margin:4px 0 0}
+#ukiCopiaConflicto{margin:0 0 8px}
+</style>
 <script src="./uki-metricas-carta-v1.js?v=reportes-20261207"></script>
 <style>
 .uki-operacion-marca{display:inline-block;font-size:.77em;background:#f7eddd;color:#59371b;border-radius:7px;padding:2px 6px}
@@ -360,7 +373,11 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small></header>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<div id="ukiRevisarConflictoPanel" hidden>
+ <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
+ <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
+</div></header>
 <nav id="nav" class="app-nav" aria-label="Navegación de Uki Sushi"></nav>
 <!-- Seguimiento en preparación para las tres sucursales; no altera caja ni pedidos. -->
 <section id="romo-seguimiento-bandeja-qa" hidden style="max-width:650px;margin:12px auto;padding:12px;border:1px solid #d0b9c0;border-radius:14px;background:#fff;color:#29242a">
@@ -390,6 +407,11 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <b>PANEL INTERNO DE UKI SUSHI · DOS SUCURSALES</b>
 <p>Inicia sesión con Google, abre tu sucursal y pulsa «Cargar nube». Solo registra pedidos cuando aparezca «Nube: sincronizado». Si dice «pendiente», «error» o «conflicto», conserva el teléfono y comprueba el guardado antes de seguir.</p>
 <div id="ukiNubeEstado" role="status">Google sin iniciar.</div>
+<div id="ukiCopiaConflicto" hidden>
+ <button type="button" class="sm" id="ukiCopiaConflictoBoton">Descargar copia cifrada de este equipo</button>
+ <p class="muted">Guarda una copia antes de reemplazar los registros locales. La copia se protege con la clave de nube de la sucursal y no confirma pagos.</p>
+ <p id="ukiCopiaConflictoEstado" role="status"></p>
+</div>
 <button id="ukiLoginQA" type="button">Entrar con Google</button>
 <label for="ukiCloudPass" style="display:block">Clave de nube de tu sucursal (12+ caracteres)</label>
 <input id="ukiCloudPass" type="password" autocomplete="off" placeholder="Clave de nube">
@@ -885,12 +907,19 @@ function render(){
   $("suc").innerHTML=S.suc?`<span>${esc(S.suc)}</span><a href="#" onclick="salirSuc();return false;" class="salir">Salir</a>`:"Selecciona una sucursal para empezar";
   $("nav").style.display=S.suc?"grid":"none";
   ukiAccesosDesplazamiento();
-  $("nav").innerHTML=VISTAS.map(([k,l,icon])=>`<button type="button" class="${S.vista===k?"on":""}" onclick="ir('${k}')" aria-label="${l}" ${S.vista===k?'aria-current="page"':''}><span class="nav-icon" aria-hidden="true">${icon}</span><span>${l}</span></button>`).join("");
+  const nav=$("nav");
+  if(!nav.querySelector("[data-uki-nav]"))nav.innerHTML=VISTAS.map(([k,l,icon])=>`<button type="button" data-uki-nav="${k}" onclick="ir('${k}')" aria-label="${l}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${l}</span></button>`).join("");
+  for(const boton of nav.querySelectorAll("[data-uki-nav]")){
+   const enVista=boton.dataset.ukiNav===S.vista;
+   boton.classList.toggle("on",enVista);
+   if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
+  }
   const f={inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
   $("app").innerHTML=msg+f();
   window.ukiEstadoGuardadoPedido?.controlesActuales();
+  window.ukiContinuidadOperativa?.restaurar($("app"));
   ukiRestaurarVistaTrasRender(ukiVistaAnterior);
   ukiUltimaVistaRender=S.vista;ukiUltimaSucursalRender=S.suc;
   guardarEnLocalStorage();
@@ -8178,6 +8207,8 @@ window.ukiProyectarTurnoConfirmado=saved=>{
  }finally{ S=previous; }
 };
 window.ukiQAGet=()=>S.suc?{suc:S.suc,estado:datosSoloSucursal()}:null;
+window.ukiEnLiquidacion=()=>S.vista==='caja'&&cajaTab==='movimientos'&&movimientoTab==='repartidor'&&
+ !!$("app")?.querySelector("[data-uki-liquidacion-contexto]");
 window.ukiSolicitudPruebaRetirada=(id,folio='')=>S.suc==='Uki Regimiento Arica'&&!!id&&
  Array.isArray(S.pedidosPruebaRetirados)&&S.pedidosPruebaRetirados.some(p=>
   p.suc===S.suc&&p.cartaSolicitudRemotaId===String(id)&&(!folio||p.codigoCarta===String(folio)));
@@ -8208,9 +8239,9 @@ window.ukiAplicarRemotoLimpio=async(data,vigente)=>{
  return true;
 };
 window.ukiRenderRemotoLimpio=()=>render();
-window.ukiQASet=async(data)=>{
+window.ukiQASet=async(data,{conservarVista=false}={})=>{
  if(!S.suc||!validarEstadoSucursal(data,S.suc))throw Error("Estado inválido para esta sucursal");
- const prev=S;S={...estadoVacioSucursal(S.suc),...data,suc:S.suc,vista:"inicio",
+ const prev=S;S={...estadoVacioSucursal(S.suc),...data,suc:S.suc,vista:conservarVista?S.vista:"inicio",
    pinSuc:null,codigos:{},busy:false,msg:null,confirmCierre:false};
  const saved=await guardarEnLocalStorage();
  if(!saved){S=prev;throw Error("No se guardó localmente");}
@@ -8252,7 +8283,7 @@ import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=carga-regimiento-20261129";
 import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=retiro-por-cobrar-20261126";
-import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=confirmar-pago-v2";
+import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=20261208-continuidad-v1";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
 import {abrirGoogleUki} from "./uki-la-serena-google.mjs?v=20261129-google4";
@@ -8354,6 +8385,7 @@ const auto=crearAutoGuardadoOperativo({
    if(encabezado)encabezado.textContent="Nube: "+estado+(rev===null?"":" · revisión "+rev);
    el("ukiSaveQA").disabled=auto.resumen().activo;
    actualizarBloqueo();
+   if(estado==='conflicto'&&window.ukiEnLiquidacion?.())setTimeout(()=>void recuperarLiquidacionConRevision(),0);
    if(estado==='sincronizado')Promise.resolve().then(async()=>{
     // Solo una revisión respaldada puede confirmar QR, cierres o seguimiento.
     if(recargaRemotaEnCurso||auto.resumen().actualRespaldado!==true)return;
@@ -8398,6 +8430,44 @@ function dejarDeVigilar(){
  if(desuscribir){desuscribir();desuscribir=null;}
 }
 let recargaRemotaEnCurso=false;
+async function recuperarLiquidacionConRevision(){
+ const a=auto.resumen(),local=window.ukiQAGet?.(),uid=auth.currentUser?.uid;
+ const mod=window.ukiContinuidadOperativa;
+ if(!mod||!uid||!local||a.sucursal!==local.suc||!a.bloqueado||a.estado!=='conflicto'||
+   a.ocupado||recargaRemotaEnCurso||ocupado||!window.ukiEnLiquidacion?.())return;
+ const huella=huellaOperativa(local.estado),base=auto.baseConfirmada(),clave=el('ukiCloudPass').value;
+ const sucursal=local.suc,ramas={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"};
+ if(!ramas[sucursal]||!base||clave.length<12)return;
+ const vigente=()=>{
+  const estado=auto.resumen(),ctx=window.ukiQAGet?.();
+  return !ocupado&&auth.currentUser?.uid===uid&&ctx?.suc===sucursal&&window.ukiEnLiquidacion?.()&&
+    estado.revision===a.revision&&estado.estado==='conflicto'&&estado.bloqueado&&
+    el('ukiCloudPass').value===clave&&huellaOperativa(ctx.estado)===huella;
+ };
+ recargaRemotaEnCurso=true;
+ try{
+  const ref=doc(db,"uki_operacion_v1",ramas[sucursal]);
+  const inicial=await getDocFromServer(ref);
+  if(!vigente()||!inicial.exists()||!(inicial.data()?.rev>a.revision))return;
+  const data=await cloud.cargar(sucursal,clave);
+  if(!vigente()||!data.estado||!Number.isSafeInteger(data.revision)||data.revision<=a.revision)return;
+  const plan=mod.planificar(base,local.estado,data.estado,sucursal);
+  if(!plan)return;
+  const actual=await getDocFromServer(ref);
+  if(!vigente()||!actual.exists()||actual.data()?.rev!==data.revision)return;
+  if(!await window.ukiAplicarRemotoLimpio(plan.estado,vigente))return;
+  if(auth.currentUser?.uid!==uid||window.ukiQAGet?.()?.suc!==sucursal)return;
+  revision=data.revision;sucursalCargada=sucursal;
+  auto.activar({suc:sucursal,rev:revision,estadoBase:data.estado});
+  vigilarRevisiones(sucursal);
+  window.ukiRenderRemotoLimpio?.();
+  if(plan.reintentar){
+   msg('Se recuperó tu edición de liquidación. Pendiente de confirmar en la nube.');
+   auto.cambioLocal();
+  }else msg('Se actualizó la nube sin cerrar tu edición.');
+ }catch(e){console.warn('No se pudo conciliar la liquidación sin riesgo');}
+ finally{recargaRemotaEnCurso=false;actualizarBloqueo();}
+}
 async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella){
  if(recargaRemotaEnCurso)return;
  recargaRemotaEnCurso=true;
@@ -8464,7 +8534,11 @@ function actualizarPresentacionNube(){
  const conexionActiva=haySucursal&&estado.activo&&(!estado.bloqueado||recargaRemotaEnCurso)&&!errorMensaje;
  const esAlerta=estado.bloqueado||["error","conflicto","pendiente","guardando"].includes(estado.estado)||errorMensaje;
  document.body.classList.toggle("uki-nube-alerta",esAlerta);
- el("ukiNubeSeccion").hidden=conexionActiva&&!nubeConfigAbiertaPorUsuario;
+ const conflicto=estado.estado==="conflicto"&&estado.bloqueado;
+ const conservarFormulario=conflicto&&window.ukiEnLiquidacion?.();
+ el("ukiRevisarConflictoPanel").hidden=!conservarFormulario;
+ el("ukiCopiaConflicto").hidden=!conflicto;
+ el("ukiNubeSeccion").hidden=(conexionActiva||conservarFormulario)&&!nubeConfigAbiertaPorUsuario;
  el("ukiMostrarConfig").hidden=!conexionActiva;
  el("ukiMostrarConfig").textContent=nubeConfigAbiertaPorUsuario?"Ocultar configuración de nube":"⚙️ Configuración de nube";
  el("ukiMostrarConfig").setAttribute("aria-expanded",String(conexionActiva&&nubeConfigAbiertaPorUsuario));
@@ -8475,11 +8549,28 @@ function actualizarPresentacionNube(){
   el('ukiRevisarPruebasReg').hidden=!lista;
   el('ukiLimpiezaPruebasRegGuia').hidden=lista;
  }
- if(!conexionActiva)nubeConfigAbiertaPorUsuario=false;
+ if(!conexionActiva&&!conservarFormulario)nubeConfigAbiertaPorUsuario=false;
 }
 el("ukiMostrarConfig").addEventListener("click",()=>{
  nubeConfigAbiertaPorUsuario=!nubeConfigAbiertaPorUsuario;
  actualizarPresentacionNube();
+});
+el("ukiRevisarConflicto").addEventListener("click",()=>{
+ nubeConfigAbiertaPorUsuario=true;
+ actualizarPresentacionNube();
+ el("ukiNubeSeccion").scrollIntoView({block:"center",behavior:"instant"});
+});
+el("ukiCopiaConflictoBoton").addEventListener("click",async()=>{
+ const anterior=window.ukiQAGet?.(),boton=el("ukiCopiaConflictoBoton"),salida=el("ukiCopiaConflictoEstado");
+ if(!anterior||!auto.resumen().bloqueado)return;
+ boton.disabled=true;
+ try{
+  const paquete=await ukiCifrarRespaldo(anterior.estado,anterior.suc,claveNube());
+  if(window.ukiQAGet?.()?.suc!==anterior.suc)return;
+  guardarArchivoJson(paquete,"uki-conflicto-cifrado-"+(anterior.suc==="Uki Regimiento Arica"?"regimiento":"la-serena")+"-"+hoyLocal()+".json");
+  salida.textContent="Copia descargada. Esto no registra un pago.";
+ }catch{salida.textContent="No se pudo descargar la copia. Conserva esta sesión abierta.";}
+ finally{boton.disabled=false;}
 });
 const msg=s=>{el("ukiNubeEstado").textContent=s;actualizarPresentacionNube()};
 function actualizarBloqueo(){
@@ -8783,6 +8874,7 @@ el("ukiLoginQA").addEventListener("click",()=>accion(async()=>{
 }));
 el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
+ const conservarVista=window.ukiEnLiquidacion?.()===true;
  const esRegimiento=x.suc==='Uki Regimiento Arica';
  const esLimpieza=esRegimiento&&!el('ukiLimpiezaPruebasReg').hidden;
  const comienzo=(esRegimiento||ukiDesdeRomoLaSerena)?huellaOperativa(x.estado):null,uid=auth.currentUser?.uid;
@@ -8868,7 +8960,7 @@ el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
     msg("Carga cancelada. No se modificaron registros.");return;
   }
   if(esRegimiento)msg('Verificando y preparando la copia local de Regimiento…');
-  await window.ukiQASet(data.estado);
+  await window.ukiQASet(data.estado,{conservarVista});
  }
  revision=data.revision;sucursalCargada=x.suc;
  el("ukiAutoCheck").checked=true;
