@@ -432,9 +432,84 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <p id="ukiAutoEstado" role="status" style="font-size:14px">Autoguardado: desactivado.</p>
 <p>La nube debe estar sincronizada para trabajar. En caso de error o conflicto, conserva el registro local y no cierres esta sesión hasta solucionar la sincronización. Realiza un respaldo cifrado al final de cada turno.</p>
 </section>
+<section class="card" id="ukiRescateLocal" hidden aria-labelledby="ukiRescateLocalTitulo">
+<h2 id="ukiRescateLocalTitulo">Respaldo de emergencia</h2>
+<p id="ukiRescateLocalEstado" role="alert"></p>
+<p>Este archivo protege los registros abiertos de esta sucursal. No confirma cambios en la nube.</p>
+<label for="ukiClaveBackupRescate">Clave del respaldo (mínimo 12 caracteres)</label><input id="ukiClaveBackupRescate" type="password" autocomplete="new-password">
+<label for="ukiConfirmaBackupRescate">Repite la clave</label><input id="ukiConfirmaBackupRescate" type="password" autocomplete="new-password">
+<button class="big" type="button" onclick="descargarRespaldoCompleto(true)">Descargar respaldo cifrado</button>
+<p id="ukiRescateDescargaEstado" role="status"></p>
+</section>
 <button id="ukiMostrarConfig" type="button" hidden aria-expanded="false" aria-controls="ukiNubeSeccion">⚙️ Configuración de nube</button>
 <div id="ukiAvisoInterno" class="aviso" style="margin:10px 12px 0;background:#fce8d7;border:1px solid #efb57c;font-weight:600">USO INTERNO · SOLO PERSONAL AUTORIZADO · NO COMPARTIR CON CLIENTES</div><main id="app"><div class="aviso">✅ v8 Timbres - 6 ventas = 12 piezas / 10 ventas = 36 + 2 korokes</div><div class="card"><h2>Bienvenida a Uki Sushi</h2><p class="muted">Tarjeta de timbres: 6 ventas = 12 piezas gratis, 10 ventas = 36 piezas + 2 korokes</p><button class="big" onclick="pedirPin('Uki Regimiento Arica')">Uki Regimiento Arica</button><button class="big" onclick="pedirPin('Uki La Serena')">Uki La Serena</button><button class="big" onclick="location.assign('https://romos-sushi-panel.vercel.app/')">Romo’s Sushi La Serena</button></div><div class="card"><h2>💾 Respaldo para computador</h2><button class="big" onclick="descargarRespaldoCompleto()">💾 Descargar respaldo con tarjetas</button><label class="muted">Cargar respaldo</label><input type="file" accept=".json" onchange="cargarRespaldo(event)"></div></main>
 <script>
+/* QA. Encrypted values only. Legacy storage is read, never overwritten or deleted. */
+function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2' }) {
+  const STORE = 'copias';
+  let dbPromise;
+  function fallo(nombre, mensaje) {
+    const error = new Error(mensaje);
+    error.name = nombre;
+    return error;
+  }
+  function abrir() {
+    if (!indexedDB) return Promise.reject(fallo('NotSupportedError', 'Almacenamiento local no disponible'));
+    if (dbPromise) return dbPromise;
+    const pendiente = new Promise((resolve, reject) => {
+      const solicitud = indexedDB.open(nombre, 1);
+      let resuelta = false;
+      const terminar = (fn, valor) => { if (!resuelta) { resuelta = true; fn(valor); } };
+      solicitud.onupgradeneeded = () => solicitud.result.createObjectStore(STORE);
+      solicitud.onerror = () => terminar(reject, solicitud.error);
+      solicitud.onblocked = () => terminar(reject, fallo('InvalidStateError', 'Otra sesión tiene abierto el almacenamiento'));
+      solicitud.onsuccess = () => {
+        const db = solicitud.result;
+        if (resuelta) { db.close(); return; }
+        db.onversionchange = () => { db.close(); dbPromise = undefined; };
+        db.onclose = () => { dbPromise = undefined; };
+        terminar(resolve, db);
+      };
+    });
+    dbPromise = pendiente;
+    pendiente.catch(() => { if (dbPromise === pendiente) dbPromise = undefined; });
+    return pendiente;
+  }
+  async function transaccion(modo, ejecutar, vigente) {
+    const db = await abrir();
+    if (vigente && !vigente()) return false;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, modo);
+      let salida, error, cancelada = false;
+      tx.oncomplete = () => resolve(salida);
+      tx.onabort = () => cancelada ? resolve(false) : reject(error || tx.error || fallo('AbortError', 'Guardado incompleto'));
+      try {
+        const req = ejecutar(tx.objectStore(STORE));
+        req.onerror = () => { error = req.error; };
+        req.onsuccess = () => {
+          if (vigente) {
+            try { if (!vigente()) { cancelada = true; tx.abort(); return; } }
+            catch (e) { error = e; tx.abort(); return; }
+          }
+          salida = modo === 'readwrite' ? true : req.result;
+        };
+      } catch (e) { error = e; tx.abort(); }
+    });
+  }
+  return {
+    async leer(clave) {
+      const raw = await transaccion('readonly', store => store.get(clave));
+      if (raw !== undefined) return raw;
+      // Nunca leer una copia antigua si falló la lectura del almacenamiento nuevo.
+      return legado ? legado(clave) : null;
+    },
+    async guardar(clave, raw, vigente = () => true) {
+      if (typeof raw !== 'string' || !raw) throw TypeError('Copia inválida');
+      return transaccion('readwrite', store => store.put(raw, clave), vigente);
+    }
+  };
+}
+
 const SUCURSALES=["Uki Regimiento Arica","Uki La Serena"];
 const ukiDesdeRomoLaSerena=window.UkiContextoSerena?.enabled===true;
 const ukiContextoSolicitado=new URLSearchParams(location.search).get('modo')==='romo-la-serena';
@@ -650,6 +725,40 @@ const UKI_LOCAL_PREFIX="uki_operativo_v1_cifrado_";
 const UKI_LOCAL_FORMAT="uki-v813-browser";
 const claveLocal=s=>UKI_LOCAL_PREFIX+(SUCURSALES.indexOf(s)===0?"regimiento":SUCURSALES.indexOf(s)===1?"la-serena":"desconocida");
 let claveSesion=null,sucursalSesion=null,saltSesion=null,colaGuardado=Promise.resolve(),revisionGuardado=0;
+let ukiUltimoIntentoLocal=null,ukiCopiaConfirmada=null;
+const copiasRegimiento=crearAlmacenUki({indexedDB:globalThis.indexedDB,legado:clave=>localStorage.getItem(clave)});
+const claveRegimiento=claveLocal('Uki Regimiento Arica');
+const copiasLocales={
+ async leer(clave){return clave===claveRegimiento?copiasRegimiento.leer(clave):localStorage.getItem(clave);},
+ async guardar(clave,valor,vigente){
+  if(clave===claveRegimiento)return copiasRegimiento.guardar(clave,valor,vigente);
+  if(!vigente())return false;
+  localStorage.setItem(clave,valor);return true;
+ }
+};
+const estadoAccesoLocal=new Map();
+let abriendoSucursal=false;
+function ukiCopiaAcceso(s){
+ const previo=estadoAccesoLocal.get(s);
+ if(previo)return previo;
+ const consulta={estado:'leyendo'};estadoAccesoLocal.set(s,consulta);
+ void copiasLocales.leer(claveLocal(s)).then(raw=>{consulta.estado=raw===null?'vacia':'existente';},()=>{consulta.estado='error';}).then(()=>{
+  if(S.pinSuc===s&&!S.suc)render();
+ });
+ return consulta;
+}
+function ukiRevisarAccesoLocal(s){estadoAccesoLocal.delete(s);render();}
+function ukiOcultarErrorLocal(){const panel=$("ukiRescateLocal");if(panel)panel.hidden=true;}
+function ukiMostrarErrorLocal(error){
+ const panel=$("ukiRescateLocal"),estado=$("ukiRescateLocalEstado");
+ console.error('Guardado local de Uki:',error?.name||'Error');
+ if(!S.suc||!panel||!estado)return;
+ const msg=error?.name==='QuotaExceededError'?'El navegador indica que no queda espacio para la copia local.':
+  ['SecurityError','NotAllowedError','NotSupportedError','InvalidStateError'].includes(error?.name)?'El navegador no permitió guardar la copia local.':
+  'No se pudo cifrar o guardar la copia local.';
+ estado.textContent=msg+' No se confirmó el guardado. Conserva esta pantalla y descarga los registros visibles antes de volver a cargar la nube.';
+ panel.hidden=false;
+}
 function estadoVacioSucursal(s){
  return {suc:s,pinSuc:null,codigos:{},vista:s?"pedidos":"inicio",base:18000,pedidos:[],gastos:[],
  retiros:[],propinas:[],cierres:[],apps:{},pagoDelivery:0,pagoDeliveryMedio:"Efectivo",
@@ -697,20 +806,44 @@ async function abrirLocal(raw,suc,password){
  if(!validarEstadoSucursal(estado,suc))throw Error("Datos incorrectos");
  return {estado,key,salt};
 }
-function guardarEnLocalStorage(){
+function ukiHuellaCopiaLocal(datos){
+ // Navegar, cambiar filtros o renderizar un aviso no cambia los registros.
+ const {vista,filtro,filtroFecha,filtroCliente,...operativo}=datos;
+ return JSON.stringify(operativo);
+}
+function guardarEnLocalStorage({pasivo=false}={}){
  if(!S.suc||!claveSesion||sucursalSesion!==S.suc)return Promise.resolve(true);
- const suc=S.suc,key=claveSesion,salt=saltSesion,datos=datosSoloSucursal(),revision=++revisionGuardado;
- colaGuardado=colaGuardado.catch(()=>{}).then(async()=>{
-  if(revision!==revisionGuardado||claveSesion!==key||sucursalSesion!==suc)return true;
+ const suc=S.suc,key=claveSesion,salt=saltSesion,datos=datosSoloSucursal();
+ const huella=ukiHuellaCopiaLocal(datos),previo=ukiUltimoIntentoLocal;
+ const vigente=()=>claveSesion===key&&sucursalSesion===suc&&S.suc===suc;
+ if(previo?.revision===revisionGuardado&&previo.key===key&&previo.suc===suc&&previo.huella===huella&&
+    (previo.estado==="pendiente"||(pasivo&&previo.estado==="error")))return previo.resultado;
+ if((!previo||previo.estado!=="pendiente")&&ukiCopiaConfirmada?.revision===revisionGuardado&&
+    ukiCopiaConfirmada.key===key&&ukiCopiaConfirmada.suc===suc&&ukiCopiaConfirmada.huella===huella)return Promise.resolve(true);
+ const intento={key,suc,huella,revision:++revisionGuardado,estado:"pendiente"};
+ ukiUltimoIntentoLocal=intento;
+ const guardado=colaGuardado.catch(()=>{}).then(async()=>{
+  if(!vigente())return false;
   const paquete=await cifrarLocal(datos,suc,key,salt);
-  if(revision!==revisionGuardado||claveSesion!==key||sucursalSesion!==suc)return true;
-  localStorage.setItem(claveLocal(suc),JSON.stringify(paquete));
-  // Solo la copia NUBE QA escucha escrituras confirmadas en Safari.
-  if(typeof window.ukiQAOnLocalSaved==="function")window.ukiQAOnLocalSaved(suc);
+  if(!vigente())return false;
+  if(!await copiasLocales.guardar(claveLocal(suc),JSON.stringify(paquete),vigente))return false;
+  if(!vigente())return false;
+  ukiCopiaConfirmada={key,suc,huella,revision:intento.revision};
+  estadoAccesoLocal.set(suc,{estado:'existente'});
+  if(ukiUltimoIntentoLocal===intento){
+   ukiOcultarErrorLocal();
+   // Solo avisar a la nube tras una escritura confirmada en el navegador.
+   try{window.ukiQAOnLocalSaved?.(suc);}catch(e){console.warn("No se pudo notificar al autoguardado",e?.name||"Error");}
+  }
   return true;
  });
- return colaGuardado.catch(e=>{console.error("No se pudieron guardar datos cifrados",e);
-  alert("No se guardaron los ultimos cambios. Descarga un respaldo y revisa el espacio del telefono.");return false;});
+ colaGuardado=guardado;
+ intento.resultado=guardado.then(ok=>{intento.estado=ok?"guardado":"cancelado";return ok;},e=>{
+  intento.estado="error";
+  if(vigente())ukiMostrarErrorLocal(e);
+  return false;
+ });
+ return intento.resultado;
 }
 function cargarDesdeLocalStorage(){
  S=estadoVacioSucursal(null);
@@ -722,12 +855,14 @@ function cargarDesdeLocalStorage(){
 async function entrarDatosSucursal(s,password){
  if(!ukiPermiteSucursalEnVista(s))throw Error("Esta vista es solo para Uki La Serena.");
  if(!globalThis.crypto?.subtle||!globalThis.crypto?.getRandomValues)throw Error("Cifrado no disponible");
- const raw=localStorage.getItem(claveLocal(s));let datos,key,salt;
+ const raw=await copiasLocales.leer(claveLocal(s));let datos,key,salt;
+ if(!ukiDesdeRomoLaSerena&&estadoAccesoLocal.get(s)?.estado==="existente"&&raw===null)throw Error("No se encontró la copia anteriormente disponible");
  if(raw){const existing=await abrirLocal(raw,s,password);
   datos=existing.estado;key=existing.key;salt=existing.salt;}
  else{if(password.length<12)throw Error("La clave debe tener al menos 12 caracteres");
   datos=estadoVacioSucursal(s);salt=crypto.getRandomValues(new Uint8Array(16));key=await ukiClaveBackup(password,salt);}
  claveSesion=key;sucursalSesion=s;saltSesion=salt;revisionGuardado++;
+ ukiUltimoIntentoLocal=null;ukiCopiaConfirmada=null;
  S={...estadoVacioSucursal(s),...datos,suc:s,codigos:{},pinSuc:null,vista:"inicio",msg:null,busy:false,confirmCierre:false};
  document.body.classList.add("uki-operativo-bloqueado");
  return true;
@@ -785,21 +920,23 @@ async function ukiDescifrarRespaldo(p,suc,pass){
   if(!validarEstadoSucursal(data,suc))throw Error("Contenido del respaldo incorrecto");
   return data;
 }
-async function descargarRespaldoCompleto(){
+async function descargarRespaldoCompleto(desdeRescate=false){
   if(!S.suc){aviso("Ingresa primero a la sucursal.");return;}
-  const p1=$("ukiClaveBackup"),p2=$("ukiConfirmaBackup");
+  const suf=desdeRescate?'Rescate':'';
+  const p1=$("ukiClaveBackup"+suf),p2=$("ukiConfirmaBackup"+suf);
+  const info=texto=>{if(desdeRescate)$("ukiRescateDescargaEstado").textContent=texto;else aviso(texto);};
   if(!p1||!p2){aviso("Abre Caja para descargar tu respaldo cifrado.");return;}
   const pass=p1.value||"",confirmacion=p2.value||"";
-  if(pass.length<12){aviso("Escribe una clave de respaldo de al menos 12 caracteres.");return;}
-  if(pass!==confirmacion){aviso("Las dos claves no coinciden.");return;}
+  if(pass.length<12){info("Escribe una clave de respaldo de al menos 12 caracteres.");return;}
+  if(pass!==confirmacion){info("Las dos claves no coinciden.");return;}
   p1.value="";p2.value="";
   const suc=S.suc;
   try{
     const paquete=await ukiCifrarRespaldo(datosSoloSucursal(),suc,pass);
-    if(S.suc!==suc){aviso("Cambio de sucursal durante el respaldo. Vuelve a intentarlo.");return;}
+    if(S.suc!==suc){info("Cambio de sucursal durante el respaldo. Vuelve a intentarlo.");return;}
     guardarArchivoJson(paquete,"uki-cifrado-"+(SUCURSALES.indexOf(suc)===0?"regimiento":"la-serena")+"-"+hoyLocal()+".json");
-    aviso("Respaldo cifrado descargado. Guarda la clave en un lugar seguro.");
-  }catch(e){console.error("No fue posible cifrar el respaldo",e);aviso("Error al proteger el respaldo. No se descargó el archivo.");}
+    info("Descarga iniciada. Comprueba el archivo en Archivos y conserva la clave.");
+  }catch(e){console.error("No fue posible cifrar el respaldo",e);info("Error al proteger el respaldo. No se descargó el archivo.");}
 }
 async function cargarRespaldo(event){
   if(!S.suc){aviso("Ingresa primero a la sucursal.");return;}
@@ -901,7 +1038,7 @@ function ukiEscribiendoCancelacion(){
 function render(){
   // Una notificación de nube no debe destruir el campo mientras se está escribiendo.
   // La validación al pulsar Confirmar usa siempre S actualizado y la revisión de nube.
-  if(ukiEscribiendoCancelacion()||(typeof ukiRomoConservarConfirmacion==='function'&&ukiRomoConservarConfirmacion())){void guardarEnLocalStorage();return;}
+  if(ukiEscribiendoCancelacion()||(typeof ukiRomoConservarConfirmacion==='function'&&ukiRomoConservarConfirmacion())){void guardarEnLocalStorage({pasivo:true});return;}
   const ukiVistaAnterior=ukiCapturarVistaAntesRender();
   try{
   $("suc").innerHTML=S.suc?`<span>${esc(S.suc)}</span><a href="#" onclick="salirSuc();return false;" class="salir">Salir</a>`:"Selecciona una sucursal para empezar";
@@ -922,7 +1059,7 @@ function render(){
   window.ukiContinuidadOperativa?.restaurar($("app"));
   ukiRestaurarVistaTrasRender(ukiVistaAnterior);
   ukiUltimaVistaRender=S.vista;ukiUltimaSucursalRender=S.suc;
-  guardarEnLocalStorage();
+  void guardarEnLocalStorage({pasivo:true});
   }catch(error){
     console.error("Error en pantalla Uki",error);
     const app=document.getElementById("app");
@@ -933,16 +1070,20 @@ function render(){
 function pedirPin(s){if(!ukiPermiteSucursalEnVista(s))return;S.pinSuc=s;render();}
 async function entrarSuc(){
  const s=S.pinSuc,pass=$("ukiAccesoClave")?.value||"";
- if(!ukiPermiteSucursalEnVista(s))return;
- const nueva=!ukiDesdeRomoLaSerena&&localStorage.getItem(claveLocal(s))===null;
+ if(!ukiPermiteSucursalEnVista(s)||abriendoSucursal)return;
+ const acceso=ukiDesdeRomoLaSerena?{estado:"existente"}:ukiCopiaAcceso(s);
+ if(!["existente","vacia"].includes(acceso.estado))return;
+ const nueva=acceso.estado==="vacia";
  if(pass.length<12){aviso("Utiliza una clave de al menos 12 caracteres.");return;}
  if(nueva&&pass!==($("ukiAccesoConfirmar")?.value||"")){aviso("Las claves no coinciden.");return;}
+ abriendoSucursal=true;
  try{
   await entrarDatosSucursal(s,pass);
   if(ukiDesdeRomoLaSerena)$("ukiCloudPass").value=pass;
   S.vista="inicio";render();
   if(s==='Uki La Serena'&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();
- }catch(e){aviso("Clave incorrecta, datos dañados o cifrado no disponible.");}
+ }catch(e){aviso("Clave incorrecta, datos dañados o almacenamiento no disponible.");}
+ finally{abriendoSucursal=false;}
 }
 async function salirSuc(){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
@@ -951,7 +1092,9 @@ async function salirSuc(){
  window.ukiMetricasCarta?.reset();
  window.ukiLiquidacionRepartidor?.reset();
  if(typeof ukiRomoCerrarSesionSerena==='function')ukiRomoCerrarSesionSerena();
+ ukiOcultarErrorLocal();
  revisionGuardado++;claveSesion=null;saltSesion=null;sucursalSesion=null;
+ ukiUltimoIntentoLocal=null;ukiCopiaConfirmada=null;
  cargarDesdeLocalStorage();nuevoDraft();
  if(typeof window.ukiQASessionLeft==="function")window.ukiQASessionLeft();
  document.body.classList.remove("uki-operativo-bloqueado");
@@ -1008,7 +1151,10 @@ function ukiAccesosDesplazamiento(){
 
 function vInicio(){
   if(S.pinSuc){
- const existe=ukiDesdeRomoLaSerena||!!localStorage.getItem(claveLocal(S.pinSuc));
+ const acceso=ukiDesdeRomoLaSerena?{estado:'existente'}:ukiCopiaAcceso(S.pinSuc);
+ if(acceso.estado==='leyendo')return '<div class="card" role="status">Buscando la copia local…</div>';
+ if(acceso.estado==='error')return '<div class="card"><p>No se pudo revisar la copia local. No se borró ni reemplazó ningún dato.</p><button class="big" id="ukiRevisarCopia" onclick="ukiRevisarAccesoLocal(S.pinSuc)">Volver a comprobar</button></div>';
+ const existe=acceso.estado==='existente';
  return '<div class="card"><h2>'+esc(S.pinSuc)+'</h2>'+
   '<p class="muted">'+(existe?"Escribe la contraseña para abrir tus registros cifrados.":"Crea una clave de al menos 12 caracteres para esta sucursal.")+'</p>'+
   '<label>Contraseña de acceso</label><input id="ukiAccesoClave" type="password" autocomplete="off" placeholder="Mínimo 12 caracteres">'+
@@ -1296,7 +1442,7 @@ function ukiCambiarRepartidorHabitual(valor){
  const caja=cajaDelDia();
  if(caja.repartidorNombre===undefined||caja.repartidorNombre===previo)
    caja.repartidorNombre=S.repartidorHabitual;
- void guardarEnLocalStorage();render();
+  void guardarEnLocalStorage();render();
 }
 function ukiCambiarRepartidorTurno(valor){
  cajaDelDia().repartidorNombre=String(valor||"").trim().slice(0,80);
@@ -6015,7 +6161,7 @@ async function ukiMesaEstadoLocalGuardado(){
  if(!suc||!claveSesion||sucursalSesion!==suc)return null;
  try{
   await colaGuardado;
-  const raw=localStorage.getItem(claveLocal(suc));
+  const raw=await copiasLocales.leer(claveLocal(suc));
   if(!raw)return null;
   const p=JSON.parse(raw);
   if(p.formato!==UKI_LOCAL_FORMAT||p.sucursal!==suc||p.version!==1)return null;
@@ -8207,6 +8353,9 @@ window.ukiProyectarTurnoConfirmado=saved=>{
  }finally{ S=previous; }
 };
 window.ukiQAGet=()=>S.suc?{suc:S.suc,estado:datosSoloSucursal()}:null;
+window.ukiQACopiaLocalConfirmada=datos=>!!(datos&&claveSesion&&sucursalSesion===datos.suc&&
+ ukiCopiaConfirmada?.key===claveSesion&&ukiCopiaConfirmada.suc===datos.suc&&
+ ukiCopiaConfirmada.huella===ukiHuellaCopiaLocal(datos));
 window.ukiEnLiquidacion=()=>S.vista==='caja'&&cajaTab==='movimientos'&&movimientoTab==='repartidor'&&
  !!$("app")?.querySelector("[data-uki-liquidacion-contexto]");
 window.ukiSolicitudPruebaRetirada=(id,folio='')=>S.suc==='Uki Regimiento Arica'&&!!id&&
@@ -8224,19 +8373,27 @@ window.ukiPuedeRecargarRemoto=()=>{
 window.ukiAplicarRemotoLimpio=async(data,vigente)=>{
  const suc=S.suc,key=claveSesion,salt=saltSesion;
  if(!key||sucursalSesion!==suc||!validarEstadoSucursal(data,suc)||!vigente())return false;
- await colaGuardado.catch(()=>{});
- if(!vigente()||claveSesion!==key||sucursalSesion!==suc)return false;
+ const revisionInicial=revisionGuardado;
+ const anterior=colaGuardado;
+ const aplicar=anterior.catch(()=>{}).then(async()=>{
+ const actual=()=>vigente()&&claveSesion===key&&sucursalSesion===suc&&revisionGuardado===revisionInicial;
+ if(!actual())return false;
  const siguiente={...estadoVacioSucursal(suc),...data,suc,vista:S.vista,
   filtro:S.filtro,filtroFecha:S.filtroFecha,filtroCliente:S.filtroCliente,
   pinSuc:null,codigos:{},busy:false,msg:null,confirmCierre:false};
  const datos=JSON.parse(JSON.stringify(siguiente));
  for(const k of ["codigos","pinSuc","msg","busy","confirmCierre"])delete datos[k];
  const paquete=await cifrarLocal(datos,suc,key,salt);
- if(!vigente()||claveSesion!==key||sucursalSesion!==suc)return false;
+ if(!actual()||!await copiasLocales.guardar(claveLocal(suc),JSON.stringify(paquete),actual)||!actual())return false;
  revisionGuardado++;
- localStorage.setItem(claveLocal(suc),JSON.stringify(paquete));
+ ukiCopiaConfirmada={key,suc,huella:ukiHuellaCopiaLocal(datos),revision:revisionGuardado};
+ estadoAccesoLocal.set(suc,{estado:'existente'});
  S=siguiente;
+ ukiOcultarErrorLocal();
  return true;
+ });
+ colaGuardado=aplicar;
+ try{return await aplicar;}catch(e){ukiMostrarErrorLocal(e);throw e;}
 };
 window.ukiRenderRemotoLimpio=()=>render();
 window.ukiQASet=async(data,{conservarVista=false}={})=>{
@@ -8283,7 +8440,7 @@ import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=carga-regimiento-20261129";
 import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=retiro-por-cobrar-20261126";
-import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=20261208-continuidad-v1";
+import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=20261208-respaldo-local-v2";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
 import {abrirGoogleUki} from "./uki-la-serena-google.mjs?v=20261129-google4";
@@ -8374,6 +8531,7 @@ async function ukiConciliarCierresDuenos(){
 const auto=crearAutoGuardadoOperativo({
  delay:3500,
  getEstado:()=>window.ukiQAGet?.()?.estado||null,
+ puedeEnviar:estado=>window.ukiQACopiaLocalConfirmada?.(estado)===true,
  guardar:({sucursal,revisionEsperada,estado})=>cloud.guardar({
    sucursal,revisionEsperada,estado,password:claveNube()
  }),

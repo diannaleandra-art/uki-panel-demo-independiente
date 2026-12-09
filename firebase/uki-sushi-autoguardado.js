@@ -12,7 +12,7 @@ export function huellaOperativa(estado){
  return JSON.stringify(datos);
 }
 export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
- scheduler=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}){
+ scheduler=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),puedeEnviar=()=>true}){
  if(typeof guardar!=="function"||typeof getEstado!=="function"||typeof avisar!=="function")
   throw Error("Faltan funciones de guardado");
  let sucursal=null,revision=null,huellaGuardada=null,timer=null;
@@ -65,6 +65,8 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   if(!copia||copia.suc!==sucursal){desactivar();return;}
   const huella=huellaOperativa(copia);
   if(huella===huellaGuardada){if(estado!=="sincronizado")informar("sincronizado");return;}
+  // Un nuevo guardado local, si se confirma, volverá a programar el envío.
+  if(!puedeEnviar(copia))return;
   const revisionOriginal=revision,id=token;
   ocupado=true;informar("guardando","Guardando copia cifrada");
   try{
