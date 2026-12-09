@@ -135,6 +135,21 @@ test('IndexedDB recupera el legado sin borrarlo y solo confirma tras completar l
  assert.equal(original.get('reg'),'cifrado-legacy');
 });
 
+test('La Serena y Regimiento usan la misma base cifrada con copias y legados separados',async()=>{
+ const crear=vm.runInNewContext(`${almacen};crearAlmacenUki`);
+ const m=memoriaIDB();
+ const reg='uki_operativo_v1_cifrado_regimiento',serena='uki_operativo_v1_cifrado_la-serena';
+ const legado=new Map([[reg,'legado-regimiento'],[serena,'legado-serena']]);
+ const db=crear({indexedDB:m.api,legado:k=>legado.get(k)??null});
+ assert.match(html,/const copiasLocales=crearAlmacenUki\(\{indexedDB:globalThis\.indexedDB,legado:clave=>localStorage\.getItem\(clave\)\}\);/);
+ assert.equal(await db.leer(serena),'legado-serena');
+ const grande='cifrado-serena:'+ 'x'.repeat(6*1024*1024);
+ assert.equal(await db.guardar(serena,grande),true);
+ assert.equal(await db.leer(serena),grande);
+ assert.equal(await db.leer(reg),'legado-regimiento');
+ assert.equal(legado.get(serena),'legado-serena');
+});
+
 test('la nube no registra un cierre sin copia local confirmada',async()=>{
  let estado={suc:'Regimiento',cierres:[]},confirmada=false;
  const remotos=[];

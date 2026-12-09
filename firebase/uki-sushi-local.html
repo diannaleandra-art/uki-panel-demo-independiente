@@ -444,7 +444,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <button id="ukiMostrarConfig" type="button" hidden aria-expanded="false" aria-controls="ukiNubeSeccion">⚙️ Configuración de nube</button>
 <div id="ukiAvisoInterno" class="aviso" style="margin:10px 12px 0;background:#fce8d7;border:1px solid #efb57c;font-weight:600">USO INTERNO · SOLO PERSONAL AUTORIZADO · NO COMPARTIR CON CLIENTES</div><main id="app"><div class="aviso">✅ v8 Timbres - 6 ventas = 12 piezas / 10 ventas = 36 + 2 korokes</div><div class="card"><h2>Bienvenida a Uki Sushi</h2><p class="muted">Tarjeta de timbres: 6 ventas = 12 piezas gratis, 10 ventas = 36 piezas + 2 korokes</p><button class="big" onclick="pedirPin('Uki Regimiento Arica')">Uki Regimiento Arica</button><button class="big" onclick="pedirPin('Uki La Serena')">Uki La Serena</button><button class="big" onclick="location.assign('https://romos-sushi-panel.vercel.app/')">Romo’s Sushi La Serena</button></div><div class="card"><h2>💾 Respaldo para computador</h2><button class="big" onclick="descargarRespaldoCompleto()">💾 Descargar respaldo con tarjetas</button><label class="muted">Cargar respaldo</label><input type="file" accept=".json" onchange="cargarRespaldo(event)"></div></main>
 <script>
-/* QA. Encrypted values only. Legacy storage is read, never overwritten or deleted. */
+/* Copias cifradas por sucursal. El almacenamiento anterior se conserva como solo lectura. */
 function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2' }) {
   const STORE = 'copias';
   let dbPromise;
@@ -726,16 +726,9 @@ const UKI_LOCAL_FORMAT="uki-v813-browser";
 const claveLocal=s=>UKI_LOCAL_PREFIX+(SUCURSALES.indexOf(s)===0?"regimiento":SUCURSALES.indexOf(s)===1?"la-serena":"desconocida");
 let claveSesion=null,sucursalSesion=null,saltSesion=null,colaGuardado=Promise.resolve(),revisionGuardado=0;
 let ukiUltimoIntentoLocal=null,ukiCopiaConfirmada=null;
-const copiasRegimiento=crearAlmacenUki({indexedDB:globalThis.indexedDB,legado:clave=>localStorage.getItem(clave)});
-const claveRegimiento=claveLocal('Uki Regimiento Arica');
-const copiasLocales={
- async leer(clave){return clave===claveRegimiento?copiasRegimiento.leer(clave):localStorage.getItem(clave);},
- async guardar(clave,valor,vigente){
-  if(clave===claveRegimiento)return copiasRegimiento.guardar(clave,valor,vigente);
-  if(!vigente())return false;
-  localStorage.setItem(clave,valor);return true;
- }
-};
+// Las dos sucursales usan IndexedDB, con claves distintas y el mismo formato cifrado.
+// La copia anterior sirve para abrir una sucursal aún no migrada; nunca se borra ni se reescribe.
+const copiasLocales=crearAlmacenUki({indexedDB:globalThis.indexedDB,legado:clave=>localStorage.getItem(clave)});
 const estadoAccesoLocal=new Map();
 let abriendoSucursal=false;
 function ukiCopiaAcceso(s){
