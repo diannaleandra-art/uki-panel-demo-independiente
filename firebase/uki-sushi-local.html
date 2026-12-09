@@ -441,6 +441,10 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <button class="big" type="button" onclick="descargarRespaldoCompleto(true)">Descargar respaldo cifrado</button>
 <p id="ukiRescateDescargaEstado" role="status"></p>
 </section>
+<section class="card" id="ukiCierreNubePendiente" hidden role="status">
+ <h2>Cierre pendiente de confirmación</h2><p id="ukiCierreNubePendienteInfo"></p>
+ <button type="button" class="sm" id="ukiCierreRevisarPendiente" hidden>Volver a revisar la caja</button>
+</section>
 <button id="ukiMostrarConfig" type="button" hidden aria-expanded="false" aria-controls="ukiNubeSeccion">⚙️ Configuración de nube</button>
 <div id="ukiAvisoInterno" class="aviso" style="margin:10px 12px 0;background:#fce8d7;border:1px solid #efb57c;font-weight:600">USO INTERNO · SOLO PERSONAL AUTORIZADO · NO COMPARTIR CON CLIENTES</div><main id="app"><div class="aviso">✅ v8 Timbres - 6 ventas = 12 piezas / 10 ventas = 36 + 2 korokes</div><div class="card"><h2>Bienvenida a Uki Sushi</h2><p class="muted">Tarjeta de timbres: 6 ventas = 12 piezas gratis, 10 ventas = 36 piezas + 2 korokes</p><button class="big" onclick="pedirPin('Uki Regimiento Arica')">Uki Regimiento Arica</button><button class="big" onclick="pedirPin('Uki La Serena')">Uki La Serena</button><button class="big" onclick="location.assign('https://romos-sushi-panel.vercel.app/')">Romo’s Sushi La Serena</button></div><div class="card"><h2>💾 Respaldo para computador</h2><button class="big" onclick="descargarRespaldoCompleto()">💾 Descargar respaldo con tarjetas</button><label class="muted">Cargar respaldo</label><input type="file" accept=".json" onchange="cargarRespaldo(event)"></div></main>
 <script>
@@ -506,6 +510,21 @@ function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2
     async guardar(clave, raw, vigente = () => true) {
       if (typeof raw !== 'string' || !raw) throw TypeError('Copia inválida');
       return transaccion('readwrite', store => store.put(raw, clave), vigente);
+    },
+    async reservar(clave, raw, vigente) {
+      try{return await transaccion('readwrite', store => store.add(raw, clave), vigente);}
+      catch(e){if(e?.name==='ConstraintError')return false;throw e;}
+    },
+    async retirar(clave, esperado) {
+      const db=await abrir();
+      return new Promise((resolve,reject)=>{
+       const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+       let retirado=false;
+       tx.oncomplete=()=>resolve(retirado);
+       tx.onabort=()=>reject(tx.error||Error('No se pudo retirar el pendiente'));
+       const req=store.get(clave);
+       req.onsuccess=()=>{if(req.result===esperado){store.delete(clave);retirado=true;}};
+      });
     }
   };
 }
@@ -731,6 +750,35 @@ let ukiUltimoIntentoLocal=null,ukiCopiaConfirmada=null;
 const copiasLocales=crearAlmacenUki({indexedDB:globalThis.indexedDB,legado:clave=>localStorage.getItem(clave)});
 const estadoAccesoLocal=new Map();
 let abriendoSucursal=false;
+let ukiCierrePendiente=null,ukiRegistrandoIntentoCierre=false;
+const ukiClaveIntentoCierre=s=>claveLocal(s)+'|cierre-pendiente-v1';
+function ukiActualizarCierrePendienteUI(){
+ const panel=$('ukiCierreNubePendiente'),p=ukiCierrePendiente;
+ if(!panel)return;
+ panel.hidden=!p;
+ if(p){
+  $('ukiCierreNubePendienteInfo').textContent=p.intento.dia+' · '+fmt(p.intento.venta)+' · '+
+   (p.conflicto?'La caja o la bandeja cambió. El cierre no se repitió.':
+    'Este cierre todavía no se ha confirmado en la nube. Se comprobará de nuevo al recuperar la conexión.');
+ }
+ $('ukiCierreRevisarPendiente').hidden=!p?.conflicto;
+}
+async function ukiGuardarIntentoCierre(intento){
+ const suc=S.suc,key=claveSesion,salt=saltSesion;
+ const vigente=()=>S.suc===suc&&claveSesion===key&&sucursalSesion===suc;
+ const propuesta={...intento.propuesta,cierrePendienteV1:{
+  id:intento.id,revision:intento.revision,fechaMs:intento.fechaMs,dia:intento.dia,venta:intento.venta,
+  compartida:intento.compartida,reconocidas:intento.reconocidas
+ }};
+ const raw=JSON.stringify(await cifrarLocal(propuesta,suc,key,salt));
+ if(!vigente())return false;
+ const guardado=await copiasLocales.reservar(ukiClaveIntentoCierre(suc),raw,vigente);
+ if(!guardado||!vigente())return false;
+ ukiCierrePendiente={intento,raw};
+ ukiActualizarCierrePendienteUI();
+ window.ukiOperativoActualizar?.();
+ return true;
+}
 function ukiCopiaAcceso(s){
  const previo=estadoAccesoLocal.get(s);
  if(previo)return previo;
@@ -854,6 +902,17 @@ async function entrarDatosSucursal(s,password){
   datos=existing.estado;key=existing.key;salt=existing.salt;}
  else{if(password.length<12)throw Error("La clave debe tener al menos 12 caracteres");
   datos=estadoVacioSucursal(s);salt=crypto.getRandomValues(new Uint8Array(16));key=await ukiClaveBackup(password,salt);}
+ const rawPendiente=await copiasLocales.leer(ukiClaveIntentoCierre(s));
+ let pendiente=null;
+ if(rawPendiente){
+  const {estado}=await abrirLocal(rawPendiente,s,password);
+  const {cierrePendienteV1:intento,...propuesta}=estado;
+  if(!intento||!propuesta.cierres.some(c=>c.operacionCierreId===intento.id&&c.fechaMs===intento.fechaMs))
+   throw Error('No se pudo leer el cierre pendiente');
+  pendiente={intento:{...intento,propuesta},raw:rawPendiente};
+ }
+ ukiCierrePendiente=pendiente;
+ ukiActualizarCierrePendienteUI();
  claveSesion=key;sucursalSesion=s;saltSesion=salt;revisionGuardado++;
  ukiUltimoIntentoLocal=null;ukiCopiaConfirmada=null;
  S={...estadoVacioSucursal(s),...datos,suc:s,codigos:{},pinSuc:null,vista:"inicio",msg:null,busy:false,confirmCierre:false};
@@ -932,6 +991,7 @@ async function descargarRespaldoCompleto(desdeRescate=false){
   }catch(e){console.error("No fue posible cifrar el respaldo",e);info("Error al proteger el respaldo. No se descargó el archivo.");}
 }
 async function cargarRespaldo(event){
+  if(ukiCierrePendiente||ukiRegistrandoIntentoCierre){aviso('No se reemplazó la caja: hay un cierre pendiente de confirmar.');return;}
   if(!S.suc){aviso("Ingresa primero a la sucursal.");return;}
   const file=event?.target?.files?.[0];
   if(!file)return;
@@ -1074,11 +1134,13 @@ async function entrarSuc(){
   await entrarDatosSucursal(s,pass);
   if(ukiDesdeRomoLaSerena)$("ukiCloudPass").value=pass;
   S.vista="inicio";render();
+  window.ukiReintentarCierre?.();
   if(s==='Uki La Serena'&&typeof ukiRomoRefrescarCierre==='function')void ukiRomoRefrescarCierre();
  }catch(e){aviso("Clave incorrecta, datos dañados o almacenamiento no disponible.");}
  finally{abriendoSucursal=false;}
 }
 async function salirSuc(){
+ if(ukiCierrePendiente||ukiRegistrandoIntentoCierre){aviso('Hay un cierre pendiente de confirmar. Puedes esperar la reconexión sin repetirlo.');return;}
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  if(ukiSolicitudWhatsAppActiva)ukiWhatsAppPausarRevision();
  if(S.suc){const ok=await guardarEnLocalStorage();if(!ok)return;await colaGuardado;}
@@ -7195,9 +7257,11 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   }
 }
 let ukiCierreComprobandoSolicitudes=false;
+let ukiBandejaPreparadaCierre=null;
 async function cerrar(){
-  if(S.busy||ukiCierreComprobandoSolicitudes)return;
-  const sucVerificada=S.suc,diaVerificado=fechaOperativaActual();
+  if(S.busy||ukiCierreComprobandoSolicitudes||ukiRegistrandoIntentoCierre||ukiCierrePendiente)return;
+  const sucVerificada=S.suc,diaVerificado=fechaOperativaActual(),corteVerificado=corteDelDiaMs();
+  const confirmando=S.confirmCierre===true;
   const separarDias=sucVerificada==='Uki La Serena'&&ukiRomoCajaUnicaActiva;
   const bloqueos=solicitudes=>ukiClasificarSolicitudesCierre(
    solicitudes,diaVerificado,separarDias).bloquean;
@@ -7217,6 +7281,12 @@ async function cerrar(){
   ukiCierreComprobandoSolicitudes=true;
   let pendientesRemotas;
   try{
+   if(confirmando){
+    const previa=ukiBandejaPreparadaCierre;
+    if(!previa||previa.suc!==sucVerificada||previa.dia!==diaVerificado||previa.corte!==corteVerificado)
+     throw Error('El turno cambió; revisa de nuevo antes de confirmar.');
+    pendientesRemotas=previa.solicitudes;
+   }else{
    pendientesRemotas=await ukiCartaRemotasVerificarCierre();
    if(bloqueos(pendientesRemotas).some(x=>x.pedidoRespaldado)){
     // Solo se omite una alerta duplicada si se comprueba la revisión real de caja.
@@ -7229,13 +7299,14 @@ async function cerrar(){
       respaldo.pedidoId===x.pedidoRespaldado.pedidoId&&respaldo.estado===x.pedidoRespaldado.estado?respaldo:null};
     });
    }
+   }
   }catch(e){
    S.confirmCierre=false;
    aviso('⛔ No se cerró la caja: no se pudo verificar las solicitudes de la carta. '+
     String(e?.message||'Revisa la conexión y vuelve a intentarlo.'));
    return;
   }finally{ukiCierreComprobandoSolicitudes=false;}
-  if(S.busy||S.suc!==sucVerificada)return;
+  if(S.busy||S.suc!==sucVerificada||corteDelDiaMs()!==corteVerificado)return;
   if(fechaOperativaActual()!==diaVerificado||
      separarDias!==(S.suc==='Uki La Serena'&&ukiRomoCajaUnicaActiva)){
    S.confirmCierre=false;
@@ -7262,6 +7333,7 @@ async function cerrar(){
   if(diferencia===null){aviso("⚠️ El efectivo contado debe ser un número entero positivo o cero.");return;}
   const pendientes=window.ukiControlTurnos?.pedidosSinPago(S.pedidos,S.suc,esDelPeriodo)||[];
   if(!S.confirmCierre){
+    ukiBandejaPreparadaCierre={suc:sucVerificada,dia:diaVerificado,corte:corteVerificado,solicitudes:pendientesRemotas};
     cierreDraft={resp,obs:$("obs")?$("obs").value.trim():cierreDraft.obs,contado:contadoStr};
     S.confirmCierre=true;
     S.msg=`Revisa antes de confirmar. Total final: ${fmt(t.final)}. ${pendientes.length?"⚠️ "+pendientes.length+" pedido(s) pendiente(s) de pago. ":""}${diferencia===0?"Caja exacta.":diferencia>0?"Sobrante de "+fmt(diferencia)+".":"Faltante de "+fmt(-diferencia)+"."} Marca la casilla y pulsa CONFIRMAR CIERRE DEFINITIVO para guardar el corte del día.`;
@@ -7272,16 +7344,22 @@ async function cerrar(){
   if(!$("ukiConfirmarCierreDefinitivo")?.checked){aviso("Marca la casilla: esta acción CIERRA DEFINITIVAMENTE el día. Para cambios de trabajador usa PRECIERRE.");return;}
   const obsCierre=$("obs")?$("obs").value.trim():String(cierreDraft.obs||"").trim();
   if(diferencia!==0&&obsCierre.length<3){aviso("Indica el motivo de la diferencia en Observaciones antes de confirmar.");return;}
-  const caja=cajaDelDia();
+  let caja=cajaDelDia();
+  const revision=window.ukiRevisionBaseCierre?.();
+  if(!Number.isSafeInteger(revision)||revision<1){aviso('Espera a que se confirmen los movimientos actuales antes de cerrar.');return;}
   if(!window.ukiDetalleCierre){aviso("No se cargó el desglose detallado. Actualiza antes de cerrar.");return;}
   let detalleGuardado;
   try{detalleGuardado=window.ukiDetalleCierre.capturar(S,caja,delSucHoy);}
   catch(e){aviso("No se pudo generar el detalle. La caja sigue abierta.");return;}
-  S.confirmCierre=false; S.busy=true;
+  S.confirmCierre=false;
+  const estadoOriginal=S;
+  S=ukiCopia(S);
+  caja=cajaDelDia();
+  const operacionCierreId=['cierre-v1',sucVerificada,diaVerificado,corteVerificado].join('|');
   const fechaCierre=Date.now();
   const fechaTurnoCerrado=fechaOperativaActual();
   S.cierres.push({
-    detalle:detalleGuardado,
+    operacionCierreId,detalle:detalleGuardado,
     ...(t.ventasPorMarca?{ventasPorMarca:t.ventasPorMarca}:{}),
     ...(reconocidas.length?{solicitudesReconocidasCaja:reconocidas.map(x=>({
      solicitudId:x.id,folio:x.codigo,...x.pedidoRespaldado
@@ -7336,21 +7414,26 @@ async function cerrar(){
   caja.pagoDeliveryMedioDia="Efectivo";caja.pagoDeliveryMedioAnterior="Efectivo";
   caja.pagoDeliveryConceptoAnterior="";
   caja.cajaChica={inicial:caja.cajaChica.inicial,gastos:[]};
-  delete caja.inicioMs;
+  // El siguiente período parte del mismo corte en todos los equipos.
+  caja.inicioMs=fechaCierre+1;
   delete caja.repartidorNombre; // siguiente turno vuelve al habitual
   S.fechaOperativa=hoyLocal(); // Nuevo período luego del cierre, no a medianoche.
-  const guardadoCierre=await guardarEnLocalStorage();
-  if(guardadoCierre===false){S.busy=false;aviso("No se confirmó el guardado del cierre. No lo repitas sin revisar el estado y el respaldo.");return;}
-  // Caja acumulada: sincroniza solo el cierre confirmado, sin detener caja si no hay conexión.
-  const cierreAcumulable=S.cierres[S.cierres.length-1];
-  if(cierreAcumulable&&typeof window.ukiCajaAcumuladaRegistrarCierre==="function")
-    void window.ukiCajaAcumuladaRegistrarCierre(cierreAcumulable);
-  S.busy=false;
-  cierreDraft={resp:"",obs:"",contado:""};
-  ukiCierreReciente={suc:S.suc,ms:fechaCierre};
-  S.msg="✅ Turno "+fechaTurnoCerrado+" cerrado y guardado";
-  S.vista="caja";cajaTab="resumen";
-  render();window.scrollTo({top:0,behavior:"instant"});
+  if(S.fechaOperativa!==fechaTurnoCerrado)cajaDelDia();
+  const intento={id:operacionCierreId,revision,fechaMs:fechaCierre,dia:fechaTurnoCerrado,
+   venta:t.totalMedios,compartida:separarDias,reconocidas:S.cierres.at(-1).solicitudesReconocidasCaja||[],
+   propuesta:datosSoloSucursal()};
+  S=estadoOriginal;
+  ukiCierreReciente=null;
+  ukiRegistrandoIntentoCierre=true;
+  window.ukiOperativoActualizar?.();
+  try{
+   if(!await ukiGuardarIntentoCierre(intento)){
+    aviso('Ya existe un cierre en espera de este turno. No se creó otro.');return;
+   }
+   window.ukiReintentarCierre?.();
+  }catch(e){ukiMostrarErrorLocal(e);aviso('No se pudo conservar este cierre. La caja sigue abierta.');}
+  finally{ukiRegistrandoIntentoCierre=false;window.ukiOperativoActualizar?.();}
+
 }
 function descargarTextoArchivo(nombre, contenido, mime){
   try{
@@ -8357,7 +8440,8 @@ window.ukiSolicitudPruebaRetirada=(id,folio='')=>S.suc==='Uki Regimiento Arica'&
 // Una revisión remota solo sustituye una copia local limpia. Conserva la vista y no envía escrituras a Firebase.
 window.ukiPuedeRecargarRemoto=()=>{
  const app=$("app"),focus=document.activeElement;
- return ["inicio","pedidos"].includes(S.vista)&&!S.busy&&!cancelacionGuardando&&
+ const vistaSoloConsulta=["inicio","pedidos"].includes(S.vista)||(S.vista==="caja"&&["resumen","historial"].includes(cajaTab));
+ return vistaSoloConsulta&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&!S.confirmCierre&&!S.busy&&!cancelacionGuardando&&
   !D.editando&&!ukiSolicitudWhatsAppActiva&&!ukiCartaRemotaActiva&&
   !window.ukiCartaFormularioActivo?.()&&
   !(app?.contains(focus)&&focus?.matches?.("input,textarea,select,[contenteditable=true]"))&&
@@ -8417,7 +8501,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261207-bandeja-cambios-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261209-cierre-nube-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
@@ -8434,6 +8518,7 @@ import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=carga-regimiento-20261129";
 import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=retiro-por-cobrar-20261126";
 import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=20261208-respaldo-local-v2";
+import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
 import {abrirGoogleUki} from "./uki-la-serena-google.mjs?v=20261129-google4";
@@ -8524,7 +8609,7 @@ async function ukiConciliarCierresDuenos(){
 const auto=crearAutoGuardadoOperativo({
  delay:3500,
  getEstado:()=>window.ukiQAGet?.()?.estado||null,
- puedeEnviar:estado=>window.ukiQACopiaLocalConfirmada?.(estado)===true,
+ puedeEnviar:estado=>!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&window.ukiQACopiaLocalConfirmada?.(estado)===true,
  guardar:({sucursal,revisionEsperada,estado})=>cloud.guardar({
    sucursal,revisionEsperada,estado,password:claveNube()
  }),
@@ -8656,6 +8741,7 @@ function vigilarRevisiones(sucursal){
  desuscribir=onSnapshot(doc(db,"uki_operacion_v1",mapa[sucursal]),
     {includeMetadataChanges:true},snap=>{
       if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+      if(ukiCierrePendiente||ukiRegistrandoIntentoCierre)return;
       const n=snap.exists()?snap.data()?.rev:0;
       const a=auto.resumen(),ctx=window.ukiQAGet?.();
       const limpia=Number.isSafeInteger(n)&&n>a.revision&&a.actualRespaldado===true&&ctx?.suc===sucursal&&window.ukiPuedeRecargarRemoto?.()===true;
@@ -8670,6 +8756,7 @@ function vigilarRevisiones(sucursal){
     });
 }
 window.ukiQAOnLocalSaved=s=>{
+ if(ukiCierrePendiente||ukiRegistrandoIntentoCierre)return;
  // Nunca confirmar QR ni liberar mesa solo porque se guardó en este teléfono.
  // Esperar primero al respaldo remoto verificado por Firebase.
  if(auto.resumen().activo&&auto.resumen().sucursal===s)auto.cambioLocal();
@@ -8726,7 +8813,7 @@ el("ukiCopiaConflictoBoton").addEventListener("click",async()=>{
 const msg=s=>{el("ukiNubeEstado").textContent=s;actualizarPresentacionNube()};
 function actualizarBloqueo(){
  const estado=auto.resumen();
- const permitir=UKI_OPERACION_HABILITADA&&estado.activo&&!estado.bloqueado;
+ const permitir=UKI_OPERACION_HABILITADA&&estado.activo&&!estado.bloqueado&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre;
  const haySucursal=!!window.ukiQAGet?.()?.suc;
  document.body.classList.toggle("uki-operativo-bloqueado",haySucursal&&!permitir);
  actualizarPresentacionNube();
@@ -8734,7 +8821,7 @@ function actualizarBloqueo(){
 // Cancelación solo al estar completamente sincronizado: ni pendiente ni guardando.
 window.ukiCancelacionNubeLista=()=>{
  const estado=auto.resumen(),contextoLocal=window.ukiQAGet?.();
- return !!(UKI_OPERACION_HABILITADA&&contextoLocal&&estado.activo&&!estado.bloqueado&&
+ return !!(!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&UKI_OPERACION_HABILITADA&&contextoLocal&&estado.activo&&!estado.bloqueado&&
    !estado.ocupado&&estado.actualRespaldado===true&&estado.estado==="sincronizado"&&
    estado.sucursal===contextoLocal.suc);
 };
@@ -8943,6 +9030,78 @@ window.ukiRespaldarRectificacionDelivery=async sucursal=>{
  return window.ukiQAGet?.()?.suc===sucursal&&window.ukiCancelacionNubeLista?.()===true;
 };
 window.ukiOperativoActualizar=actualizarBloqueo;
+window.ukiRevisionBaseCierre=()=>{
+ const a=auto.resumen();
+ return a.sucursal===window.ukiQAGet?.()?.suc&&a.actualRespaldado===true?a.revision:null;
+};
+let timerCierreUki=null,enviandoCierreUki=false;
+function programarCierreUki(p){
+ clearTimeout(timerCierreUki);
+ if(ukiCierrePendiente!==p||p.conflicto)return;
+ timerCierreUki=setTimeout(()=>void reintentarCierreUki(),demoraCierre(p.tries=(p.tries||0)+1));
+}
+async function reintentarCierreUki({revisar=false}={}){
+ const p=ukiCierrePendiente,x=window.ukiQAGet?.(),uid=auth.currentUser?.uid;
+ if(!p||enviandoCierreUki||!uid||!x||!UKI_OPERACION_HABILITADA||(p.conflicto&&!revisar))return;
+ const clave=el("ukiCloudPass").value,suc=x.suc;
+ if(clave.length<12||p.intento.propuesta.suc!==suc)return;
+ const vigente=()=>ukiCierrePendiente===p&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc&&el("ukiCloudPass").value===clave;
+ const leer=()=>cloud.cargar(suc,clave);
+ clearTimeout(timerCierreUki);
+ if(!navigator.onLine){programarCierreUki(p);return;}
+ enviandoCierreUki=true;
+ try{
+  let result;
+  if(revisar){
+   const remoto=await leer();
+   if(!vigente())return;
+   const cierre=buscaCierre(remoto.estado,p.intento.id);
+   if(cierre)result={remoto,cierre,otroEquipo:cierre.fechaMs!==p.intento.fechaMs};
+   else{
+    if(!remoto.estado||!confirm('No hay un cierre confirmado de este turno. ¿Volver a revisar la caja sin enviar este intento?'))return;
+    result={remoto,cierre:null};
+   }
+  }else{
+   result=await confirmarCierre({intento:p.intento,vigente,leer,
+    revisar:async estado=>{
+     const nuevos=await ukiCartaRemotasVerificarCierre({estado,compartida:p.intento.compartida});
+     const {bloquean}=ukiClasificarSolicitudesCierre(nuevos,p.intento.dia,p.intento.compartida);
+     validarBandejaCierre(bloquean,p.intento.reconocidas);
+    },
+    guardar:(revisionEsperada,estado)=>cloud.guardar({sucursal:suc,password:clave,revisionEsperada,estado})
+   });
+  }
+  if(!vigente())return;
+  // Los informes y el cambio de turno se aplican después de leer el cierre exacto del servidor.
+  await window.ukiQASet(result.remoto.estado,{conservarVista:true});
+  if(!vigente())return;
+  await copiasLocales.retirar(ukiClaveIntentoCierre(suc),p.raw);
+  if(!vigente())return;
+  ukiCierrePendiente=null;ukiActualizarCierrePendienteUI();
+  revision=result.remoto.revision;sucursalCargada=suc;
+  el("ukiAutoCheck").checked=true;
+  auto.activar({suc,rev:revision,estadoBase:window.ukiQAGet().estado});
+  vigilarRevisiones(suc);
+  if(result.cierre){
+   cierreDraft={resp:"",obs:"",contado:""};
+   ukiCierreReciente={suc,ms:result.cierre.fechaMs};
+   S.vista='caja';cajaTab='resumen';
+   S.msg=result.otroEquipo?'El cierre de este turno ya estaba guardado en la nube por otro equipo. No se repitió.':
+    '✅ Cierre confirmado en la nube';
+   if(!result.otroEquipo)void window.ukiCajaAcumuladaRegistrarCierre?.(result.cierre);
+  }else S.msg='Pendiente retirado. Revisa los movimientos antes de volver a cerrar.';
+  render();
+ }catch(e){
+  if(!vigente())return;
+  if(esConflictoCierre(e)){p.conflicto=true;ukiActualizarCierrePendienteUI();}
+  else programarCierreUki(p);
+ }finally{enviandoCierreUki=false;actualizarBloqueo();}
+}
+window.ukiReintentarCierre=()=>void reintentarCierreUki();
+window.addEventListener('online',window.ukiReintentarCierre);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.ukiReintentarCierre();});
+el("ukiCloudPass").addEventListener('change',window.ukiReintentarCierre);
+el("ukiCierreRevisarPendiente").addEventListener('click',()=>void reintentarCierreUki({revisar:true}));
 function contexto(){
  if(!UKI_OPERACION_HABILITADA)throw Error("Versión sin activar: falta aprobar reglas, pruebas y lanzamiento.");
  const x=window.ukiQAGet?.();
@@ -9025,6 +9184,7 @@ el("ukiLoginQA").addEventListener("click",()=>accion(async()=>{
 }));
 el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
+ if(ukiCierrePendiente){void reintentarCierreUki();return;}
  const conservarVista=window.ukiEnLiquidacion?.()===true;
  const esRegimiento=x.suc==='Uki Regimiento Arica';
  const esLimpieza=esRegimiento&&!el('ukiLimpiezaPruebasReg').hidden;
@@ -9121,6 +9281,7 @@ el("ukiLoadQA").addEventListener("click",()=>accion(async()=>{
 }));
 el("ukiSaveQA").addEventListener("click",()=>accion(async()=>{
  const x=contexto();
+ if(ukiCierrePendiente||ukiRegistrandoIntentoCierre)throw Error("Hay un cierre pendiente. Se comprobará automáticamente.");
  if(revision===null||sucursalCargada!==x.suc)
   throw Error("Debes pulsar Cargar nube antes de guardar");
  if(!confirm("¿Confirmas el guardado manual cifrado de "+x.suc+" en Firebase?"))return;

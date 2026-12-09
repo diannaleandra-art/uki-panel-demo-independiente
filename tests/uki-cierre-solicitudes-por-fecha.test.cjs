@@ -13,7 +13,7 @@ function desde(src,inicio,fin){
 const fecha=desde(panel,'function ukiFechaCalendarioChile(','function ukiFechaTimbreCalendario(');
 const filtros=desde(panel,'function ukiSolicitudesLocalesCierre(','function vCierre(){');
 const cierre=desde(panel,'let ukiCierreComprobandoSolicitudes=false;','function descargarTextoArchivo(');
-const verificar=desde(remotas,'async function ukiCartaRemotasVerificarCierre(){','function ukiCartaRemotaFicha(');
+const verificar=desde(remotas,'async function ukiCartaRemotasVerificarCierre(','function ukiCartaRemotaFicha(');
 const resumen=desde(remotas,'function ukiCartaResumenPendienteCierre(','function ukiCartaPedidoVinculable(');
 const conciliacion=desde(remotas,'function ukiCartaCanceladasLegadoCoincidentes(','// Auditoría SOLO')+
  desde(remotas,'function ukiCartaPedidoRespaldadoCajaCompartida(','function ukiCartaResumenPendienteCierre(');
@@ -58,10 +58,10 @@ test('cierre no bloquea por pendientes del siguiente día y comprueba las de aye
   let dia=turno,consultas=0,lecturasCaja=0;
   const ejecutar=new Function('S','fechaOperativaActual','ukiRomoCajaUnicaActiva',
    'ukiCartaRemotasVerificarCierre','aviso','$','cierreDraft','window','ukiCartaRemotasSucursal',
-   'ukiCartaResumenPendienteCierre',fecha+filtros+cierre+'return cerrar;')(
+   'ukiCartaResumenPendienteCierre','ukiRegistrandoIntentoCierre','ukiCierrePendiente','corteDelDiaMs',fecha+filtros+cierre+'return cerrar;')(
    S,()=>dia,compartida,async()=>{consultas++;dia=diaDespues;if(error)throw Error('sin conexión');return remotas;},
    x=>avisos.push(x),()=>null,{resp:''},{ukiArchivoComprobarNube:async()=>{lecturasCaja++;return nube;}},
-   ()=>remotasDespues,x=>x);
+   ()=>remotasDespues,x=>x,false,null,()=>0);
   await ejecutar();
   return {mensaje:avisos[0],consultas,lecturasCaja};
  }

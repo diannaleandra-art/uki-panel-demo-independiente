@@ -23,7 +23,7 @@ function simular({suc=serena,desdeRomo=true,estadoRemoto={suc,pedidos:[{id:1}]},
  const auth={currentUser:{uid:'usuario-prueba'}};
  const window={ukiQAGet:()=>({suc,estado}),
   async ukiQASet(data){eventos.push(['aplicar',data]);estado=data;}};
- const ctx={window,el,auth,huellaOperativa,ukiDesdeRomoLaSerena:desdeRomo,AbortController,setTimeout,clearTimeout,
+ const ctx={window,el,auth,huellaOperativa,ukiCierrePendiente:null,ukiDesdeRomoLaSerena:desdeRomo,AbortController,setTimeout,clearTimeout,
   contexto:()=>({...window.ukiQAGet(),clave:clave.value}),
   accion:async fn=>fn(),
   cloud:{async cargar(sucursal){eventos.push(['leer',sucursal]);return {estado:estadoRemoto,revision};}},

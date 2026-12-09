@@ -2316,12 +2316,14 @@ function ukiCartaAceptadasSinVinculo(){
 let ukiCartaConfirmando=false;
 // Solo conciliar un registro real existente con la reserva que lo originó.
 // Reconocer un registro respaldado NO cambia la solicitud remota ni crea una venta.
-function ukiCartaPedidoRespaldadoCajaCompartida(r){
- if(S.suc!=='Uki La Serena'||!ukiRomoCajaUnicaActiva||r?.branch!=='serena'||r.marca==='romo'||
-    r.estado!=='pendiente'||window.ukiCancelacionNubeLista?.()!==true||
+function ukiCartaPedidoRespaldadoCajaCompartida(r,prueba=null){
+ const fuente=prueba?.estado?.suc===S.suc?prueba:null;
+ const compartida=fuente?fuente.compartida===true:ukiRomoCajaUnicaActiva;
+ if(S.suc!=='Uki La Serena'||!compartida||r?.branch!=='serena'||r.marca==='romo'||
+    r.estado!=='pendiente'||(!fuente&&window.ukiCancelacionNubeLista?.()!==true)||
     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(r.id||'')||
     !(r.en_reserva===false||ukiCartaReservaVencidaQA(r)))return null;
- const pedidos=(S.pedidos||[]).filter(p=>p.suc===S.suc);
+ const pedidos=((fuente?.estado||S).pedidos||[]).filter(p=>p.suc===S.suc);
  const exactos=pedidos.filter(p=>String(p.cartaSolicitudRemotaId||'')===r.id);
  const candidatos=exactos.length?exactos:ukiCartaCanceladasLegadoCoincidentes(r,pedidos);
  if(candidatos.length!==1)return null;
@@ -2330,10 +2332,10 @@ function ukiCartaPedidoRespaldadoCajaCompartida(r){
     !['Pendiente','Entregado','Cancelado'].includes(p.estado))return null;
  return {pedidoId:p.id,estado:p.estado};
 }
-function ukiCartaResumenPendienteCierre(r){
+function ukiCartaResumenPendienteCierre(r,prueba=null){
  return {id:String(r.id||''),codigo:String(r.codigo_pedido||'Carta normal'),
   cliente:String(r.cliente||'Sin nombre'),recibido:r.creado_en,
-  pedidoRespaldado:ukiCartaPedidoRespaldadoCajaCompartida(r)};
+  pedidoRespaldado:ukiCartaPedidoRespaldadoCajaCompartida(r,prueba)};
 }
 function ukiCartaPedidoVinculable(r){
  if(!r?.id||r.estado!=='pendiente'||r.marca==='romo'||r.branch!==ukiMesaBranch())return null;
@@ -2536,7 +2538,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
 }
 // Comprobación estricta del cierre: no usar una copia antigua de la bandeja.
 // Si no hay red o autorización, NO declarar que faltan cero solicitudes.
-async function ukiCartaRemotasVerificarCierre(){
+async function ukiCartaRemotasVerificarCierre(prueba=null){
  const branch=ukiMesaBranch();
  if(!S.suc||!branch)throw Error('Selecciona la sucursal antes de revisar el cierre.');
  const token=await ukiCartaApiSesion();
@@ -2553,7 +2555,7 @@ async function ukiCartaRemotasVerificarCierre(){
  ukiCartaRemotas.status=pendientes.length+' solicitud(es) pendientes, verificado antes del cierre.';
  const horaServidor=Date.parse(String(data.ahoraServidor||''));
  if(Number.isFinite(horaServidor))ukiCartaReservaDesfaseServidorQA=horaServidor-Date.now();
- return pendientes.map(ukiCartaResumenPendienteCierre);
+ return pendientes.map(r=>ukiCartaResumenPendienteCierre(r,prueba));
 }
 function ukiCartaRemotaFicha(r){
  const romoLegado=r.marca==='romo',romo=romoLegado||r.marca_carta==='romo';
