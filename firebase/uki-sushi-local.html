@@ -5860,6 +5860,10 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
    const actual=S.suc==='Uki Regimiento Arica'?'uki:arica':S.suc==='Uki La Serena'?'uki:serena':null;
    if(actual!==storeId)throw Error('La sucursal cambió durante la comprobación.');
    const query=new URLSearchParams({storeId,id,requiereTransferencia:requiresTransfer?'1':'0'});
+   const idInterno=String(p?.id??p?.editando??'');
+   if(String(p?.cartaSolicitudRemotaId||'')===id&&/^[1-9][0-9]{0,11}$/.test(idInterno)&&
+      (S.pedidos||[]).some(x=>x.suc===S.suc&&String(x.id)===idInterno&&x.cartaSolicitudRemotaId===id&&x.cartaReservaToken))
+    query.set('pedidoInterno',idInterno);
    const consultar=()=>fetch('https://uki-sushi-pedidos.vercel.app/api/seguimiento-verificar-cierre-live?'+query.toString(),{
     method:'GET',cache:'no-store',credentials:'omit',
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},
@@ -5867,9 +5871,21 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
    });
    let response=await consultar();
    let data=await response.json().catch(()=>null);
+   const respuestaPropia=()=>response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id;
+   if(respuestaPropia()&&data.codigo==='VINCULO_PENDIENTE'&&String(p?.cartaSolicitudRemotaId||'')===id){
+    // La caja ya tiene el pedido. Terminar el enlace antes de cualquier
+    // comprobación de abono, incluso si todavía no se actualizó la bandeja.
+    const vinculada=await ukiCartaVincularDesdeCaja(id,idInterno);
+    if(S.suc!==(storeId==='uki:arica'?'Uki Regimiento Arica':'Uki La Serena'))return false;
+    if(vinculada){response=await consultar();data=await response.json().catch(()=>null);}
+    if(!vinculada||respuestaPropia()&&data.codigo==='VINCULO_PENDIENTE'){
+     aviso('El pedido sigue en Caja. Aún no se confirmó su vínculo con la carta. Puedes seguir atendiendo y reintentar el pago en este mismo pedido.');
+     return false;
+    }
+   }
    // Actualizar la distribución de un pedido ya aceptado, sin confirmar el abono.
    if(response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id&&!data.sinEnlaceAnterior&&
-    (data.permitido!==true||importes&&(data.total!==importes.total||data.montoTransferencia!==importes.montoTransferencia))&&
+    !data.codigo&&(data.permitido!==true||importes&&(data.total!==importes.total||data.montoTransferencia!==importes.montoTransferencia))&&
     await window.ukiQASyncDistributionBeforePayment?.(p)){
     if((S.suc==='Uki Regimiento Arica'?'uki:arica':S.suc==='Uki La Serena'?'uki:serena':null)!==storeId)return false;
     response=await consultar();data=await response.json().catch(()=>null);
@@ -5885,7 +5901,7 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
    // El guardado central que no permite preguntar sólo vuelve a verificar.
    if(requiresTransfer&&(p.pagado===true||importePropuesto)&&
       response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id&&
-      data.permitido===false&&!data.sinEnlaceAnterior&&
+      data.permitido===false&&!data.sinEnlaceAnterior&&!data.codigo&&
       typeof window.ukiQAConfirmTransferBeforePayment==='function'){
     const confirmed=await window.ukiQAConfirmTransferBeforePayment({
      storeId,id,total:importes.total,monto:importes.montoTransferencia,revisionBancoMarcada
@@ -5905,7 +5921,7 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
     // abrir ESA transferencia en el mismo panel. Sin ventanas ni formularios extra.
     // No se abre si la API falló, no autorizó al usuario o el pedido no coincide.
     if(requiresTransfer&&response.ok&&data?.ok===true&&
-       data.storeId===storeId&&data.orderId===id&&data.permitido===false)
+       data.storeId===storeId&&data.orderId===id&&data.permitido===false&&!data.codigo)
       void window.ukiQAOpenOrderTracking?.(id);
     return false;
    }
@@ -7267,7 +7283,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   if(ukiTimbreBorradorConfirmado(D))ukiAnotarTimbreConfirmadoEnPedido(nuevoPedido,D);
   // La solicitud remota NO era venta; la caja la registra solo aquí.
   // Confirmar el estado remoto cuando Firebase verifique el respaldo.
-  if(ukiCartaRemotaActiva){ukiCartaRemotaActiva=null;setTimeout(()=>void ukiCartaConfirmarRespaldados(),1200);}
+  if(ukiCartaRemotaActiva)ukiCartaRemotaActiva=null;
   ukiWhatsAppMarcarAceptada(nuevoPedido);
   ukiSincronizarPropinaPedido(nuevoPedido);
   if(D.cliente && D.pagado && !D.productosPagadosOtroLocal){
@@ -7283,10 +7299,26 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     else if(ventas===10) aviso(`¡${cli.nombre} llegó a 10 ventas! Puede reclamar 36 piezas + 2 korokes gratis 🎉`+recordatorio);
     else aviso(`${ukiReferenciaConCarta(nuevoPedido)} guardado por ${total} · ${cli.nombre} lleva ${ventas}/10 timbres.`+recordatorio);
   } else {
-    if(!nuevoPedido.retiroRapido)aviso(`Pedido #${idNuevo} guardado ${total}${D.pagado?"":" · Pendiente de pago"}`);
+    if(!nuevoPedido.retiroRapido&&!nuevoPedido.cartaSolicitudRemotaId)aviso(`Pedido #${idNuevo} guardado ${total}${D.pagado?"":" · Pendiente de pago"}`);
   }
-  ukiQuitarBorradorActivo();nuevoDraft(); 
+  const mensajeCarta=nuevoPedido.cartaSolicitudRemotaId?'Confirmando el pedido #'+idNuevo+' en Caja…':'';
+  if(mensajeCarta)S.msg=mensajeCarta;
+  ukiQuitarBorradorActivo();nuevoDraft();
   S.vista="pedidos"; render();
+  if(mensajeCarta){
+   void (async()=>{
+    let confirmada=false;
+    try{
+     if(await guardarEnLocalStorage())confirmada=await ukiCartaVincularDesdeCaja(nuevoPedido.cartaSolicitudRemotaId,idNuevo);
+     if(confirmada&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&S.suc===nuevoPedido.suc)
+      void window.ukiQAConfirmPaymentMethodAfterSave?.({storeId:S.suc==='Uki Regimiento Arica'?'uki:arica':'uki:serena',
+       solicitudId:nuevoPedido.cartaSolicitudRemotaId,pedido:nuevoPedido});
+    }catch{}
+    if(S.suc===nuevoPedido.suc&&S.vista==='pedidos'&&S.msg===mensajeCarta)
+     aviso(confirmada?'Pedido #'+idNuevo+' guardado · Pendiente de pago':
+      'No se completó la confirmación del pedido #'+idNuevo+'. Revisa ese mismo pedido en Pedidos. No lo vuelvas a ingresar.');
+   })();
+  }
   if(nuevoPedido.retiroRapido){
    const suc=nuevoPedido.suc,huella=JSON.stringify(nuevoPedido);
    let ok=false;
@@ -7327,6 +7359,9 @@ async function cerrar(){
     pendientesRemotas=previa.solicitudes;
    }else{
    pendientesRemotas=await ukiCartaRemotasVerificarCierre();
+   if(S.suc!==sucVerificada||corteDelDiaMs()!==corteVerificado)throw Error('El turno cambió.');
+   if(await ukiCartaConciliarCierreTurno(bloqueos(pendientesRemotas)))
+    pendientesRemotas=await ukiCartaRemotasVerificarCierre();
    if(bloqueos(pendientesRemotas).some(x=>x.pedidoRespaldado)){
     // Solo se omite una alerta duplicada si se comprueba la revisión real de caja.
     if(await window.ukiArchivoComprobarNube?.(sucVerificada)!==true)
@@ -8540,7 +8575,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261210-comprobar-caja" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261210-confirmacion-turno" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
