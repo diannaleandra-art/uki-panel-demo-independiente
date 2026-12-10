@@ -16,129 +16,14 @@ let ukiRomoSesionSerena=0,ukiRomoFormularioSerena=null;
 let ukiRomoManualPausado=null,ukiRomoCambioMarca=0;
 const UKI_ROMO_MEDIOS=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
 let ukiCartaRecuperacionPuedeQA=false;
-// La revisión puede vencer. Una reserva de guardado incierto nunca vence automáticamente.
+// El personal no necesita un contador. Esto solo habilita la
+// recuperación segura de intentos anteriores cuando corresponda.
 let ukiCartaReservaDesfaseServidorQA=0;
-let ukiCartaReservaAudioQA=null;
-const ukiCartaReservaAlertasEmitidasQA=new Set();
-const ukiCartaRevisionesConsultadas=new Set();
-let ukiCartaRevisionActiva=null,ukiCartaAbriendoRevision=false,ukiCartaActividadTimer=null;
-function ukiCartaRevisionActual(id){
- const r=ukiCartaRevisionActiva;
- return r&&r.id===String(id||'')&&r.id===ukiCartaRemotaActiva&&r.suc===S.suc&&
-   S.vista==='nuevo'&&D.cartaSolicitudRemotaId===r.id?r:null;
-}
-function ukiCartaAnotarActividad(e){
- const r=ukiCartaRevisionActual(ukiCartaRemotaActiva);
- if(!r||!e.isTrusted||!e.target?.closest?.('#app')||D.cartaReservaToken||ukiCartaReservaEnCurso)return;
- // Una escritura breve agrupa la actividad real del formulario, sin tráfico en reposo.
- if(ukiCartaActividadTimer?.ref===r)return;
- clearTimeout(ukiCartaActividadTimer?.timer);
- const timer=setTimeout(async()=>{
-  try{
-   if(ukiCartaRevisionActual(r.id)!==r||D.cartaReservaToken||ukiCartaReservaEnCurso)return;
-   const data=await ukiCartaApiCambio(r.id,'renovar','',{claimToken:r.token},r.branch);
-   if(data.id===r.id&&data.estado==='en_revision')r.hasta=data.reserva_hasta;
-  }catch{/* Guardar verifica el titular en el servidor antes de tocar caja. */}
-  finally{if(ukiCartaActividadTimer?.ref===r)ukiCartaActividadTimer=null;}
- },500);
- ukiCartaActividadTimer={ref:r,timer};
-}
-for(const n of ['input','change','click'])document.addEventListener(n,ukiCartaAnotarActividad,true);
 function ukiCartaReservaAhoraQA(){return Date.now()+ukiCartaReservaDesfaseServidorQA}
 function ukiCartaReservaVencidaQA(r){
  const hasta=Date.parse(r?.reserva_hasta||'');
  return r?.estado==='pendiente'&&r?.en_reserva===true&&Number.isFinite(hasta)&&hasta<ukiCartaReservaAhoraQA();
 }
-function ukiCartaReservaFormatoQA(seg){
- const n=Math.max(0,Math.ceil(seg));
- return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-}
-function ukiCartaReservaMensajeQA(seg){
- if(seg<=0)return 'Reserva vencida: verifica el pedido, la caja y el historial antes de recuperar.';
- if(seg<=60)return '¡Urgente! Falta 1 minuto para vencer.';
- if(seg<=300)return '¡Atención! Faltan 5 minutos para vencer.';
- if(seg<=600)return 'Quedan menos de 10 minutos.';
- if(seg<=900)return 'Quedan menos de 15 minutos.';
- if(seg<=1800)return 'Recordatorio: quedan menos de 30 minutos.';
- return 'Esta reserva impide que otro equipo registre la misma solicitud.';
-}
-function ukiCartaReservaRelojHTMLQA(r){
- const fin=Date.parse(r?.reserva_hasta||'');
- if(!Number.isFinite(fin)||!r?.id)return '';
- const seg=(fin-ukiCartaReservaAhoraQA())/1000;
- const color=seg<=0?'#a22929':seg<=300?'#ba3024':seg<=900?'#a75c08':'#226644';
- if(r.reserva_revision===true)return '<div class="uki-reserva-contador" data-uki-revision-corta="1" data-uki-reserva-id="'+
-  esc(String(r.id))+'" data-uki-reserva-fin="'+esc(String(r.reserva_hasta))+
-  '" style="margin:9px 0;padding:10px;border:1px solid #e5d6c7;border-radius:10px;background:#fffaf4">'+
-  '<p style="margin:0"><b>Se libera si no hay actividad · <span data-uki-reloj-tiempo>'+ukiCartaReservaFormatoQA(seg)+
-  '</span></b></p><p class="muted" data-uki-reloj-aviso style="margin:4px 0 0">'+
-  (seg<=0?'Comprobando disponibilidad…':'Otro equipo está revisando esta solicitud.')+'</p></div>';
- const boton=ukiCartaReservaAudioQA?.state==='running'?'Avisos sonoros activos':'Activar aviso sonoro';
- return '<div class="uki-reserva-contador" data-uki-reserva-id="'+esc(String(r.id))+
-   '" data-uki-reserva-fin="'+esc(String(r.reserva_hasta))+
-   '" style="margin:9px 0;padding:10px;border:1px solid #e5d6c7;border-radius:10px;background:#fffaf4">'+
-   '<p style="margin:0 0 5px"><b>⏱ Reserva de seguridad: <span data-uki-reloj-tiempo style="color:'+
-   color+'">'+ukiCartaReservaFormatoQA(seg)+'</span></b></p>'+
-   '<p class="muted" data-uki-reloj-aviso style="margin:3px 0 7px">'+esc(ukiCartaReservaMensajeQA(seg))+'</p>'+
-   '<button type="button" class="sm" onclick="ukiCartaReservaActivarAudioQA()" '+
-   (ukiCartaReservaAudioQA?.state==='running'?'disabled':'')+' style="margin:1px">'+boton+'</button>'+
-   '</div>';
-}
-async function ukiCartaReservaActivarAudioQA(){
- try{
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio){aviso('Este dispositivo no admite sonido desde el navegador. El contador visual sigue activo.');return;}
-  if(!ukiCartaReservaAudioQA)ukiCartaReservaAudioQA=new Audio();
-  await ukiCartaReservaAudioQA.resume();
-  if(ukiCartaReservaAudioQA.state!=='running')throw Error('Sonido restringido');
-  document.querySelectorAll('.uki-reserva-contador button').forEach(b=>{b.disabled=true;b.textContent='Avisos sonoros activos'});
- }catch{aviso('El navegador no permitió activar el sonido. Los avisos visuales siguen activos.')}
-}
-function ukiCartaReservaTonoQA(){
- const ctx=ukiCartaReservaAudioQA;
- if(!ctx||ctx.state!=='running')return;
- try{
-  const os=ctx.createOscillator(),vol=ctx.createGain();
-  os.frequency.value=880;os.type='sine';vol.gain.setValueAtTime(0.0001,ctx.currentTime);
-  vol.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+0.02);
-  vol.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.35);
-  os.connect(vol);vol.connect(ctx.destination);os.start();os.stop(ctx.currentTime+0.36);
- }catch{/* La pantalla no depende de permisos de audio. */}
-}
-function ukiCartaReservaActualizarRelojesQA(){
- if(typeof S==='undefined'||S.vista!=='pedidos')return;
- const cards=document.querySelectorAll('.uki-reserva-contador[data-uki-reserva-fin]');
- cards.forEach(card=>{
-  const fin=Date.parse(card.dataset.ukiReservaFin||'');
-  if(!Number.isFinite(fin))return;
-  const seg=(fin-ukiCartaReservaAhoraQA())/1000;
-  const tiempo=card.querySelector('[data-uki-reloj-tiempo]');
-  const avisoReloj=card.querySelector('[data-uki-reloj-aviso]');
-  if(tiempo){
-   tiempo.textContent=ukiCartaReservaFormatoQA(seg);
-   tiempo.style.color=seg<=0?'#a22929':seg<=300?'#ba3024':seg<=900?'#a75c08':'#226644';
-  }
-  if(card.dataset.ukiRevisionCorta==='1'){
-   if(avisoReloj)avisoReloj.textContent=seg<=0?'Comprobando disponibilidad…':'Otro equipo está revisando esta solicitud.';
-   const llave=String(card.dataset.ukiReservaId)+'|'+String(fin);
-   if(seg<=0&&document.visibilityState==='visible'&&!ukiCartaRemotas.busy&&!ukiCartaRevisionesConsultadas.has(llave)){
-    ukiCartaRevisionesConsultadas.add(llave);
-    void ukiCartaRemotasActualizar(true,{soloLectura:true});
-   }
-   return;
-  }
-  if(avisoReloj)avisoReloj.textContent=ukiCartaReservaMensajeQA(seg);
-  const fase=seg<=0?'vencida':seg<=60?'1m':seg<=300?'5m':seg<=600?'10m':seg<=900?'15m':seg<=1800?'30m':'normal';
-  if(fase==='5m'||fase==='1m'||fase==='vencida'){
-   const llave=String(card.dataset.ukiReservaId)+'|'+String(fin)+'|'+fase;
-   if(!ukiCartaReservaAlertasEmitidasQA.has(llave)){
-    ukiCartaReservaAlertasEmitidasQA.add(llave);
-    if(document.visibilityState==='visible')ukiCartaReservaTonoQA();
-   }
-  }
- });
-}
-setInterval(ukiCartaReservaActualizarRelojesQA,1000);
 // Consulta el permiso usando la MISMA sesión autenticada del personal de Pedidos.
 // QR firmado o Google autorizado de la sucursal; no requiere otra contraseña.
 async function ukiCartaRecuperacionPermisoQA(branch){
@@ -2628,12 +2513,11 @@ function ukiCartaRemotaFicha(r){
  return '<div class="card order-card uki-carta-compacta'+(romo?' uki-romo-pedido':'')+'"><p class="muted">'+(romo?UKI_ROMO_ETIQUETA_PEDIDO+' ':'')+'<b>📲 '+(romo?'Romo’s Sushi · Carta normal':'Carta normal')+' · '+
    (pendiente?'Por confirmar':'Rechazado')+'</b></p>'+
    '<p class="muted uki-whatsapp-check">Verifica el mensaje en WhatsApp antes de aceptarlo.</p>'+
-   detalle+(yaRegistrada?yaRegistradaUI:reservado?ukiCartaReservaRelojHTMLQA(r)+'<p class="muted"><b>'+(
-    r.reserva_revision===true?'En revisión en otro equipo.':ukiCartaReservaVencidaQA(r)?'Reserva vencida.':'Guardado protegido.'
+   detalle+(yaRegistrada?yaRegistradaUI:reservado?'<p class="muted"><b>'+(
+    r.reserva_revision===true?'Se está validando este pedido.':'Falta comprobar si el pedido entró a Caja.'
    )+'</b> '+(
-    r.reserva_revision===true?'Puedes retomar el pedido cuando quede disponible.':
-    ukiCartaReservaVencidaQA(r)?'No se libera sola: comprueba que nadie haya registrado el pedido.':
-    'Actualiza la bandeja antes de continuar. No ingreses este pedido de nuevo.'
+    r.reserva_revision===true?'Actualiza Pedidos en un momento.':
+    ukiCartaReservaVencidaQA(r)?'Si no está en Caja, recupera la solicitud.':'No lo ingreses de nuevo.'
    )+'</p>'+(
     !romoLegado&&r.reserva_revision!==true&&ukiCartaReservaVencidaQA(r)&&ukiCartaRecuperacionPuedeQA?
     '<button class="sm uki-accion-recuperar" type="button" onclick="ukiCartaRecuperarReservaQA('+esc(JSON.stringify(r.id))+')">🔓 Recuperar solicitud</button>':''
@@ -2655,13 +2539,12 @@ async function ukiRomoRechazarSolicitud(id){
  }catch(e){aviso(e.message);}
  finally{sel.disabled=false;if(btn)btn.disabled=!sel.value;}
 }
-async function ukiCartaRemotaAbrir(id){
- if(ukiCartaAbriendoRevision)return;
+function ukiCartaRemotaAbrir(id){
  const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.estado==='pendiente');
  if(!r)return aviso('La solicitud ya no está pendiente. Actualiza la bandeja.');
  if(window.ukiSolicitudPruebaRetirada?.(r.id,r.codigo_pedido))return aviso('Esta solicitud era un pedido de prueba y ya fue retirada.');
- if(r.en_reserva===true)return aviso('Esta solicitud se está revisando en otro equipo. Actualiza y verifica antes de continuar.');
  if(ukiCartaPedidoAceptadoEnCaja(r)){aviso('Este pedido ya figura en caja. Se confirmará tras sincronizar Firebase.');void ukiCartaConfirmarRespaldados();return}
+ if(r.en_reserva===true)return aviso('Hay un intento de guardado pendiente de comprobar en Caja. No ingreses otro pedido.');
  const folio=String(r.codigo_pedido||'').trim().toLowerCase();
  if(folio){
   const yaGuardado=(S.pedidos||[]).find(p=>ukiRegistroMismoOrigen(p,{
@@ -2705,22 +2588,8 @@ async function ukiCartaRemotaAbrir(id){
   nuevo.regaloCartaVarianteV1=['pollo','kanicama','vegetariano'].includes(r.regalo_piloto.variante)?r.regalo_piloto.variante:'';
  }
  nuevo.pagado=false;nuevo.editando=null;
- const token=crypto.randomUUID(),suc=S.suc,branch=ukiMesaBranch(),vista=S.vista,borrador=D;
- ukiCartaAbriendoRevision=true;
- try{
-  const data=await ukiCartaApiCambio(id,'revisar','',{claimToken:token},branch);
-  if(data.id!==id||data.estado!=='en_revision'||!Number.isFinite(Date.parse(data.reserva_hasta)))
-   throw Error('No se confirmó la revisión. Actualiza Pedidos.');
-  if(S.suc!==suc||ukiMesaBranch()!==branch||S.vista!==vista||D!==borrador)return;
-  ukiCartaRevisionActiva={id,token,branch,suc,hasta:data.reserva_hasta};
-  D=nuevo;
- }catch(e){
-  if(S.suc===suc&&ukiMesaBranch()===branch){
-   aviso(String(e?.message||e));
-   void ukiCartaRemotasActualizar(true,{soloLectura:true});
-  }
-  return;
- }finally{ukiCartaAbriendoRevision=false;}
+ // Abrir el formulario no aparta el pedido ni escribe en el servidor.
+ D=nuevo;
  ukiCartaRemotaActiva=id;ukiSolicitudWhatsAppActiva=null;ukiBorradorActivo=null;modoNuevo='whatsapp';
  S.vista='nuevo';S.msg='Verifica el WhatsApp, ajusta pedido y pagos en el formulario habitual; se aceptará al guardar.';
  render();window.scrollTo({top:0,behavior:'instant'});

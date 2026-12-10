@@ -1,7 +1,7 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uki Sushi · Panel de locales v8.16</title>
-<meta name="uki-panel-parche" content="20261209-recuperacion-visible">
+<meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -7209,7 +7209,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
    }
    ukiCartaReservaEnCurso=true;
    const id=String(D.cartaSolicitudRemotaId),branch=ukiMesaBranch(),suc=S.suc;
-   if(!D.cartaReservaToken)D.cartaReservaToken=ukiCartaRevisionActual(id)?.token||crypto.randomUUID();
+   if(!D.cartaReservaToken)D.cartaReservaToken=crypto.randomUUID();
    const claimToken=D.cartaReservaToken,intento=crypto.randomUUID();
    const firmaAntesReserva=JSON.stringify({sucursal:S.suc,datos:D});
    const cajaLista=()=>firmaAntesReserva===JSON.stringify({sucursal:S.suc,datos:D})&&window.ukiCancelacionNubeLista?.()===true;
@@ -7236,23 +7236,18 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     if(reserva?.id!==id||reserva.estado!=='reservada')throw Error('No se confirmó la protección del pedido.');
     if(!cajaLista()||yaExiste())throw Error('El pedido o la nube cambiaron. Revisa este mismo pedido antes de guardar.');
    }catch(e){
-    let corta=false;
-    // Solo se hace aquí, donde aún no hubo ninguna escritura del pedido.
-    // No rebaja un bloqueo anterior ni uno que no pudimos confirmar.
-    if(nuevaProteccion&&!yaExiste()){
+    let disponible=false;
+    // Aquí aún no escribimos en Caja. Si no se confirmó el paso de
+    // protección o era una reserva anterior, no intentamos levantarla.
+    if(!yaExiste()&&(nuevaProteccion||(!cruzoBarrera&&fase?.estado==='en_revision'))){
      try{
-      const d=await ukiCartaApiCambio(id,'volver_revision','',{claimToken,intento},branch);
-      corta=d.id===id&&d.estado==='en_revision';
-     }catch{}
-    }else if(!cruzoBarrera&&fase?.estado==='en_revision'&&!yaExiste()){
-     try{
-      const d=await ukiCartaApiCambio(id,'renovar','',{claimToken},branch);
-      corta=d.id===id&&d.estado==='en_revision';
+      const d=await ukiCartaApiCambio(id,'soltar_previo','',{claimToken,...(nuevaProteccion?{intento}:{})},branch);
+      disponible=d.id===id&&d.estado==='pendiente';
      }catch{}
     }
     aviso('Este intento no registró una venta. '+String(e?.message||e)+
-     (corta?' La solicitud sigue en revisión de 3 minutos.':'')+
-     ' Revisa la solicitud original, no la ingreses manualmente.');return;
+     (disponible?' La solicitud quedó disponible para continuar.':'')+
+     ' No crees otro pedido.');return;
    }finally{ukiCartaReservaEnCurso=false;}
   }
   const {numero:numeroTurno,clave:turnoClave}=ukiTurnoFolioActual();
@@ -8545,7 +8540,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261209-validar-antes-proteger" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261209-pedidos-sin-contador" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
