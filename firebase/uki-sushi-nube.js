@@ -108,7 +108,16 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos corresponden a otra sucursal");
    return {revision,estado};
  }
- async function guardar({sucursal,password,revisionEsperada,estado}){
+ async function inspeccionar(sucursal){
+   const uid=verificarSesion(),branch=nombreRama(sucursal);
+   const snap=await api.getDocFromServer(refManifiesto(branch));
+   if(verificarSesion()!==uid)fail("LOGIN","La sesión cambió durante la comprobación.");
+   if(snap.metadata?.fromCache||snap.metadata?.hasPendingWrites)
+     fail("PENDIENTE","Esperando la revisión confirmada del servidor.");
+   const {revision,manifest}=validarManifest(snap.exists()?snap.data():null,branch);
+   return {sucursal,revision,generacion:manifest?.generacion??null};
+ }
+ async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
@@ -151,6 +160,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const generacion=codec.nuevaGeneracion();
    if(!esGeneracion(generacion)||origen.manifest?.generacion===generacion)
       fail("GENERACION","Generación no válida");
+   identificarIntento?.(generacion);
    const encrypted=await Promise.all(piezas.map(async (p,i)=>{
      const r=await codec.cifrarBloque({clave,branch,generacion,bloque:p});
      const paquete=JSON.stringify(r);
@@ -192,9 +202,10 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      });
      return {revision:committed,generacion,bloques:encrypted.length};
    }catch(e){
-     if(e?.code==="CONFLICTO")throw e;
+     const code=String(e?.code||"").split("/").at(-1);
+     if(["CONFLICTO","permission-denied","unauthenticated"].includes(code))throw e;
      fail("PENDIENTE","No se pudo confirmar el guardado. Comprueba el estado remoto antes de reintentar.");
    }
  }
- return Object.freeze({cargar,guardar});
+ return Object.freeze({cargar,guardar,inspeccionar});
 }

@@ -8589,9 +8589,9 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=carga-regimiento-20261129";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
 import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=retiro-por-cobrar-20261126";
-import {crearAutoGuardadoOperativo,huellaOperativa} from "./uki-sushi-autoguardado.js?v=20261208-respaldo-local-v2";
+import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261210-reconexion-caja";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
@@ -8680,14 +8680,19 @@ async function ukiConciliarCierresDuenos(){
  // La siguiente tanda se envía solo si Firebase sigue respaldado; los duplicados no se repiten.
  if(quedanCierres)setTimeout(()=>{void ukiConciliarCierresDuenos()},3000);
 }
+let vigilanciaCajaInterrumpida=null;
 const auto=crearAutoGuardadoOperativo({
  delay:3500,
+ leerRemoto:sucursal=>cloud.inspeccionar(sucursal),
+ conexionDisponible:()=>navigator.onLine!==false,
+ permitirRecuperar:sucursal=>UKI_OPERACION_HABILITADA&&!!auth.currentUser&&
+   window.ukiQAGet?.()?.suc===sucursal&&!ocupado&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre,
  getEstado:()=>window.ukiQAGet?.()?.estado||null,
  puedeEnviar:estado=>!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&window.ukiQACopiaLocalConfirmada?.(estado)===true,
- guardar:({sucursal,revisionEsperada,estado})=>cloud.guardar({
-   sucursal,revisionEsperada,estado,password:claveNube()
+ guardar:({sucursal,revisionEsperada,estado,identificarIntento})=>cloud.guardar({
+   sucursal,revisionEsperada,estado,identificarIntento,password:claveNube()
  }),
- avisar:({estado,detalle,revision:rev})=>{
+ avisar:({estado,detalle,revision:rev,recuperado})=>{
    const status=el("ukiAutoEstado");
    if(status)status.textContent="Nube local: "+estado+
      (rev===null?"":" · revisión "+rev)+(detalle?" · "+detalle:"");
@@ -8699,6 +8704,7 @@ const auto=crearAutoGuardadoOperativo({
    if(estado==='sincronizado')Promise.resolve().then(async()=>{
     // Solo una revisión respaldada puede confirmar QR, cierres o seguimiento.
     if(recargaRemotaEnCurso||auto.resumen().actualRespaldado!==true)return;
+    if(recuperado)void conciliarCartaAlRetomarCaja(rev);
     // Consultar la revisión y generación remota exactas. Un fallo de
     // seguimiento nunca interrumpe cierres ni la conciliación de mesas.
     if(window.UKI_SEGUIMIENTO_ESTADO_GUARDADO_AUTORIZADO===true){
@@ -8737,7 +8743,29 @@ function claveNube(){
  return s;
 }
 function dejarDeVigilar(){
+ vigilanciaCajaInterrumpida=null;
  if(desuscribir){desuscribir();desuscribir=null;}
+}
+async function conciliarCartaAlRetomarCaja(rev){
+ const suc=window.ukiQAGet?.()?.suc;
+ const vigente=()=>!!suc&&auto.resumen().sucursal===suc&&auto.resumen().revision===rev&&
+  window.ukiCancelacionNubeLista?.()===true;
+ if(!vigente())return;
+ revision=rev;
+ if(vigilanciaCajaInterrumpida===suc)vigilarRevisiones(suc);
+ if(!window.ukiQAGet?.()?.estado?.pedidos?.some(p=>p.suc===suc&&p.cartaSolicitudRemotaId&&p.cartaReservaToken&&p.estado!=="Cancelado"))return;
+ try{
+  await ukiCartaRemotasVerificarCierre();
+  if(vigente())await ukiCartaConfirmarRespaldados();
+ }catch{/* El cierre o el siguiente refresco volverán a comprobar la bandeja. */}
+}
+async function retomarCajaTrasConexion(){
+ if(navigator.onLine===false||!auth.currentUser)return;
+ await auto.recuperar();
+ const a=auto.resumen();
+ if(vigilanciaCajaInterrumpida&&a.activo&&!a.bloqueado&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&
+    a.sucursal===vigilanciaCajaInterrumpida&&window.ukiQAGet?.()?.suc===a.sucursal)
+  vigilarRevisiones(a.sucursal);
 }
 let recargaRemotaEnCurso=false;
 async function recuperarLiquidacionConRevision(){
@@ -8824,7 +8852,13 @@ function vigilarRevisiones(sucursal){
       if(limpia&&uid)void recargarRemotoLimpio(sucursal,n,a.revision,uid,huella);
     },e=>{
       const estado=auto.resumen();
-      if(estado.activo)auto.revisionRemota(estado.revision+1);
+      if(!estado.activo||estado.sucursal!==sucursal)return;
+      if(errorTemporalAutoguardado(e)){
+       // Una desconexión del observador no demuestra una revisión nueva.
+       vigilanciaCajaInterrumpida=sucursal;
+       return;
+      }
+      auto.revisionRemota(estado.revision+1);
       msg("Atención: no se pudo vigilar Firebase. Se requiere cargar la nube de nuevo: "+
         String(e?.message||e));
     });
@@ -9173,7 +9207,10 @@ async function reintentarCierreUki({revisar=false}={}){
 }
 window.ukiReintentarCierre=()=>void reintentarCierreUki();
 window.addEventListener('online',window.ukiReintentarCierre);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.ukiReintentarCierre();});
+window.addEventListener('online',()=>void retomarCajaTrasConexion());
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){window.ukiReintentarCierre();void retomarCajaTrasConexion();}
+});
 el("ukiCloudPass").addEventListener('change',window.ukiReintentarCierre);
 el("ukiCierreRevisarPendiente").addEventListener('click',()=>void reintentarCierreUki({revisar:true}));
 function contexto(){
