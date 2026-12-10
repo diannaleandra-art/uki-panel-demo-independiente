@@ -2288,10 +2288,9 @@ async function ukiCartaApiCambio(id,estado,motivo='',extra={},branch=ukiMesaBran
  }
  return data;
 }
-async function ukiCartaReservarRegistro(id,claimToken){
+async function ukiCartaReservarRegistro(id,claimToken,{desdeRevision=false,intento=null,branch}={}){
  if(!claimToken||!id)throw Error('Falta identificación de la solicitud original.');
- const revision=ukiCartaRevisionActual(id);
- return ukiCartaApiCambio(id,'reservar','',{claimToken,...(revision?.token===claimToken?{desdeRevision:true}:{})});
+ return ukiCartaApiCambio(id,'reservar','',{claimToken,desdeRevision,...(intento?{intento}:{})},branch);
 }
 async function ukiPedirRegaloCuentaV1(body){
  const branch=ukiMesaBranch();

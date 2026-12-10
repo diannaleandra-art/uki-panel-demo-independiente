@@ -1,7 +1,7 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uki Sushi · Panel de locales v8.16</title>
-<meta name="uki-panel-parche" content="20261209-modalidad-carta">
+<meta name="uki-panel-parche" content="20261209-validar-antes-proteger">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -7195,40 +7195,58 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
   if(candidatoRegalo&&D.pagado){
    aviso('Guarda este pedido por cobrar. Confirma el abono desde el pedido guardado con su total definitivo.');return;
   }
-  // Exclusión mutua central ANTES de añadir la venta. Si no confirma, no
-  // incrementamos el contador ni tocamos caja. Sin cambio para pedidos manuales.
+  // Primero valida desde la revisión breve. Solo el último paso, justo
+  // antes de tocar la caja, abre la protección larga contra duplicados.
   if(D.cartaSolicitudRemotaId){
    if(ukiCartaReservaEnCurso)return;
    if(!window.ukiCancelacionNubeLista?.()){
     aviso('Sincroniza Firebase antes de registrar esta solicitud. La caja no cambió.');return;
    }
    ukiCartaReservaEnCurso=true;
+   const id=String(D.cartaSolicitudRemotaId),branch=ukiMesaBranch(),suc=S.suc;
+   if(!D.cartaReservaToken)D.cartaReservaToken=ukiCartaRevisionActual(id)?.token||crypto.randomUUID();
+   const claimToken=D.cartaReservaToken,intento=crypto.randomUUID();
+   const firmaAntesReserva=JSON.stringify({sucursal:S.suc,datos:D});
+   const cajaLista=()=>firmaAntesReserva===JSON.stringify({sucursal:S.suc,datos:D})&&window.ukiCancelacionNubeLista?.()===true;
+   const yaExiste=()=> (S.pedidos||[]).some(p=>p.suc===suc&&String(p.cartaSolicitudRemotaId||'')===id);
+   let fase=null,nuevaProteccion=false,cruzoBarrera=false;
    try{
-    if(!D.cartaReservaToken)D.cartaReservaToken=ukiCartaRevisionActual(D.cartaSolicitudRemotaId)?.token||crypto.randomUUID();
-    const firmaAntesReserva=JSON.stringify({sucursal:S.suc,datos:D});
-    await ukiCartaReservarRegistro(String(D.cartaSolicitudRemotaId),D.cartaReservaToken);
-    if(firmaAntesReserva!==JSON.stringify({sucursal:S.suc,datos:D})){
-     aviso('La solicitud cambió durante la reserva. No se registró venta; revisa y concilia la solicitud reservada.');return;
-    }
-    if((S.pedidos||[]).some(p=>p.suc===S.suc&&String(p.cartaSolicitudRemotaId||'')===String(D.cartaSolicitudRemotaId))){
-     aviso('Esta solicitud ya tiene un pedido registrado. Abre el registro original; no crees otro.');return;
-    }
-    if(!window.ukiCancelacionNubeLista?.()){
-     aviso('La solicitud quedó reservada, pero cambió la nube. Recarga y concilia antes de continuar; no crees otro pedido.');return;
-    }
+    if(yaExiste())throw Error('Esta solicitud ya tiene un pedido registrado. Abre el registro original.');
+    fase=await ukiCartaApiCambio(id,'prevalidar','',{claimToken},branch);
+    if(fase.id!==id||!['en_revision','reservada'].includes(fase.estado))
+     throw Error('No se confirmó la revisión. Actualiza Pedidos.');
+    if(!cajaLista()||yaExiste())throw Error('El pedido o la nube cambiaron. Revisa este mismo pedido antes de guardar.');
     if(candidatoRegalo){
      const compatible=D.regaloCartaCandidatoV1.firma===ukiFirmaItemsRegaloCarta(D)&&
       !D.productosPagadosOtroLocal&&!D.envioPagadoOtroLocal&&!(D.mixtoProductos||D.mixtoEnvio);
      regaloCartaConfirmado=await ukiCartaPrepararRegaloCaja(D,{subtotal:brutoRegalo,envio,compatible});
-     if(firmaAntesReserva!==JSON.stringify({sucursal:S.suc,datos:D})||!window.ukiCancelacionNubeLista?.()){
-      aviso('La solicitud cambió mientras se confirmó el beneficio. Revisa este mismo pedido antes de repetir.');return;
-     }
+     if(!cajaLista()||yaExiste())throw Error('El pedido cambió mientras se confirmó el beneficio. Revisa este mismo pedido.');
      const descuento=regaloCartaConfirmado?.descuento??0;
      if(!Number.isSafeInteger(descuento)||descuento<0||descuento>sub)throw Error('No se pudo confirmar el descuento.');
      sub-=descuento;total-=descuento;datosPago=ukiDatosPago(D,sub);
     }
+    cruzoBarrera=true;
+    const reserva=await ukiCartaReservarRegistro(id,claimToken,{desdeRevision:fase.estado==='en_revision',intento,branch});
+    nuevaProteccion=reserva?.intentoReversible===intento;
+    if(reserva?.id!==id||reserva.estado!=='reservada')throw Error('No se confirmó la protección del pedido.');
+    if(!cajaLista()||yaExiste())throw Error('El pedido o la nube cambiaron. Revisa este mismo pedido antes de guardar.');
    }catch(e){
-    aviso('No se registró ninguna venta: '+String(e?.message||e)+
+    let corta=false;
+    // Solo se hace aquí, donde aún no hubo ninguna escritura del pedido.
+    // No rebaja un bloqueo anterior ni uno que no pudimos confirmar.
+    if(nuevaProteccion&&!yaExiste()){
+     try{
+      const d=await ukiCartaApiCambio(id,'volver_revision','',{claimToken,intento},branch);
+      corta=d.id===id&&d.estado==='en_revision';
+     }catch{}
+    }else if(!cruzoBarrera&&fase?.estado==='en_revision'&&!yaExiste()){
+     try{
+      const d=await ukiCartaApiCambio(id,'renovar','',{claimToken},branch);
+      corta=d.id===id&&d.estado==='en_revision';
+     }catch{}
+    }
+    aviso('Este intento no registró una venta. '+String(e?.message||e)+
+     (corta?' La solicitud sigue en revisión de 3 minutos.':'')+
      ' Revisa la solicitud original, no la ingreses manualmente.');return;
    }finally{ukiCartaReservaEnCurso=false;}
   }
@@ -8522,7 +8540,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261209-revision-3-min" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261209-validar-antes-proteger" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
