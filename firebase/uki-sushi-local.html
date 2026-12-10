@@ -1,6 +1,7 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uki Sushi · Panel de locales v8.16</title>
+<meta name="uki-panel-parche" content="20261209-modalidad-carta">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1545,6 +1546,10 @@ function ukiRetomarBorrador(id){
  }
  if(ukiBorradorActivo!==id&&ukiBorradorTieneContenido()&&!ukiGuardarBorradorSinVista())return;
  D=ukiCopia(b.datos);D.editando=null;
+ if(D.cartaSolicitudRemotaId){
+  const modalidad=ukiNormalizarModalidadCarta(D.modalidad);
+  if(modalidad)D.modalidad=modalidad;
+ }
  if(!Array.isArray(D.items)||!D.items.length)D.items=[{nombre:"",cant:1,precio:0,det:""}];
  modoNuevo=D.retiroRapido?"retiro":b.modo==="manual"?"manual":"whatsapp";
  ukiSolicitudWhatsAppActiva=b.solicitudWhatsAppId||null;
@@ -1906,6 +1911,17 @@ function ukiRomoExisteEnCajaAnterior(datos){
 function ukiTimbreMarcaPedido(p){
  return ukiMarcaPedidoRomo(p)?UKI_ROMO_MARCA_TIMBRE:undefined;
 }
+// La carta puede escribir el tipo de entrega en mayúsculas. Un único valor
+// canónico mantiene en acuerdo el formulario, los importes y la reserva.
+function ukiNormalizarModalidadCarta(valor){
+ const clave=String(valor??'').trim().toLowerCase().replace(/\s+/g,' ');
+ switch(clave){
+ case 'retiro':return 'Retiro';
+ case 'delivery':return 'Delivery';
+ case 'consumo en local':return 'Consumo en local';
+ default:return '';
+ }
+}
 function extraerMensajeCartaUki(t){
   const buscar=(pat)=>{const m=t.match(pat);return m?m[1].trim():"";};
   const monto=(pat)=>{const v=buscar(pat);return v?Number(v.replace(/[^\d]/g,"")):null;};
@@ -1920,7 +1936,7 @@ function extraerMensajeCartaUki(t){
   const delivery=monto(/^\s*Delivery\s*:\s*\$?\s*([\d.,]+)/im);
   const total=monto(/^\s*(?:Total\s+con\s+delivery|Total\s+pedido|Total)\s*:\s*\$?\s*([\d.,]+)/im);
   const mEntrega=t.match(/(?:^|\n)\s*\*?ENTREGA\*?\s*\n\s*(Delivery|Retiro|Consumo en local)/i);
-  const modalidad=mEntrega?mEntrega[1]:(delivery!==null&&delivery>0?"Delivery":"Retiro");
+  const modalidad=ukiNormalizarModalidadCarta(mEntrega?.[1])||(delivery!==null&&delivery>0?"Delivery":"Retiro");
   const cocina=t.match(/(?:^|\n)\s*\*?COCINA\*?\s*\n([\s\S]*?)(?=\n\s*\*?ENTREGA\*?\s*(?:\n|$)|$)/i);
   const lineasCocina=cocina?cocina[1].split(/\r?\n/).map(v=>v.trim()).filter(Boolean):[];
   const simple=lineasCocina.length===1?lineasCocina[0].replace(/^\d+\s*[×x]\s*/i,"").slice(0,90):"Productos de carta digital (ver detalle)";
@@ -7030,6 +7046,11 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false){
     aviso("Ya existe un pedido con ese codigo de carta en esta sucursal.");return;
   }
   if(!D.items.filter(x=>x.nombre).length){aviso("Agrega producto");return;}
+  if(D.cartaSolicitudRemotaId){
+   const modalidad=ukiNormalizarModalidadCarta(D.modalidad);
+   if(!modalidad){aviso("Selecciona el tipo de entrega de la solicitud original antes de guardar.");return;}
+   D.modalidad=modalidad;
+  }
   const brutoRegalo=D.items.filter(x=>x.nombre).reduce((a,i)=>a+i.cant*i.precio,0);
   let sub=ukiSubtotalBorradorConRegalo(D,brutoRegalo);
   if(sub<0){aviso('El subtotal no puede ser menor que el descuento ya aplicado. Revisa la cuenta original.');return;}
