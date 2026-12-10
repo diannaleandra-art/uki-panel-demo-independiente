@@ -15,7 +15,6 @@ let ukiRomoPuedeAceptarSerena=false,ukiRomoRevisionSerena=null;
 let ukiRomoSesionSerena=0,ukiRomoFormularioSerena=null;
 let ukiRomoManualPausado=null,ukiRomoCambioMarca=0;
 const UKI_ROMO_MEDIOS=['Efectivo','Transferencia','Débito','Crédito','Edenred','Junaeb','Otro'];
-let ukiCartaRecuperacionPuedeQA=false;
 // El personal no necesita un contador. Esto solo habilita la
 // recuperación segura de intentos anteriores cuando corresponda.
 let ukiCartaReservaDesfaseServidorQA=0;
@@ -24,27 +23,6 @@ function ukiCartaReservaVencidaQA(r){
  const hasta=Date.parse(r?.reserva_hasta||'');
  return r?.estado==='pendiente'&&r?.en_reserva===true&&Number.isFinite(hasta)&&hasta<ukiCartaReservaAhoraQA();
 }
-// Consulta el permiso usando la MISMA sesión autenticada del personal de Pedidos.
-// QR firmado o Google autorizado de la sucursal; no requiere otra contraseña.
-async function ukiCartaRecuperacionPermisoQA(branch){
- ukiCartaRecuperacionPuedeQA=false;
- let token=null;
- try{token=await ukiCartaApiSesion()}catch{return false}
- if(!token)return false;
- try{
-  const response=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch)+'&modo=recuperacion',{
-   method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',
-   signal:AbortSignal.timeout(15000)
-  });
-  const data=await response.json().catch(()=>({}));
-  if(branch!==ukiMesaBranch())return false;
-  ukiCartaRecuperacionPuedeQA=Boolean(response.ok&&data.ok===true&&
-   data.branch===branch&&data.puedeRecuperar===true);
-  ukiCartaRefrescoSilencioso()?.complete(branch,null,true);
-  return ukiCartaRecuperacionPuedeQA;
- }catch{return false}
-}
-
 function ukiCartaRemotasSucursal(){
  const branch=ukiMesaBranch();
  return ukiCartaRemotas.branch===branch?ukiCartaRemotas.rows.filter(x=>x.branch===branch):[];
@@ -2280,7 +2258,8 @@ async function ukiCartaVincularPedidoRegistrado(id){
  ukiCartaVinculandoRegistrado=true;
  try{
   await ukiCartaRemotasVerificarCierre();
-  if(!sincronizado())throw Error('Cambió la sesión o la caja dejó de estar sincronizada.');
+  if(!sincronizado()||await window.ukiArchivoComprobarNube?.(suc)!==true||!sincronizado())
+   throw Error('No se pudo confirmar en la nube que el pedido ya está en Caja.');
   const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
   if(r?.estado==='aceptada')return aviso('La solicitud ya está confirmada en la bandeja. No se creó otro pedido.');
   const p=ukiCartaPedidoVinculable(r);
@@ -2434,10 +2413,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
     ' solicitud(es) pendientes. Comprueba que el WhatsApp del cliente también haya llegado.';
    // El permiso solo se consulta si hay reservas vencidas y utiliza la
    // misma sesión que ya permite recibir pedidos en esta sucursal.
-   ukiCartaRecuperacionPuedeQA=false;
    leidas=ukiCartaRemotas.rows.filter(r=>!ukiCartaSolicitudYaRegistrada(r));
-   if(!presentacion?.blocked()&&ukiCartaRemotas.rows.some(ukiCartaReservaVencidaQA))
-    void ukiCartaRecuperacionPermisoQA(branch);
    const sinVinculo=ukiCartaAceptadasSinVinculo().length;
    if(sinVinculo)ukiCartaRemotas.status+=' · '+sinVinculo+' aceptada(s) por revisar tras sincronizar la caja.';
   }
@@ -2498,11 +2474,9 @@ function ukiCartaRemotaFicha(r){
  }
  const pendiente=r.estado==='pendiente';
  const reservado=pendiente&&r.en_reserva===true;
- const vinculo=pendiente&&!romoLegado?ukiCartaPedidoVinculable(r):null;
  const yaRegistrada=pendiente&&!romoLegado&&ukiCartaSolicitudYaRegistrada(r);
- const yaRegistradaUI=!yaRegistrada?'':'<p class="muted"><b>El pedido ya está registrado en Uki.</b> No lo ingreses ni lo cobres de nuevo.</p>'+
-  (vinculo?'<button class="sm ok" type="button" onclick="ukiCartaVincularPedidoRegistrado('+esc(JSON.stringify(r.id))+')">Vincular pedido ya guardado</button>':
-   '<p class="muted">No se encontró una reserva original que se pueda vincular. Revisa el pedido en el historial.</p>');
+ const botonVerificar='<button class="sm ok uki-accion-aceptar" type="button" onclick="ukiCartaComprobarYAbrir('+esc(JSON.stringify(r.id))+',this)">Comprobar en Caja y continuar</button>';
+ const yaRegistradaUI='<p class="muted">Hay un pedido asociado a esta solicitud.</p>'+botonVerificar;
  const recibido=Date.parse(r.creado_en||'');
  const detalle=ukiWhatsAppFicha({id:r.id,marca:romo?'romo':'uki',suc:romo?'Romo’s Sushi · La Serena':S.suc,estado:pendiente?'pendiente':'rechazada',
   codigoCarta:d.codigoCarta,cliente:d.cliente,telefono:d.telefono,
@@ -2513,20 +2487,15 @@ function ukiCartaRemotaFicha(r){
  return '<div class="card order-card uki-carta-compacta'+(romo?' uki-romo-pedido':'')+'"><p class="muted">'+(romo?UKI_ROMO_ETIQUETA_PEDIDO+' ':'')+'<b>📲 '+(romo?'Romo’s Sushi · Carta normal':'Carta normal')+' · '+
    (pendiente?'Por confirmar':'Rechazado')+'</b></p>'+
    '<p class="muted uki-whatsapp-check">Verifica el mensaje en WhatsApp antes de aceptarlo.</p>'+
-   detalle+(yaRegistrada?yaRegistradaUI:reservado?'<p class="muted"><b>'+(
-    r.reserva_revision===true?'Se está validando este pedido.':'Falta comprobar si el pedido entró a Caja.'
-   )+'</b> '+(
-    r.reserva_revision===true?'Actualiza Pedidos en un momento.':
-    ukiCartaReservaVencidaQA(r)?'Si no está en Caja, recupera la solicitud.':'No lo ingreses de nuevo.'
-   )+'</p>'+(
-    !romoLegado&&r.reserva_revision!==true&&ukiCartaReservaVencidaQA(r)&&ukiCartaRecuperacionPuedeQA?
-    '<button class="sm uki-accion-recuperar" type="button" onclick="ukiCartaRecuperarReservaQA('+esc(JSON.stringify(r.id))+')">🔓 Recuperar solicitud</button>':''
+   detalle+(yaRegistrada?yaRegistradaUI:reservado?(
+    romoLegado?'<p class="muted">Desde la caja compartida, comprueba si ya está registrado.</p>':
+    '<p class="muted">Revisaremos si esta solicitud ya tiene un pedido en Caja.</p>'+botonVerificar
    ):pendiente&&atendible?'<div class="uki-solicitud-acciones">'+
    '<label class="uki-motivo-rechazo">Motivo del rechazo<select id="ukiCartaMotivo'+esc(r.id)+'" onchange="ukiMotivoRechazoCambio(this)"><option value="">Selecciona un motivo</option>'+
    ['Cliente canceló','Cliente no respondió','Producto no disponible','Otro motivo'].map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')+'</select></label>'+
    '<button class="sm uki-accion-rechazar" type="button" disabled onclick="'+(romoLegado?'ukiRomoRechazarSolicitud':'ukiCartaRemotaRechazar')+'('+esc(JSON.stringify(r.id))+')">✕ Rechazar solicitud</button>'+
    '<div class="uki-separador-acciones" aria-hidden="true">o, si vas a preparar el pedido</div>'+
-   '<button class="sm ok uki-accion-aceptar" type="button" onclick="'+(romoLegado?'ukiRomoRevisarEnSerena':'ukiCartaRemotaAbrir')+'('+esc(JSON.stringify(r.id))+')">✅ Aceptar y revisar</button></div>':'')+'</div>';
+   (romoLegado?'<button class="sm ok uki-accion-aceptar" type="button" onclick="ukiRomoRevisarEnSerena('+esc(JSON.stringify(r.id))+')">Aceptar y revisar</button>':botonVerificar)+'</div>':'')+'</div>';
 }
 async function ukiRomoRechazarSolicitud(id){
  const sel=document.getElementById('ukiCartaMotivo'+id);
@@ -2594,80 +2563,82 @@ function ukiCartaRemotaAbrir(id){
  S.vista='nuevo';S.msg='Verifica el WhatsApp, ajusta pedido y pagos en el formulario habitual; se aceptará al guardar.';
  render();window.scrollTo({top:0,behavior:'instant'});
 }
-/**
- * Recuperación manual del dueño ante una reserva vencida y sin venta.
- * Un POST perdido pudo haber guardado un pedido cifrado en otro equipo.
- * Por ello NO se hace liberación automática y se exige doble comprobación.
- */
-async function ukiCartaRecuperarReservaQA(id){
+// Comprobar contra la revisión confirmada de la caja, incluyendo pedidos de
+// turnos anteriores y cancelados. Un folio corto o un nombre solos no bastan.
+function ukiCartaCoincidenciasCaja(r){
+ const normaliza=t=>String(t||'').replace(/\s+/g,' ').trim();
+ const folio=normaliza(r.codigo_pedido).toLowerCase(),tel=ukiTelefonoNormalizado(r.telefono),texto=normaliza(r.mensaje);
+ return (S.pedidos||[]).filter(p=>{
+  if(p.suc!==S.suc)return false;
+  const remoto=String(p.cartaSolicitudRemotaId||'');
+  if(remoto)return remoto===String(r.id);
+  return folio&&tel.length>=8&&texto.length>=25&&
+   normaliza(p.codigoCarta).toLowerCase()===folio&&ukiTelefonoNormalizado(p.telefono)===tel&&
+   normaliza(p.textoOriginal)===texto;
+ });
+}
+let ukiCartaComprobandoCaja=false;
+async function ukiCartaComprobarYAbrir(id,boton){
+ if(ukiCartaComprobandoCaja)return;
  const branch=ukiMesaBranch(),suc=S.suc;
- if(!ukiCartaRecuperacionPuedeQA||!['arica','serena'].includes(branch))
-  return aviso('Esta sesión o sucursal no puede recuperar reservas vencidas.');
- if(!window.ukiCancelacionNubeLista?.()||S.busy)
-  return aviso('Sincroniza la caja y el historial antes de recuperar.');
- if(document.getElementById('ukiCartaRecuperarDialogo'))return;
- const inicial=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
- if(!inicial||!ukiCartaReservaVencidaQA(inicial))
-  return aviso('Esta reserva ya cambió o no está vencida. Actualiza Pedidos.');
- // Mostrar la revisión de inmediato en el panel. Las ventanas nativas
- // encadenadas después de una consulta no son fiables en todos los móviles.
- const d=document.createElement('dialog');
- d.id='ukiCartaRecuperarDialogo';d.className='fondo-dialog';
- d.setAttribute('aria-labelledby','ukiCartaRecuperarTitulo');
- d.innerHTML='<form><h2 id="ukiCartaRecuperarTitulo" tabindex="-1">Recuperar solicitud</h2>'+
-  '<p><b>Carta #'+esc(inicial.codigo_pedido)+'</b></p>'+
-  '<p class="muted">Si el pedido ya está registrado o alguien lo está terminando, no lo recuperes. Liberar la reserva no acepta ni rechaza el pedido, no registra un pago y no cierra la caja.</p>'+
-  '<label class="fondo-field">Nombre de quien recupera<input name="responsable" type="text" minlength="3" maxlength="80" autocomplete="name" required></label>'+
-  '<label class="fondo-field">Motivo de recuperación<input name="motivo" type="text" minlength="5" maxlength="200" value="Reserva vencida sin pedido registrado" required></label>'+
-  '<label class="check"><input name="revisado" type="checkbox" required> Revisé Pedidos, Caja e Historial y confirmé que nadie más está registrando este pedido.</label>'+
-  '<p role="status" aria-live="polite" data-recuperacion-estado></p>'+
-  '<button type="button" class="sm" data-recuperacion-volver>Volver</button> '+
-  '<button type="submit" class="sm ok">Liberar reserva</button></form>';
- const form=d.querySelector('form'),estado=d.querySelector('[data-recuperacion-estado]');
- const volver=d.querySelector('[data-recuperacion-volver]'),guardar=form.querySelector('[type=submit]');
- let enviando=false;
- const salir=()=>{if(!enviando){if(d.open&&typeof d.close==='function')d.close();d.remove();}};
- volver.addEventListener('click',salir);
- d.addEventListener('close',()=>d.remove());
- d.addEventListener('cancel',e=>{if(enviando)e.preventDefault();});
- form.addEventListener('submit',async e=>{
-  e.preventDefault();
-  if(enviando)return;
-  const nombreResponsable=form.elements.responsable.value.trim(),motivo=form.elements.motivo.value.trim();
-  if(nombreResponsable.length<3||nombreResponsable.length>80||motivo.length<5||motivo.length>200||!form.elements.revisado.checked){
-   estado.textContent='Escribe tu nombre, un motivo y confirma la revisión de la caja.';return;
+ if(!['arica','serena'].includes(branch))return;
+ const sesion=()=>S.suc===suc&&ukiMesaBranch()===branch&&!S.busy&&window.ukiCancelacionNubeLista?.()===true;
+ const comprobar=async()=>{
+  if(!sesion()||await window.ukiArchivoComprobarNube?.(suc)!==true||!sesion())
+   throw Error('Caja todavía no está sincronizada. La solicitud sigue disponible en Pedidos.');
+ };
+ const solicitud=()=>ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch&&x.marca!=='romo');
+ const coincidencia=r=>{
+  const encontrados=ukiCartaCoincidenciasCaja(r);
+  if(!encontrados.length)return false;
+  if(encontrados.length>1)aviso('Encontramos más de un registro asociado. No se agregó un pedido.');
+  else{
+   const p=encontrados[0];
+   aviso('Esta solicitud ya está en Caja como pedido #'+(p.numeroTurno||p.id)+(p.estado==='Cancelado'?' (cancelado).':'.')+' No se agregó otro.');
   }
-  enviando=true;guardar.disabled=true;volver.disabled=true;estado.textContent='Comprobando el estado de la solicitud…';
-  try{
-   const validarSesion=()=>ukiMesaBranch()===branch&&S.suc===suc&&window.ukiCancelacionNubeLista?.()&&!S.busy;
-   if(!validarSesion())throw Error('Sincroniza la caja y el historial antes de recuperar.');
-   await ukiCartaRemotasVerificarCierre();
-   if(!validarSesion())throw Error('Cambió la sesión o la caja dejó de estar sincronizada.');
-   const r=ukiCartaRemotasSucursal().find(x=>x.id===id&&x.branch===branch);
-   if(!r||r.reserva_hasta!==inicial.reserva_hasta||!ukiCartaReservaVencidaQA(r))
-    throw Error('La reserva cambió. Vuelve a Pedidos y revisa el estado actualizado.');
-   if(ukiCartaSolicitudYaRegistrada(r)||ukiCartaPedidoAceptadoEnCaja(r))
-    throw Error('Este pedido ya aparece registrado o en el historial. No se liberó la reserva.');
+  return true;
+ };
+ ukiCartaComprobandoCaja=true;
+ if(boton){boton.disabled=true;boton.textContent='Comprobando Caja…';}
+ try{
+  if(!sesion())throw Error('Sincroniza Caja para comprobar la solicitud.');
+  await ukiCartaRemotasVerificarCierre();
+  await comprobar();
+  let r=solicitud();
+  if(!r||r.estado==='rechazada')return aviso('Esta solicitud ya no está pendiente.');
+  if(window.ukiSolicitudPruebaRetirada?.(r.id,r.codigo_pedido))return aviso('Esta solicitud de prueba ya fue retirada.');
+  if(coincidencia(r)){
+   if(ukiCartaCoincidenciasCaja(r).length===1&&ukiCartaPedidoVinculable(r))await ukiCartaVincularPedidoRegistrado(id);
+   return;
+  }
+  if(r.estado!=='pendiente'||r.pedido_interno)return aviso('La solicitud ya fue aceptada. No se agregó otro pedido.');
+  if(r.en_reserva===true){
+   if(!ukiCartaReservaVencidaQA(r))
+    return aviso('Todavía hay un guardado sin confirmar. No se agregó otro pedido.');
    const token=await ukiCartaApiSesion();
-   if(!validarSesion())throw Error('La sesión cambió. Revisa la caja antes de continuar.');
-   const response=await fetch(UKI_CARTA_REMOTAS_API,{
+   await comprobar();
+   if(coincidencia(r))return;
+   const resp=await fetch(UKI_CARTA_REMOTAS_API,{
     method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-    body:JSON.stringify({branch,id,estado:'recuperar',nombreResponsable,motivo,confirmoSinPedido:true}),
+    body:JSON.stringify({branch,id,estado:'recuperar',comprobacion:'caja',reservaHasta:new Date(r.reserva_hasta).toISOString()}),
     signal:AbortSignal.timeout(15000)
    });
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok||data.ok!==true||data.id!==id||data.branch!==branch||
-      data.estado!=='pendiente'||data.reservaLiberada!==true)
-    throw Error(data.error||'La reserva cambió o no fue liberada.');
-   enviando=false;salir();
-   aviso('Reserva de Carta #'+r.codigo_pedido+' liberada. Ahora puedes aceptar o rechazar la solicitud en Pedidos.');
-   await ukiCartaRemotasActualizar(false,{soloLectura:true,soloUki:true});
-  }catch(error){estado.textContent=String(error.message||error);}
-  finally{enviando=false;guardar.disabled=false;volver.disabled=false;}
- });
- document.body.appendChild(d);
- if(typeof d.showModal==='function')d.showModal();else d.setAttribute('open','');
- d.querySelector('h2').focus();
+   const data=await resp.json().catch(()=>({}));
+   if(!resp.ok||data.ok!==true||data.id!==id||data.branch!==branch||data.estado!=='pendiente'||data.reservaLiberada!==true)
+    throw Error(data.error||'La solicitud cambió. Vuelve a comprobarla en Caja.');
+   await ukiCartaRemotasVerificarCierre();
+   await comprobar();
+   r=solicitud();
+   if(!r||r.estado!=='pendiente'||r.pedido_interno)return aviso('La solicitud ya fue atendida. No se agregó otro pedido.');
+   if(coincidencia(r))return;
+   if(r.en_reserva===true)return aviso('Otro equipo está guardando esta solicitud. No se agregó otro pedido.');
+  }
+  ukiCartaRemotaAbrir(id);
+ }catch(e){aviso(String(e?.message||'No pudimos comprobar Caja. La solicitud no se volvió a ingresar.'));}
+ finally{
+  ukiCartaComprobandoCaja=false;
+  if(boton){boton.disabled=false;boton.textContent='Comprobar en Caja y continuar';}
+ }
 }
 
 async function ukiCartaRemotaRechazar(id){
