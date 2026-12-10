@@ -1,7 +1,7 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Uki Sushi · Panel de locales v8.16</title>
-<meta name="uki-panel-parche" content="20261209-validar-antes-proteger">
+<meta name="uki-panel-parche" content="20261209-recuperacion-visible">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1592,7 +1592,8 @@ function ukiBorradoresResumenPedidos(){
  if(!list.length)return '';
  return '<details class="card"><summary><b>⏸ En atención · '+list.length+'</b> (sin registrar ni cobrar)</summary>'+
   '<p class="muted">No aparecen entre los pedidos del turno hasta que pulses Guardar al terminarlos. Están guardados solo en este dispositivo.</p>'+
-  list.map(b=>'<p><b>'+esc(b.datos?.cliente||b.datos?.mesaReferencia||'Pedido sin nombre')+'</b> · '+esc(b.datos?.modalidad||'Retiro')+
+  list.map(b=>'<p><b>'+esc(b.datos?.codigoCarta?'Carta #'+b.datos.codigoCarta+' · ':'')+
+  esc(b.datos?.cliente||b.datos?.mesaReferencia||'Pedido sin nombre')+'</b> · '+esc(b.datos?.modalidad||'Retiro')+
    ' · <button class="sm ok" type="button" onclick="ukiRetomarBorrador('+esc(JSON.stringify(b.id))+')">Continuar pedido</button></p>').join('')+
   '</details>';
 }
@@ -2815,7 +2816,7 @@ function vNuevo(){
   const deltaEdicion=pedidoEdicion?.pagado?Number(pedidoEdicion.total||0)-total:0;
   const pendienteEdicion=!!ukiCobroPendiente(pedidoEdicion);
    const entregaUI=`${ukiNuevoTipoEntrega(D.modalidad)}${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
-  return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud":"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
+  return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud"+(D.codigoCarta?" · Carta #"+String(D.codigoCarta).trim().slice(0,60):""):"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
   ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI(ukiMarcaPedidoRomo(D)?'romo':'uki'):""}
   ${ukiMarcaPedidoRomo(D)?'<p class="mini-help">ROMO · Registra y confirma el pago normalmente. La venta queda a nombre de Romo en el desglose del cierre compartido de La Serena.</p>':''}
@@ -6589,7 +6590,11 @@ function vPedidos(){
   const remotas=remotasTurno;
   const aceptadasPendientesDeConciliar=mostrarUki&&!buscando&&!pedidosArchivoDia?ukiCartaAceptadasSinVinculo():[];
   const solicitudRemotaEnCategoria=(r,id)=>id==='todos'||(id==='por-confirmar'&&r.estado==='pendiente')||(id==='rechazados'&&r.estado==='rechazada');
-  const remotasActivas=remotas.filter(r=>r.estado!=='pendiente'||!cartaEnAtencion.has(String(r.id)));
+  // Un borrador no debe ocultar la única acción para recuperar un
+  // guardado protegido. La revisión breve y la bandeja sin reserva
+  // conservan la presentación anterior.
+  const remotasActivas=remotas.filter(r=>r.estado!=='pendiente'||!cartaEnAtencion.has(String(r.id))||
+    (r.en_reserva===true&&r.reserva_revision!==true));
   const visiblesRemotas=remotasActivas.filter(r=>solicitudRemotaEnCategoria(r,filtroCategoriaPedidos));
   const urgentesCarta=remotasActivas.filter(r=>r.estado==='pendiente');
   const romoPrioridad=mostrarRomo&&!buscando&&!pedidosArchivoDia&&ukiMesaBranch()==='serena'&&
