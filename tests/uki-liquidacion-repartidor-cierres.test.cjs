@@ -1,6 +1,6 @@
 const test=require('node:test'),a=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),{randomUUID}=require('node:crypto');
-const {calcular,empty,partePendiente}=require('../firebase/uki-liquidacion-repartidor.js');
+const {calcular,empty,partePendiente,calcularRango}=require('../firebase/uki-liquidacion-repartidor.js');
 const sucursal='Uki La Serena';
 const perfil={id:'r',nombre:'René',base:18000,descanso:2};
 const otro={id:'j',nombre:'Javiera',base:15000,descanso:4};
@@ -21,7 +21,7 @@ test('usa el monto cerrado de pedidos y manuales, por fecha operativa y sucursal
  const state={...empty(),perfiles:[perfil]};
  const pedidos=[{id:1,suc:sucursal,estado:'Pendiente',envio:9000},{id:5,suc:sucursal,estado:'Entregado',envio:9000}];
  const r=calcularSemana(state,cierres,{pedidos});
- a.equal(r.totalCaja,10200);a.equal(r.envio,10200);a.equal(r.base,108000);
+ a.equal(r.totalCaja,10200);a.equal(r.envio,10200);a.equal(r.base,36000);
  a.equal(r.nEntregas,4);a.deepEqual(r.dias.flatMap(d=>d.entregas).map(d=>d.key),['pedido:1','manual:42','pedido:3','pedido:4']);
  a.equal(r.dias[0].entregas[0].marca,'Romo’s Sushi');
 });
@@ -33,15 +33,17 @@ test('quitar un manual solo modifica esta liquidación y volver a incluir lo res
  state.semanas[clave].repartosExcluidos=[];
  a.equal(calcularSemana(state,cierres).envio,10200);a.equal(cierres[0].dels[1].envio,3300);
 });
-test('con varios repartidores respeta la asignación individual, el nombre del cierre y deja otros sin asignar',()=>{
+test('con varios repartidores respeta la asignación individual, el nombre del cierre y suma automáticamente los que no tienen nombre al responsable',()=>{
  const state={...empty(),perfiles:[perfil,otro]};
  const cs=[c('a','2026-12-07',6000,[rej(1,1000,{repartidor:'Javiera'}),rej('M2',5000)],{repartidorNombre:'Rene'}),
   c('b','2026-12-08',1000,[rej(3,1000)])];
  const r=calcularSemana(state,cs);
- a.equal(r.totalCaja,7000);a.equal(r.envio,5000);a.equal(r.sinAsignar.length,1);
+ a.equal(r.totalCaja,7000);a.equal(r.envio,6000);a.equal(r.sinAsignar.length,0);
  a.equal(calcularSemana(state,cs,{perfil:otro}).envio,1000);
  state.asignaciones['pedido:3']=perfil.id;
  a.equal(calcularSemana(state,cs).envio,6000);
+ delete state.asignaciones['pedido:3'];state.responsableCierres=otro.id;
+ a.equal(calcularSemana(state,cs).envio,5000);a.equal(calcularSemana(state,cs,{perfil:otro}).envio,2000);
 });
 test('no vuelve a liquidar un manual o pedido pagado en un parcial y no recalcula semanas pagadas',()=>{
  const state={...empty(),perfiles:[perfil]};
@@ -73,7 +75,7 @@ test('la interfaz comparte solo el concepto y el historial diferencia preparar d
  const api=win.ukiLiquidacionRepartidor;
  const opts={get:()=>S,save:async()=>true,sincronizado:()=>true,render:()=>{vista=api.html(opts);},confirmarEnvio:async(s,id,h)=>{respaldos++;return S.suc===s&&S.liquidacionRepartidorV1.enviosWhatsApp.some(e=>e.id===id&&JSON.stringify(e)===h);}};
  opts.render();api.abrir();api.semana('2026-12-07');
- a.match(vista,/Total de delivery de la semana según Caja/);
+ a.match(vista,/Importe deliverys de los cierres/);
  a.match(decodeURIComponent(vista.match(/https:\/\/wa\.me\/\?text=([^"]+)/)[1]),/^Delivery semana 07\/12\/2026 al 13\/12\/2026$/);
  api.imprimir();a.match(impreso,/<h1>Delivery semana 07\/12\/2026 al 13\/12\/2026<\/h1>/);a.doesNotMatch(impreso,/10.200|René|Carta/);
  a.equal(api.prepararEnvio(false),true);await new Promise(setImmediate);
@@ -84,5 +86,54 @@ test('la interfaz comparte solo el concepto y el historial diferencia preparar d
  api.marcarEnviado(envio.id);await new Promise(setImmediate);
  a.equal(respaldos,1);a.match(vista,/1 enviados/);a.doesNotMatch(vista,/Pendiente de confirmar/);
  api.alternarReparto('manual:42');await new Promise(setImmediate);
- a.match(vista,/Volver a incluir/);a.match(vista,/Repartos quitados de esta liquidación/);
+ a.match(vista,/Volver a incluir/);a.match(vista,/Delivery en esta liquidación/);
+});
+
+const viajes=Array.from({length:11},(_,i)=>rej(i%2?'M'+(100+i):100+i,2100,{folio:i===0?'Carta #501':undefined,repartidor:i===2?'UN NOMBRE HISTÓRICO':undefined}));
+const unCierre=c('l','2026-12-07',23100,viajes,{base:18000,repartidorNombre:'René del turno'});
+test('cada día usa el mismo Importe deliverys del WhatsApp y la base archivada, sin dejar manuales o carta afuera',()=>{
+ const state={...empty(),perfiles:[perfil,otro]};
+ const cs=[unCierre,c('x','2026-12-09',3000,[rej('M399',3000)],{base:19000,repartidorNombre:'René'}),
+  c('o','2026-12-07',999,[rej(200,999)],{suc:'Uki Regimiento Arica'})];
+ const r=calcularSemana(state,cs);
+ const lunes=r.dias[0];a.equal(lunes.base,18000);a.equal(lunes.totalCaja,23100);
+ a.equal(lunes.detalleCaja.length,11);a.equal(lunes.entregas.length,11);a.equal(lunes.base+lunes.entregas.reduce((a,i)=>a+i.monto,0),41100);
+ a.equal(r.dias[1].base,0);a.equal(r.dias[1].tieneCierre,false);
+ a.equal(r.totalCaja,26100);a.equal(r.neto,63100);
+ const rango=calcularRango({sucursal,pedidos:[],cierres:cs,state,perfil,hoy:'2026-12-14'},'2026-12-07','2026-12-07');
+ a.equal(rango.totalCaja,23100);a.equal(rango.neto,41100);
+});
+test('el ajuste diario no cambia el cierre y se registra con el pago parcial una sola vez',()=>{
+ const state={...empty(),perfiles:[perfil,otro]};
+ const antes=calcularSemana(state,[unCierre]),dia=antes.dias[0];
+ const huella=JSON.stringify(dia.entregas.map(i=>[i.key,i.monto]).sort((a,b)=>a[0].localeCompare(b[0])));
+ state.semanas[clave]={deliveryDiaTotales:{'2026-12-07':{monto:20000,huella}},conceptos:[{id:'e',fecha:'2026-12-07',tipo:'interlocal',monto:1500}]};
+ let r=calcularSemana(state,[unCierre]);
+ a.equal(r.totalCaja,23100);a.equal(r.envio,20000);a.equal(r.neto,39500);a.equal(r.nEntregas,11);
+ const parcial=partePendiente(r,['2026-12-07'],'2026-12-14');
+ a.equal(parcial.neto,39500);
+ state.semanas[clave].pagosParciales=[{id:'p',fecha:'2026-12-14',monto:parcial.neto,dias:parcial.dias,conceptos:parcial.conceptos}];
+ r=calcularSemana(state,[unCierre]);
+ a.equal(r.totalCaja,23100);a.equal(r.neto,39500);a.equal(r.saldo,0);
+ a.equal(calcularSemana(state,[unCierre],{perfil:otro}).envio,0);
+ a.equal(partePendiente(r,['2026-12-07'],'2026-12-14').neto,0);a.equal(unCierre.envios,23100);
+});
+test('la vista por día muestra $41.100, permite modificar el importe y quitar un manual sin tocar el cierre',async()=>{
+ let vista='';
+ const win={};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../firebase/uki-liquidacion-repartidor.js'),'utf8'),
+  {window:win,crypto:{randomUUID},setTimeout,FormData:class {constructor(f){this.f=f;}get(k){return this.f[k];}}});
+ const S={suc:sucursal,cierres:[unCierre],pedidos:[],liquidacionRepartidorV1:{...empty(),perfiles:[perfil,otro]}};
+ const api=win.ukiLiquidacionRepartidor;
+ const opts={get:()=>S,save:async()=>true,sincronizado:()=>true,render:()=>{vista=api.html(opts);}};
+ opts.render();api.abrir();api.semana('2026-12-07');api.periodo('dia');
+ a.equal((vista.match(/data-dia-liquidacion=/g)||[]).length,1);
+ a.match(vista,/Lunes 07\/12/);a.match(vista,/Importe deliverys del cierre<\/span><b>\$23.100/);
+ a.match(vista,/Base del día<\/span><b>\$18.000/);a.match(vista,/Total del día<\/span><b>\$41.100/);
+ a.match(vista,/Ver repartos del cierre · 11/);a.doesNotMatch(vista,/sin asignar|Asignar a René/);
+ api.guardarDeliveryDia({preventDefault(){},currentTarget:{monto:'22500'}},'2026-12-07');await new Promise(setImmediate);
+ a.match(vista,/Total del día<\/span><b>\$40.500/);
+ api.alternarReparto('manual:101');await new Promise(setImmediate);
+ a.match(vista,/Total del día<\/span><b>\$39.000/);a.match(vista,/Volver a incluir/);
+ a.equal(unCierre.envios,23100);api.periodo('semana');a.equal((vista.match(/data-dia-liquidacion=/g)||[]).length,7);
 });
