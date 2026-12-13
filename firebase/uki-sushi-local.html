@@ -316,7 +316,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-continuidad-operativa.js?v=20261208-continuidad-v1"></script>
-<script src="./uki-liquidacion-repartidor.js?v=20261208-continuidad-v1"></script>
+<script src="./uki-liquidacion-repartidor.js?v=20261213-cierres-whatsapp-v1"></script>
 <style id="uki-continuidad-movil">
 @media (max-width:699px){
  html{overflow-x:clip}
@@ -4892,7 +4892,8 @@ function totales(){
     n:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.esPremio).length,
     dels,cancelados:pedidos.filter(x=>x.estado==="Cancelado").length,pagadosN:pag.length,
     pendientesN:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.pagado&&!x.esPremio).length,
-    delsConManuales:dels.map(x=>({id:x.id,cliente:x.cliente,envio:ukiDeliveryParaRepartidor(x),medio:x.medioEnvio||x.medio}))
+    delsConManuales:dels.map(x=>({id:x.id,cliente:x.cliente,envio:ukiDeliveryParaRepartidor(x),medio:x.medioEnvio||x.medio,
+      folio:ukiReferenciaConCarta(x),marcaCarta:x.marcaCarta||'uki',repartidor:x.operacionCocinaDeliveryV1?.repartidor||''}))
        .concat(dms.map(d=>({id:"M"+d.id,cliente:d.cliente||"Manual",envio:d.monto,medio:d.medio})))
   };
 }
@@ -5394,7 +5395,8 @@ function vMovimientos(){
   const liquidacion=movimientoTab==='repartidor'?(window.ukiLiquidacionRepartidor?.html({
     get:()=>S,folio:ukiReferenciaConCarta,render,save:guardarEnLocalStorage,
     sincronizado:()=>window.ukiCancelacionNubeLista?.()===true,
-    confirmar:(s,k,h,idParcial)=>window.ukiConfirmarLiquidacionRepartidor?.(s,k,h,idParcial)
+    confirmar:(s,k,h,idParcial)=>window.ukiConfirmarLiquidacionRepartidor?.(s,k,h,idParcial),
+    confirmarEnvio:(s,id,h)=>window.ukiConfirmarEnvioRepartidor?.(s,id,h)
   })||''):'';
   return nav+liquidacion+(selected?selected.outerHTML:'<div class="card">No se encontró esta sección. Regresa al resumen.</div>');
 }
@@ -9126,6 +9128,11 @@ window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella,idParcial)=>auto.c
  const semana=estado.liquidacionRepartidorV1?.semanas?.[key];
  const registro=idParcial?semana?.pagosParciales?.find(p=>p.id===idParcial):semana?.pagada;
  return !!registro&&JSON.stringify(registro)===huella;
+});
+window.ukiConfirmarEnvioRepartidor=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>{
+ if(estado?.suc!==sucursal||!huella)return false;
+ const registro=estado.liquidacionRepartidorV1?.enviosWhatsApp?.find(e=>e.id===id);
+ return !!registro?.enviadoEn&&JSON.stringify(registro)===huella;
 });
 window.ukiConfirmarGuardadoPago=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>{
  if(estado?.suc!==sucursal||!huella)return false;

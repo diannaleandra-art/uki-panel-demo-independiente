@@ -53,6 +53,6 @@ test('rango con dos semanas conserva importes ya pagados y limita conceptos y en
  a.equal(r.base,61000);a.equal(r.envio,5500);a.equal(r.neto,69500);a.equal(r.yaLiquidado,51500);a.equal(r.nEntregas,2);
  a.equal(calcularRango(args,'2026-12-14','2026-12-17'),null);
  a.equal(calcularRango(args,'2026-12-15','2026-12-14'),null);
- const msg=mensajeCompartible(r,true);a.match(msg,/Ya liquidado/);a.doesNotMatch(msg,/PRIVADO|FOLIO/);
- a.match(mensajeCompartible({...z,pagada:{fecha:'2026-12-15'}}),/Total pagado/);
+ const msg=mensajeCompartible(r,true);a.equal(msg,'Delivery del 11/12/2026 al 14/12/2026');
+ a.equal(mensajeCompartible({...z,pagada:{fecha:'2026-12-15'}}),'Delivery semana 07/12/2026 al 13/12/2026');
 });
