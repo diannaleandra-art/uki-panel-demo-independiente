@@ -1,6 +1,6 @@
 const test=require('node:test'),a=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),{randomUUID}=require('node:crypto');
-const {calcular,empty,partePendiente,calcularRango}=require('../firebase/uki-liquidacion-repartidor.js');
+const {calcular,empty,partePendiente,calcularRango,lineasResumen}=require('../firebase/uki-liquidacion-repartidor.js');
 const sucursal='Uki La Serena';
 const perfil={id:'r',nombre:'René',base:18000,descanso:2};
 const otro={id:'j',nombre:'Javiera',base:15000,descanso:4};
@@ -76,11 +76,15 @@ test('la interfaz comparte solo el concepto y el historial diferencia preparar d
  const opts={get:()=>S,save:async()=>true,sincronizado:()=>true,render:()=>{vista=api.html(opts);},confirmarEnvio:async(s,id,h)=>{respaldos++;return S.suc===s&&S.liquidacionRepartidorV1.enviosWhatsApp.some(e=>e.id===id&&JSON.stringify(e)===h);}};
  opts.render();api.abrir();api.semana('2026-12-07');
  a.match(vista,/Importe deliverys de los cierres/);
- a.match(decodeURIComponent(vista.match(/https:\/\/wa\.me\/\?text=([^"]+)/)[1]),/^Delivery semana 07\/12\/2026 al 13\/12\/2026$/);
+ const whatsapp=[...vista.matchAll(/https:\/\/wa\.me\/\?text=([^"]+)/g)].map(m=>decodeURIComponent(m[1]));
+ a.match(whatsapp[0],/^Delivery semana 07\/12\/2026 al 13\/12\/2026\nTotal liquidación · \$46.200$/);
+ a.match(whatsapp[1],/Lunes 07\/12 · \$26.300/);a.match(whatsapp[1],/Domingo 13\/12 · \$19.900/);
+ a.doesNotMatch(whatsapp[1],/Carta #28|René|Romo/);
  api.imprimir();a.match(impreso,/<h1>Delivery semana 07\/12\/2026 al 13\/12\/2026<\/h1>/);a.doesNotMatch(impreso,/10.200|René|Carta/);
- a.equal(api.prepararEnvio(false),true);await new Promise(setImmediate);
- a.equal(api.prepararEnvio(false),true);await new Promise(setImmediate);
+ a.equal(api.prepararEnvio('seleccion','simple'),true);await new Promise(setImmediate);
+ a.equal(api.prepararEnvio('seleccion','simple'),true);await new Promise(setImmediate);
  const [envio]=S.liquidacionRepartidorV1.enviosWhatsApp;
+ a.equal(envio.mensaje,whatsapp[0]);a.equal(envio.formato,'simple');
  a.equal(S.liquidacionRepartidorV1.enviosWhatsApp.length,1);
  a.equal(envio.enviadoEn,undefined);a.match(vista,/Pendiente de confirmar/);
  api.marcarEnviado(envio.id);await new Promise(setImmediate);
@@ -136,4 +140,37 @@ test('la vista por día muestra $41.100, permite modificar el importe y quitar u
  api.alternarReparto('manual:101');await new Promise(setImmediate);
  a.match(vista,/Total del día<\/span><b>\$39.000/);a.match(vista,/Volver a incluir/);
  a.equal(unCierre.envios,23100);api.periodo('semana');a.equal((vista.match(/data-dia-liquidacion=/g)||[]).length,7);
+});
+
+test('los descuentos quedan visibles en el resumen semanal y en el día elegido, sin cambiar los cierres',async()=>{
+ let vista='',pdf='';
+ const win={open:()=>({document:{write:s=>{pdf=s;},close(){}}})};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../firebase/uki-liquidacion-repartidor.js'),'utf8'),
+  {window:win,crypto:{randomUUID},setTimeout,FormData:class {constructor(f){this.f=f;}get(k){return this.f[k];}}});
+ const S={suc:sucursal,cierres:[unCierre],pedidos:[],liquidacionRepartidorV1:{...empty(),perfiles:[perfil,otro]}};
+ const api=win.ukiLiquidacionRepartidor;
+ const opts={get:()=>S,save:async()=>true,sincronizado:()=>true,render:()=>{vista=api.html(opts);}};
+ opts.render();api.abrir();api.semana('2026-12-07');
+ const concepto=(tipo,monto,nota='')=>api.concepto({preventDefault(){},target:{tipo,monto,fecha:'2026-12-07',nota}});
+ concepto('ajuste','10000','Motivo interno sensible');await new Promise(setImmediate);
+ a.match(vista,/Subtotal antes de conceptos<\/span><b>\$41.100/);a.match(vista,/Descuento o ajuste<\/span><b>− \$10.000/);
+ a.match(vista,/Total de la semana, con conceptos<\/span><b>\$31.100/);a.match(vista,/Total del día<\/span><b>\$31.100/);
+ a.match(vista,/value="ajuste">Descuento o ajuste · resta/);
+ concepto('rendido','8000');await new Promise(setImmediate);
+ a.match(vista,/Total de la semana, con conceptos<\/span><b>\$31.100/);
+ concepto('bono','1200');await new Promise(setImmediate);
+ a.match(vista,/Total de la semana, con conceptos<\/span><b>\$32.300/);a.equal(unCierre.envios,23100);
+ api.periodo('dia');const WA=[...vista.matchAll(/https:\/\/wa\.me\/\?text=([^"]+)/g)].map(m=>decodeURIComponent(m[1]));
+ a.equal(WA[0],'Delivery 07/12/2026\nTotal liquidación · $32.300');
+ a.match(WA[1],/Lunes 07\/12 · \$32.300/);a.match(WA[1],/Descuento o ajuste incluido · − \$10.000/);
+ a.doesNotMatch(WA.join('\n'),/Motivo interno|rendido|Carta #501|René/);
+ api.imprimirResumen('seleccion','diario');a.match(pdf,/<p>Lunes 07\/12 · \$32.300<\/p>/);
+});
+test('el detalle suma los conceptos del rango y distingue el saldo de un total ya liquidado',()=>{
+ const state={...empty(),perfiles:[perfil]};
+ const r=calcularSemana(state,[unCierre]);
+ const parte=partePendiente(r,['2026-12-07'],'2026-12-14');
+ state.semanas[clave]={pagosParciales:[{id:'a',fecha:'2026-12-14',monto:parte.neto,dias:parte.dias,conceptos:parte.conceptos}]};
+ const rango=calcularRango({sucursal,pedidos:[],cierres:[unCierre],state,perfil,hoy:'2026-12-14'},'2026-12-07','2026-12-07');
+ a.deepEqual(lineasResumen(rango,'diario','dia'),['Delivery 07/12/2026','Lunes 07/12 · $41.100','Total liquidación · $41.100','Ya liquidado · $41.100']);
 });

@@ -9,6 +9,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const text=(v,len=120)=>String(v??'').trim().slice(0,len);
 const money=n=>'$'+CLP.format(n);
+const moneySigned=n=>(n<0?'− ':'+ ')+money(Math.abs(n));
 const validMoney=n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=100000000;
 const valueMoney=v=>/^\d+$/.test(String(v))&&validMoney(Number(v))?Number(v):null;
 const empty=()=>({perfiles:[],semanas:{},asignaciones:{}});
@@ -231,7 +232,7 @@ function resumenCompartible(r){
 }
 function calcularRango(input,desde,hasta){
  if(!fechaISO(desde)||!fechaISO(hasta)||desde>hasta||hasta>input.hoy||hasta>fechaMas(desde,365))return null;
- const total={desde,hasta,nombre:input.perfil.nombre,dias:[],nDias:0,nEntregas:0,base:0,envio:0,neto:0,yaLiquidado:0,porConcepto:Object.fromEntries(Object.keys(CONCEPTOS).map(k=>[k,0]))};
+ const total={desde,hasta,nombre:input.perfil.nombre,dias:[],conceptos:[],nDias:0,nEntregas:0,base:0,envio:0,neto:0,yaLiquidado:0,porConcepto:Object.fromEntries(Object.keys(CONCEPTOS).map(k=>[k,0]))};
  for(let f=week(desde).desde;f<=hasta;f=fechaMas(f,7)){
   const r=calcular({...input,fecha:f}),incluye=d=>d>=desde&&d<=hasta;
   const ds=r.dias.filter(d=>incluye(d.fecha)), cs=r.conceptos.filter(c=>incluye(c.fecha));
@@ -239,7 +240,7 @@ function calcularRango(input,desde,hasta){
   let neto=base+envio;
   for(const c of cs){if(c.tipo==='recibido'||c.tipo==='rendido')continue;total.porConcepto[c.tipo]+=c.monto;neto+=['ajuste','adelanto'].includes(c.tipo)?-c.monto:c.monto;}
   if(Array.isArray(input.cierres))total.totalCaja=(total.totalCaja||0)+ds.reduce((n,d)=>n+(d.totalCaja||0),0);
-  total.dias.push(...ds);total.nDias+=ds.filter(d=>d.estado==='trabajo').length;total.nEntregas+=env.filter(i=>!i.esAjuste).length;total.base+=base;total.envio+=envio;total.neto+=neto;
+  total.dias.push(...ds);total.conceptos.push(...cs);total.nDias+=ds.filter(d=>d.estado==='trabajo').length;total.nEntregas+=env.filter(i=>!i.esAjuste).length;total.base+=base;total.envio+=envio;total.neto+=neto;
   if(r.pagada)total.yaLiquidado+=neto;
   else total.yaLiquidado+=montoParcial(ds.map(d=>({...d,base:d.baseLiquidada?d.base:0,entregas:d.entregas.filter(p=>p.liquidada)})),cs.filter(c=>c.liquidado&&conceptoDePago(c)));
  }
@@ -247,10 +248,31 @@ function calcularRango(input,desde,hasta){
 }
 function mensajeCompartible(r,rango=false){
  const f=x=>fechaISO(x)?x.split('-').reverse().join('/'):'';
- return 'Delivery '+(rango?'del ':'semana ')+f(r.desde)+' al '+f(r.hasta);
+ return r.desde===r.hasta?'Delivery '+f(r.desde):'Delivery '+(rango?'del ':'semana ')+f(r.desde)+' al '+f(r.hasta);
+}
+const formatosResumen={simple:'Resumen simple',diario:'Detalle por día'};
+function resumenPago(r){
+ const pagado=r.pagada?r.neto:(r.yaLiquidado??r.totalParcial??0);
+ const saldo=r.pagada?0:(r.saldo??(r.neto-pagado));
+ return {pagado,saldo,liquidado:!!r.pagada||((r.yaLiquidado??0)!==0&&saldo===0)};
+}
+function lineasResumen(r,formato='simple',alcance='seleccion'){
+ const {pagado,saldo,liquidado}=resumenPago(r);
+ const lineas=[mensajeCompartible(r,alcance!=='semana')];
+ if(formato==='diario'){
+  for(const d of r.dias||[])lineas.push(fechaDia(d.fecha)+' · '+money(totalDia(d,r.conceptos)));
+  for(const k of ['interlocal','bono','otro','ajuste','adelanto']){
+   const monto=r.porConcepto?.[k]||0;
+   if(monto)lineas.push(CONCEPTOS[k]+' incluido · '+moneySigned(signoConcepto({tipo:k,monto})));
+  }
+ }
+ lineas.push('Total liquidación · '+money(r.neto));
+ if(liquidado)lineas.push('Ya liquidado · '+money(pagado));
+ else if(pagado){lineas.push('Ya registrado · '+money(pagado),'Saldo pendiente · '+money(saldo));}
+ return lineas;
 }
 const historial=s=>Array.isArray(s?.enviosWhatsApp)?s.enviosWhatsApp:[];
-if(typeof module==='object'&&module.exports){module.exports={validMoney,fechaLocal,week,calcular,resumenCompartible,calcularRango,mensajeCompartible,partePendiente,empty};return;}
+if(typeof module==='object'&&module.exports){module.exports={validMoney,fechaLocal,week,calcular,resumenCompartible,calcularRango,mensajeCompartible,lineasResumen,partePendiente,empty};return;}
 let ctx=null,view={sucursal:'',open:false,perfil:'',fecha:'',alert:''},saving=false;
 const checked=(a,b)=>a===b?' selected':'';
 const attr=s=>esc(s);
@@ -283,7 +305,7 @@ async function save(x){
   }else if(x.envio){
    const okNube=await Promise.resolve().then(()=>ctx?.confirmarEnvio?.(x.S.suc,x.envio.id,JSON.stringify(x.envio))).catch(()=>false);
    if(ctx?.get()===x.S)alerta(okNube?'Envío marcado y guardado en el historial.':'Envío marcado en este equipo. Aún no se confirmó en la nube.');
-  }else if(ctx?.get()===x.S)alerta(x.preparado?'Después de enviar en WhatsApp, vuelve y marca el envío en el historial.':'Cambios guardados en este equipo. La caja no cambió.');
+  }else if(ctx?.get()===x.S)alerta(x.preparado?'Después de enviar en WhatsApp, vuelve y marca el envío en el historial.':(x.aviso||'Cambios guardados en este equipo. La caja no cambió.'));
  }catch{
   if(ctx?.get()===x.S&&x.S.liquidacionRepartidorV1===x.state)x.S.liquidacionRepartidorV1=x.prev;
   if(ctx?.get()===x.S)alerta(x.envio||x.preparado?'No se pudo guardar el historial de WhatsApp.':'No se pudo guardar la liquidación. No se registró ningún pago.');
@@ -302,11 +324,10 @@ function filaDia(d,r,perfil,hoy,estados,state,ed){
  const editando=editaBase&&view.editaBase?.fecha===d.fecha&&view.editaBase.semana===weekKey(perfil.id,r.desde);
  const identificador='ukiEditarBase-'+d.fecha, monto=montoEntregas(d), ajuste=ed.deliveryDiaTotales?.[d.fecha];
  const conceptos=r.conceptos.filter(c=>c.fecha===d.fecha&&conceptoDePago(c));
- const adicionales=conceptos.reduce((a,c)=>a+signoConcepto(c),0);
  let out='<section class="card" data-dia-liquidacion="'+d.fecha+'"><h4>'+esc(fechaDia(d.fecha))+'</h4>'+
  row('Base del día',money(d.base))+(d.baseCierre!=null&&d.base!==d.baseCierre?row('Base que figuraba en el cierre',money(d.baseCierre)):'')+row('Importe deliverys del cierre',d.tieneCierre?money(d.totalCaja):'Sin cierre')+
  (d.tieneCierre&&monto!==d.totalCaja?row('Delivery en esta liquidación',money(monto)):'')+
- (adicionales?row('Conceptos del día (viajes extra, bonos o descuentos)',money(adicionales)):'')+row('Total del día',money(totalDia(d,r.conceptos)));
+ conceptos.map(c=>row(CONCEPTOS[c.tipo]+(c.nota?' · '+c.nota:''),moneySigned(signoConcepto(c)))).join('')+row('Total del día',money(totalDia(d,r.conceptos)));
  const list=d.detalleCaja||d.entregas.filter(i=>!i.esAjuste);
  const excluidas=new Set((r.excluidas||[]).map(i=>i.key));
  if(list.length)out+='<details'+(view.detalleDia===d.fecha?' open':'')+' data-detalle-dia="'+d.fecha+'" ontoggle="ukiLiquidacionRepartidor.vistaDetalleDia(this)"><summary>Ver repartos del cierre · '+list.length+'</summary>'+list.map(i=>{
@@ -408,7 +429,7 @@ function html(opts){
  '<div role="group" aria-label="Ver liquidación" style="display:flex;gap:.5rem;flex-wrap:wrap">'+
  '<button type="button" class="sm" aria-pressed="'+String(view.periodo!=='dia')+'" onclick="ukiLiquidacionRepartidor.periodo(this.dataset.periodo)" data-periodo="semana">Semana</button>'+
  '<button type="button" class="sm" aria-pressed="'+String(view.periodo==='dia')+'" onclick="ukiLiquidacionRepartidor.periodo(this.dataset.periodo)" data-periodo="dia">Solo este día</button></div>'+
- '<h3>'+esc(r.desde)+' — '+esc(r.hasta)+'</h3>'+
+ '<h3>'+esc(view.periodo==='dia'?fechaDia(view.fecha||hoy):(mostrarFecha(r.desde)+' al '+mostrarFecha(r.hasta)))+'</h3>'+
  (pay?'<p>Pagada el '+esc(pay.fecha)+(pay.referencia?' · Comprobante '+esc(pay.referencia):'')+'.</p>':'<p class="muted">La base y el importe del cierre se ven por día. Los cambios de la liquidación no modifican Caja.</p>');
  const estados={trabajo:'Trabajó',descanso:'Descanso',no_trabajo:'No trabajó'};
  const ed=state.semanas[weekKey(perfil.id,r.desde)]||{};
@@ -418,43 +439,88 @@ function html(opts){
  if(!soloDia)out+='<section class="card"><h4>Total de la semana</h4>'+
  row('Base de la semana',money(r.base))+row('Importe deliverys de los cierres',money(r.totalCaja||0))+
  (r.envio!==r.totalCaja?row('Delivery en esta liquidación',money(r.envio)):'')+
+ (r.conceptos.some(conceptoDePago)?row('Subtotal antes de conceptos',money(r.base+r.envio)):'')+
+ ['interlocal','bono','otro','ajuste','adelanto'].map(tipo=>{
+  const monto=r.porConcepto?.[tipo]||0;
+  return monto?row(CONCEPTOS[tipo],moneySigned(signoConcepto({tipo,monto}))):'';
+ }).join('')+
  row('Total de la semana, con conceptos',money(r.neto))+
  (r.totalParcial?row('Saldo después de pagos parciales',money(r.saldo)):'')+'</section>';
+ const rCompartir=soloDia?proyectarPeriodo({state,hoy,perfil},diaElegido.fecha,diaElegido.fecha):r;
+ if(rCompartir)out+=bloqueCompartir(rCompartir,'seleccion',soloDia?'dia':'semana');
  if(r.cajaAlertas?.length)out+='<p role="status">Hay cierres que requieren revisión antes de registrar el pago.</p>'+r.cajaAlertas.map(a=>'<p>'+esc(a)+'</p>').join('');
  out+=diasVisibles.map(d=>filaDia(d,r,perfil,hoy,estados,state,ed)).join('');
  if(r.conflictos?.length)out+='<p role="status">Hay montos de cierres sin detalle que podrían estar incluidos en pagos previos. Revisa esos pagos antes de liquidar nuevamente.</p>';
  out+=cfg;
  if(!pay)out+='<details><summary>Configurar base y descanso de esta semana</summary><form onsubmit="ukiLiquidacionRepartidor.reglas(event)"><label>Base diaria de la semana</label><input name="base" type="number" required min="0" max="100000000" step="1" value="'+attr(ed.base??perfil.base)+'"><label>Descanso de esta semana</label><select name="descanso">'+[1,2,3,4,5,6,0].map(n=>'<option value="'+n+'"'+checked(n,ed.descanso??perfil.descanso)+'>'+DIAS[n]+'</option>').join('')+'</select><button type="submit" class="sm">Guardar solo esta semana</button></form></details>';
  if(!pay)out+=panelLote(r,perfil,hoy);
- out+='<details><summary>Conceptos y rendición</summary>'+r.conceptos.map(c=>row(c.fecha+' · '+CONCEPTOS[c.tipo]+(c.nota?' · '+c.nota:''),money(c.monto))+
- (!pay&&!c.liquidado?action('Quitar','quitar(\''+c.id+'\')'):'')).join('')+
- (!pay?'<form onsubmit="ukiLiquidacionRepartidor.concepto(event)"><label>Concepto</label><select name="tipo">'+Object.entries(CONCEPTOS).map(([k,l])=>'<option value="'+k+'">'+l+'</option>').join('')+'</select>'+
- '<label>Fecha</label><input name="fecha" required type="date" min="'+r.desde+'" max="'+r.hasta+'" value="'+(r.dias.some(d=>d.fecha===hoy)?hoy:r.hasta)+'">'+
+ out+='<details'+(view.conceptosAbiertos?' open':'')+' ontoggle="ukiLiquidacionRepartidor.vistaConceptos(this)"><summary>Conceptos y rendición</summary>'+r.conceptos.map(c=>row(mostrarFecha(c.fecha)+' · '+CONCEPTOS[c.tipo]+(c.nota?' · '+c.nota:''),conceptoDePago(c)?moneySigned(signoConcepto(c)):money(c.monto)+' · Rendición')+
+ (!pay&&!c.liquidado?dato('Quitar','quitar',c.id):'')).join('')+
+ (!pay?'<form onsubmit="ukiLiquidacionRepartidor.concepto(event)"><label>Concepto</label><select name="tipo" required><option value="" selected disabled>Elige cómo afecta la liquidación</option>'+
+ Object.entries(CONCEPTOS).map(([k,l])=>'<option value="'+k+'">'+l+(!conceptoDePago({tipo:k})?' · no cambia el total':signoConcepto({tipo:k,monto:1})<0?' · resta':' · suma')+'</option>').join('')+'</select>'+
+ '<label>Fecha a la que corresponde</label><input name="fecha" required type="date" min="'+r.desde+'" max="'+r.hasta+'" value="'+attr(view.fecha||hoy)+'">'+
  '<label>Monto en pesos</label><input name="monto" required type="number" min="1" max="100000000" step="1"><label>Detalle (por ejemplo, origen y destino)</label><input name="nota" maxlength="160"><p class="muted">Agrega aquí solo viajes extra que no estén incluidos en el cierre.</p><button type="submit" class="sm">Agregar concepto</button></form>':'')+'</details>';
  const brief=resumenCompartible(r);
  out+=(pay?row('Total pagado',brief.total):'')+
  row('Rendición de efectivo separada · saldo',money(r.rendicion))+
- action('Concepto para el repartidor · Guardar como PDF','imprimir()')+share(r)+historialHtml(state,perfil);
+ historialHtml(state,perfil);
  if(r.parciales?.length)out+='<details><summary>Pagos parciales registrados · '+r.parciales.length+'</summary>'+r.parciales.map(p=>row(p.fecha+' · Días '+p.fechas.map(f=>f.slice(8)+'/'+f.slice(5,7)).join(', ')+(p.referencia?' · Comprobante '+p.referencia:''),money(p.monto))).join('')+'</details>';
  const rango=verRango(), rangoDesde=view.rango?.desde||r.desde,rangoHasta=view.rango?.hasta||(r.hasta<hoy?r.hasta:hoy);
- out+='<details'+(rango?' open':'')+'><summary>Consultar por fechas</summary><p class="muted">Elige un período para consultar y compartir. Registra los pagos en la liquidación de cada semana.</p><form onsubmit="ukiLiquidacionRepartidor.rango(event)"><label>Desde</label><input name="desde" aria-label="Desde" type="date" required max="'+hoy+'" value="'+attr(rangoDesde<=hoy?rangoDesde:hoy)+'"><label>Hasta</label><input name="hasta" aria-label="Hasta" type="date" required max="'+hoy+'" value="'+attr(rangoHasta)+'"><button type="submit" class="sm">Ver período</button></form>'+(rango?'<h3>'+esc(rango.desde)+' — '+esc(rango.hasta)+'</h3>'+resumenCompartible(rango).items.map(([k,x])=>row(k,x)).join('')+(rango.totalCaja!==undefined?row('Importe deliverys de los cierres seleccionados',money(rango.totalCaja)):'')+row('Total del período',money(rango.neto))+row('Ya liquidado en este período',money(rango.yaLiquidado))+share(rango,true):'')+'</details>';
+ out+='<details'+(rango?' open':'')+'><summary>Consultar por fechas</summary><p class="muted">Elige un período para consultar y compartir. Registra los pagos en la liquidación de cada semana.</p><form onsubmit="ukiLiquidacionRepartidor.rango(event)"><label>Desde</label><input name="desde" aria-label="Desde" type="date" required max="'+hoy+'" value="'+attr(rangoDesde<=hoy?rangoDesde:hoy)+'"><label>Hasta</label><input name="hasta" aria-label="Hasta" type="date" required max="'+hoy+'" value="'+attr(rangoHasta)+'"><button type="submit" class="sm">Ver período</button></form>'+(rango?'<h3>'+esc(rango.desde)+' — '+esc(rango.hasta)+'</h3>'+resumenCompartible(rango).items.map(([k,x])=>row(k,x)).join('')+(rango.totalCaja!==undefined?row('Importe deliverys de los cierres seleccionados',money(rango.totalCaja)):'')+row('Total del período',money(rango.neto))+row('Ya liquidado en este período',money(rango.yaLiquidado))+bloqueCompartir(rango,'rango','rango'):'')+'</details>';
  if(!pay&&ctx.sincronizado?.()!==true)out+='<p class="muted">Espera a que se sincronice la nube para registrar el pago.</p>';
  if(!pay&&!soloDia)out+='<form onsubmit="ukiLiquidacionRepartidor.pagar(event)"><label>'+(r.parciales.length&&r.saldo===0?'Fecha de cierre de la liquidación':'Fecha en que hiciste el pago')+'</label><input name="fechaPago" type="date" min="'+fechaMas(r.hasta,1)+'" max="'+hoy+'" value="'+hoy+'" required><label>Referencia del comprobante (opcional)</label><input name="referencia" maxlength="100"><button type="submit" class="sm"'+(hoy<=r.hasta||r.saldo<0||(r.conflictos.length||r.cajaAlertas?.length)||ctx.sincronizado?.()!==true?' disabled':'')+'>'+(!r.parciales.length?'Marcar como pagada':r.saldo===0?'Cerrar semana sin pagar otra vez':'Registrar saldo y cerrar semana')+'</button></form>';
  return out+'</section>';
 }
-function share(r,rango=false){
- return '<a class="sm" href="https://wa.me/?text='+attr(encodeURIComponent(mensajeCompartible(r,rango)))+
- '" target="_blank" rel="noopener noreferrer" data-rango="'+(rango?'1':'0')+
- '" onclick="return ukiLiquidacionRepartidor.prepararEnvio(this.dataset.rango===\'1\')">Compartir concepto por WhatsApp</a>';
+function share(r,origen,alcance,formato){
+ const data='data-origen="'+origen+'" data-formato="'+formato+'"';
+ const mensaje=lineasResumen(r,formato,alcance).join('\n'),uri=encodeURIComponent(mensaje);
+ return (uri.length<=5500?'<a class="sm" style="display:inline-block;margin:.25rem .5rem .25rem 0" href="https://wa.me/?text='+attr(uri)+
+ '" target="_blank" rel="noopener noreferrer" '+data+
+ ' onclick="return ukiLiquidacionRepartidor.prepararEnvio(this.dataset.origen,this.dataset.formato)">Compartir por WhatsApp</a>':
+ '<button type="button" class="sm" '+data+' onclick="ukiLiquidacionRepartidor.copiarResumen(this.dataset.origen,this.dataset.formato)">Copiar para WhatsApp</button>')+
+ '<button type="button" class="sm" '+data+' onclick="ukiLiquidacionRepartidor.imprimirResumen(this.dataset.origen,this.dataset.formato)">Guardar como PDF</button>';
+}
+const lineasHtml=lineas=>'<div style="white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0">'+esc(lineas.join('\n'))+'</div>';
+function bloqueCompartir(r,origen,alcance){
+ return '<section class="card" aria-label="Compartir liquidación"><h4>Compartir liquidación</h4>'+
+ Object.entries(formatosResumen).map(([formato,nombre])=>'<details><summary>'+nombre+'</summary>'+
+ lineasHtml(lineasResumen(r,formato,alcance))+share(r,origen,alcance,formato)+'</details>').join('')+
+ '<details><summary>Concepto para la transferencia</summary><p>'+esc(mensajeCompartible(r,alcance!=='semana'))+'</p>'+
+ dato('Copiar solo el concepto','copiarConcepto',origen)+'</details></section>';
 }
 function historialHtml(state,perfil){
  const registros=historial(state).filter(e=>e.perfilId===perfil.id).sort((a,b)=>String(b.enviadoEn||b.preparadoEn).localeCompare(String(a.enviadoEn||a.preparadoEn)));
  return '<details'+(view.historialAbierto?' open':'')+'><summary>Historial de WhatsApp · '+registros.filter(e=>e.enviadoEn).length+' enviados</summary>'+
  '<p class="muted">Después de enviar en WhatsApp, marca el envío aquí. Este historial empieza con los nuevos envíos.</p>'+
- (registros.length?registros.map(e=>row(e.mensaje,e.enviadoEn?'Enviado · '+mostrarFecha(fechaLocal(e.enviadoEn)):'Pendiente de confirmar')+
- (!e.enviadoEn?dato('Marcar como enviado','marcarEnviado',e.id):'')).join(''):'<p>Todavía no hay registros de envío.</p>')+'</details>';
+ (registros.length?registros.map(e=>{
+  const etiqueta=e.enviadoEn?'Enviado · '+mostrarFecha(fechaLocal(e.enviadoEn)):'Pendiente de confirmar';
+  return '<details><summary>'+esc((formatosResumen[e.formato]||'Concepto')+' · '+etiqueta)+'</summary>'+
+   lineasHtml(String(e.mensaje||'').split('\n'))+'</details>'+(!e.enviadoEn?dato('Marcar como enviado','marcarEnviado',e.id):'');
+ }).join(''):'<p>Todavía no hay registros de envío.</p>')+'</details>';
 }
-function verRango(){const {S,state,hoy,perfil}=current();return view.rango&&perfil?calcularRango({sucursal:S.suc,pedidos:S.pedidos,cierres:S.cierres||[],repartidorHabitual:S.repartidorHabitual,state,perfil,hoy,folio:ctx.folio},view.rango.desde,view.rango.hasta):null;}
+function proyectarPeriodo({state,hoy,perfil},desde,hasta){
+ const S=ctx.get();
+ return perfil?calcularRango({sucursal:S.suc,pedidos:S.pedidos,cierres:S.cierres||[],repartidorHabitual:S.repartidorHabitual,state,perfil,hoy,folio:ctx.folio},desde,hasta):null;
+}
+function verRango(){return view.rango?proyectarPeriodo(current(),view.rango.desde,view.rango.hasta):null;}
+function periodoCompartir(origen){
+ if(!['rango','seleccion'].includes(origen))return null;
+ const datos=current(),{r,hoy}=datos;
+ if(!r)return null;
+ if(origen==='rango')return {r:verRango(),alcance:'rango',...{perfil:datos.perfil,state:datos.state}};
+ if(view.periodo==='dia')return {r:proyectarPeriodo(datos,view.fecha||hoy,view.fecha||hoy),alcance:'dia',perfil:datos.perfil,state:datos.state};
+ return {r,alcance:'semana',perfil:datos.perfil,state:datos.state};
+}
+function imprimirLineas(lineas,titulo){
+ const w=root.open('','_blank');if(!w)return alerta('Permite abrir la vista de impresión para guardar el PDF.');
+ w.opener=null;
+ w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(titulo)+'</title><style>body{font:16px system-ui;margin:32px;color:#1e1e1e}h1{font-size:22px}p{margin:.5em 0}@media print{button{display:none}}</style></head><body><h1>'+esc(lineas[0])+'</h1>'+
+ lineas.slice(1).map(x=>'<p>'+esc(x)+'</p>').join('')+'<button type="button" onclick="print()">Imprimir o guardar como PDF</button></body></html>');w.document.close();
+}
+async function copiarTexto(mensaje){
+ try{await root.navigator.clipboard.writeText(mensaje);return true;}
+ catch{return false;}
+}
 const api={html,reset(){root.ukiContinuidadOperativa?.limpiar();ctx=null;view={sucursal:'',open:false,perfil:'',fecha:'',alert:''};},abrir(){view.open=true;refrescar();},cerrar(){root.ukiContinuidadOperativa?.limpiar();view.open=false;view.editaBase=null;view.lote=null;refrescar();},seleccionar(id){view.perfil=id;view.editaBase=null;view.lote=null;view.alert='';refrescar();},
  semana(f){if(fechaISO(f)){view.fecha=f;view.editaBase=null;view.editaDia=null;view.detalleDia=null;view.lote=null;view.alert='';refrescar();}},
  periodo(v){if(!['dia','semana'].includes(v))return;view.periodo=v;view.alert='';refrescar();},
@@ -564,10 +630,15 @@ const api={html,reset(){root.ukiContinuidadOperativa?.limpiar();ctx=null;view={s
  reasignar(encoded,id){let key;try{key=decodeURIComponent(encoded);}catch{return;}
   const {r,perfil,state}=current();if(!r||r.pagada||id===perfil.id||!state.perfiles.some(p=>p.id===id)||!r.conflictos.some(y=>y.key===key))return;
   const x=begin();x.state.asignaciones[key]=id;void save(x);},
- concepto(e){e.preventDefault();const {r,perfil}=current();if(!r||r.pagada)return;
+ vistaConceptos(el){if(el?.isConnected)view.conceptosAbiertos=el.open;},
+ concepto(e){e.preventDefault();const {r,perfil}=current();if(!r||r.pagada||saving)return;
   const d=new FormData(e.target),fecha=d.get('fecha'),tipo=d.get('tipo'),monto=valueMoney(d.get('monto')),nota=text(d.get('nota'),160);
   if(!r.dias.some(y=>y.fecha===fecha)||!Object.hasOwn(CONCEPTOS,tipo)||!monto)return alerta('Revisa el concepto, la fecha y el monto.');
-  const x=begin();semEdit(x,r,perfil).conceptos.push({id:crypto.randomUUID(),fecha,tipo,monto,nota});x.form=e.target;void save(x);},
+  const x=begin();semEdit(x,r,perfil).conceptos.push({id:crypto.randomUUID(),fecha,tipo,monto,nota});x.form=e.target;view.conceptosAbiertos=true;
+  const efecto=signoConcepto({tipo,monto});
+  x.aviso=!conceptoDePago({tipo})?'Concepto guardado en rendición. No cambia el total.':
+   (efecto<0?'Descuento aplicado · ':'Concepto sumado · ')+moneySigned(efecto)+' al total de la liquidación.';
+  void save(x);},
  alternarReparto(key){
   const {r,perfil}=current();if(!r||r.pagada||saving)return;
   const dia=r.dias.find(d=>d.entregas.some(i=>i.key===key&&!i.liquidada&&!i.esAjuste));
@@ -579,18 +650,33 @@ const api={html,reset(){root.ukiContinuidadOperativa?.limpiar();ctx=null;view={s
   if(s.deliveryDiaTotales)delete s.deliveryDiaTotales[fecha];
   s.repartosExcluidos=[...keys];view.detalleDia=fecha;void save(x);
  },
- prepararEnvio(rango){
-  if(saving)return false;
-  const {perfil,r:semana,state}=current(),r=rango?verRango():semana;
-  if(!r||!perfil)return false;
-  const mensaje=mensajeCompartible(r,rango);
+ prepararEnvio(origen,formato){
+  if(saving||!Object.hasOwn(formatosResumen,formato))return false;
+  const p=periodoCompartir(origen);
+  if(!p?.r||!p.perfil)return false;
+  const {r,perfil,state,alcance}=p,mensaje=lineasResumen(r,formato,alcance).join('\n');
   view.historialAbierto=true;
-  if(historial(state).some(e=>e.perfilId===perfil.id&&e.mensaje===mensaje&&!e.enviadoEn)){
+  if(historial(state).some(e=>e.perfilId===perfil.id&&e.formato===formato&&e.mensaje===mensaje&&!e.enviadoEn)){
    setTimeout(refrescar,0);return true;
   }
   const x=begin();x.preparado=true;
-  x.state.enviosWhatsApp=[...historial(x.state),{id:crypto.randomUUID(),perfilId:perfil.id,desde:r.desde,hasta:r.hasta,mensaje,preparadoEn:new Date().toISOString()}];
+  x.state.enviosWhatsApp=[...historial(x.state),{id:crypto.randomUUID(),perfilId:perfil.id,desde:r.desde,hasta:r.hasta,formato,mensaje,preparadoEn:new Date().toISOString()}];
   void save(x);return true;
+ },
+ async copiarResumen(origen,formato){
+  const p=periodoCompartir(origen);
+  if(!p?.r||!Object.hasOwn(formatosResumen,formato))return;
+  if(await copiarTexto(lineasResumen(p.r,formato,p.alcance).join('\n'))){
+   api.prepararEnvio(origen,formato);
+  }else alerta('Mantén pulsado el texto del resumen y elige Copiar, o guárdalo como PDF.');
+ },
+ async copiarConcepto(origen){
+  const p=periodoCompartir(origen);if(!p?.r)return;
+  const ok=await copiarTexto(mensajeCompartible(p.r,p.alcance!=='semana'));
+  if(ok){
+   // No cambiamos la vista ni cerramos la previsualización al copiar.
+   view.alert='Concepto copiado.';
+  }else alerta('Mantén pulsado el texto del concepto para copiarlo.');
  },
  marcarEnviado(id){
   const {perfil}=current();if(!perfil||saving)return;
@@ -607,10 +693,11 @@ const api={html,reset(){root.ukiContinuidadOperativa?.limpiar();ctx=null;view={s
   if(!root.confirm(pregunta+' No se realiza un pago ni se modifica la caja.'+(r.sinAsignar.length?' Hay '+r.sinAsignar.length+' entregas sin asignar que no se incluyen.':'')))return;
   const x=begin(),s=semEdit(x,r,perfil);
   x.pago=weekKey(perfil.id,r.desde);s.pagada={fecha,montoFinal:r.saldo,referencia:text(d.get('referencia'),100),resumen:{...r,sinAsignar:[],conflictos:[]}};x.form=e.target;return save(x);},
- imprimir(){const {r}=current();if(!r)return;
-  const w=root.open('','_blank');if(!w)return alerta('Permite abrir la vista de impresión para guardar el PDF.');
-  w.opener=null;
-  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Concepto delivery</title><style>body{font:16px system-ui;margin:32px}@media print{button{display:none}}</style></head><body><h1>'+esc(mensajeCompartible(r))+'</h1><button type="button" onclick="print()">Imprimir o guardar como PDF</button></body></html>');w.document.close();}
+ imprimir(){const {r}=current();if(r)imprimirLineas([mensajeCompartible(r)],'Concepto delivery');},
+ imprimirResumen(origen,formato){
+  const p=periodoCompartir(origen);
+  if(p?.r&&Object.hasOwn(formatosResumen,formato))imprimirLineas(lineasResumen(p.r,formato,p.alcance),formatosResumen[formato]);
+ }
 
 };
 root.ukiLiquidacionRepartidor=api;
