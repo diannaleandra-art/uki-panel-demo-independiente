@@ -250,25 +250,44 @@ function mensajeCompartible(r,rango=false){
  const f=x=>fechaISO(x)?x.split('-').reverse().join('/'):'';
  return r.desde===r.hasta?'Delivery '+f(r.desde):'Delivery '+(rango?'del ':'semana ')+f(r.desde)+' al '+f(r.hasta);
 }
-const formatosResumen={simple:'Resumen simple',diario:'Detalle por día'};
+const formatosResumen={simple:'Liquidación sencilla',diario:'Liquidación detallada por día'};
 function resumenPago(r){
  const pagado=r.pagada?r.neto:(r.yaLiquidado??r.totalParcial??0);
  const saldo=r.pagada?0:(r.saldo??(r.neto-pagado));
  return {pagado,saldo,liquidado:!!r.pagada||((r.yaLiquidado??0)!==0&&saldo===0)};
 }
-function lineasResumen(r,formato='simple',alcance='seleccion'){
+function lineasResumen(r,formato='simple',alcance='seleccion',hoy=fechaLocal()){
  const {pagado,saldo,liquidado}=resumenPago(r);
- const lineas=[mensajeCompartible(r,alcance!=='semana')];
- if(formato==='diario'){
-  for(const d of r.dias||[])lineas.push(fechaDia(d.fecha)+' · '+money(totalDia(d,r.conceptos)));
-  for(const k of ['interlocal','bono','otro','ajuste','adelanto']){
-   const monto=r.porConcepto?.[k]||0;
-   if(monto)lineas.push(CONCEPTOS[k]+' incluido · '+moneySigned(signoConcepto({tipo:k,monto})));
-  }
- }
+ const f=x=>fechaISO(x)?x.split('-').reverse().join('/'):'';
+ const periodo=r.desde===r.hasta?f(r.desde):f(r.desde)+' al '+f(r.hasta);
+ const nombre=text(r.nombre,80).replace(/\s+/g,' ');
+ const fechaLiquidacion=f(r.pagada?.fecha)||f(hoy);
+ const conceptosNetos=r.neto-r.base-r.envio;
+ const lineas=['Liquidación de repartidor',
+  'Nombre · '+nombre,
+  (alcance==='semana'?'Semana · ':r.desde===r.hasta?'Fecha · ':'Período · ')+periodo,
+  'Fecha de liquidación · '+fechaLiquidacion,
+  '',
+  'Base · '+money(r.base),
+  'Concepto: repartos · '+money(r.envio)];
+ if(conceptosNetos)lineas.push('Otros conceptos · '+moneySigned(conceptosNetos));
  lineas.push('Total liquidación · '+money(r.neto));
- if(liquidado)lineas.push('Ya liquidado · '+money(pagado));
+ if(liquidado)lineas.push('Estado · Liquidación registrada');
  else if(pagado){lineas.push('Ya registrado · '+money(pagado),'Saldo pendiente · '+money(saldo));}
+ else lineas.push(saldo<0?'Estado · Saldo negativo por revisar':'Estado · Pendiente de pago');
+ if(formato==='diario'){
+  lineas.push('','Detalle por día');
+  for(const d of r.dias||[]){
+   const envio=montoEntregas(d),total=totalDia(d,r.conceptos),ajuste=total-d.base-envio;
+   lineas.push(fechaDia(d.fecha)+' · Total '+money(total),
+    'Base '+money(d.base)+' · Repartos '+money(envio)+(ajuste?' · Otros conceptos '+moneySigned(ajuste):''));
+  }
+  const conceptos=['interlocal','bono','otro','ajuste','adelanto'].flatMap(tipo=>{
+   const monto=r.porConcepto?.[tipo]||0;
+   return monto?[CONCEPTOS[tipo]+' incluido · '+moneySigned(signoConcepto({tipo,monto}))]:[];
+  });
+  if(conceptos.length)lineas.push('','Conceptos incluidos',...conceptos);
+ }
  return lineas;
 }
 const historial=s=>Array.isArray(s?.enviosWhatsApp)?s.enviosWhatsApp:[];
@@ -515,7 +534,7 @@ function imprimirLineas(lineas,titulo){
  const w=root.open('','_blank');if(!w)return alerta('Permite abrir la vista de impresión para guardar el PDF.');
  w.opener=null;
  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+esc(titulo)+'</title><style>body{font:16px system-ui;margin:32px;color:#1e1e1e}h1{font-size:22px}p{margin:.5em 0}@media print{button{display:none}}</style></head><body><h1>'+esc(lineas[0])+'</h1>'+
- lineas.slice(1).map(x=>'<p>'+esc(x)+'</p>').join('')+'<button type="button" onclick="print()">Imprimir o guardar como PDF</button></body></html>');w.document.close();
+ lineas.slice(1).map(x=>x?'<p>'+esc(x)+'</p>':'<div style="height:.8em"></div>').join('')+'<button type="button" onclick="print()">Imprimir o guardar como PDF</button></body></html>');w.document.close();
 }
 async function copiarTexto(mensaje){
  try{await root.navigator.clipboard.writeText(mensaje);return true;}
