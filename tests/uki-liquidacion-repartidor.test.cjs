@@ -56,3 +56,12 @@ test('rango con dos semanas conserva importes ya pagados y limita conceptos y en
  const msg=mensajeCompartible(r,true);a.equal(msg,'Delivery del 11/12/2026 al 14/12/2026');
  a.equal(mensajeCompartible({...z,pagada:{fecha:'2026-12-15'}}),'Delivery semana 07/12/2026 al 13/12/2026');
 });
+test('el adelanto se muestra separado de otros conceptos sin modificar el total',()=>{
+ const state=s();state.semanas['a|2026-12-07']={conceptos:[{tipo:'bono',monto:5000},{tipo:'adelanto',monto:10000}]};
+ const z=w(state,[p(1)]);
+ const {lineasResumen}=require('../firebase/uki-liquidacion-repartidor.js');
+ const lineas=lineasResumen(z,'simple','semana','2026-12-14');
+ a.equal(z.neto,87500);
+ a(lineas.some(x=>x.includes('Adelanto ·')&&x.includes('10.000')));
+ a(lineas.some(x=>x.includes('Otros conceptos ·')&&x.includes('5.000')));
+});

@@ -316,7 +316,8 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-regalos-cocina-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261207-sucursales"></script>
 <script src="./uki-continuidad-operativa.js?v=20261208-continuidad-v1"></script>
-<script src="./uki-liquidacion-repartidor.js?v=20261214-liquidacion-repartidor-v4"></script>
+<script src="./uki-cotizar-delivery.js?v=20261214-v1"></script>
+<script src="./uki-liquidacion-repartidor.js?v=20261214-adelanto-v5"></script>
 <style id="uki-continuidad-movil">
 @media (max-width:699px){
  html{overflow-x:clip}
@@ -1232,6 +1233,7 @@ function vInicio(){
   </section>
   ${!ukiRomoCajaUnicaActiva&&typeof ukiRomoInicioResumen==='function'?ukiRomoInicioResumen():''}
   <button class="big cta" onclick="ir('nuevo')">＋ Registrar nuevo pedido</button>
+  <button class="big" style="margin-top:8px" type="button" onclick="ukiAbrirCotizadorDelivery()">🛵 Consultar valor de delivery</button>
   <div class="quick-grid"><button class="quick" onclick="ir('pedidos')"><b>▤</b> Revisar pedidos <span>›</span></button><button class="quick" onclick="ir('inventario')"><b>📦</b> Inventario <span>›</span></button><button class="quick" onclick="ir('clientes')"><b>✧</b> Tarjetas (${Object.keys(S.clientes).length}) <span>›</span></button><button class="quick" onclick="ir('cierre')"><b>🔒</b> Cierre definitivo <span>›</span></button><button class="quick" onclick="ir('historial')"><b>◷</b> Ver historial <span>›</span></button><button class="quick" onclick="cajaTab='semana';ir('caja')"><b>▥</b> Reportes <span>›</span></button></div>
     <details class="card" id="ukiAccesoJefes" style="border-color:#dcbfa2;background:#fffcf7"><summary style="cursor:pointer;font-weight:700">🔒 Administración de jefes · acceso privado</summary><p class="muted">Módulo existente en entorno de pruebas. Requiere una cuenta Google autorizada y el PIN exclusivo de dueños. No comparte claves del agendador ni modifica pedidos o caja desde este acceso.</p><a href="https://uki-sushi-inventario.vercel.app/mi-administracion-duenos.html" target="_blank" rel="noopener noreferrer" class="big" style="display:block;background:#ed810e;color:#fff!important;text-align:center;text-decoration:none;font-weight:700;padding:14px 12px;margin-top:14px;border-radius:12px;min-height:48px;line-height:1.4">Abrir Mi Administración</a></details>
   <div class="mini-help">🎟️ Timbres: 6 compras = 12 piezas · 10 compras = 36 piezas + 2 korokes.</div>
@@ -2219,6 +2221,20 @@ function ukiAnotarTimbreConfirmadoEnPedido(p,d){
 
 
 // Distancia solo informativa: nunca recalcula ni inventa el cobro de delivery.
+function ukiAbrirCotizadorDelivery(modo='consulta'){
+ if(!S.suc||!window.ukiCotizarDelivery)return;
+ const suc=S.suc,branch=suc==='Uki Regimiento Arica'?'arica':'serena';
+ const romo=modo==='romo'&&typeof ukiRomoManualActual==='function'?ukiRomoManualActual():null;
+ const draft=modo==='pedido'?D:romo?.borrador;
+ const marca=romo||draft&&ukiMarcaPedidoRomo(draft)||!draft&&ukiDesdeRomoLaSerena?'romo':'uki';
+ const aplicar=draft?resultado=>{
+  if(S.suc!==suc||S.vista!=='nuevo'||draft.modalidad!=='Delivery'||window.ukiEstadoGuardadoPedido?.ocupado())return false;
+  if(romo){if(ukiRomoManualActual()!==romo||romo.borrador!==draft||romo.busy)return false;draft.envio=resultado.fee;draft.kmRecorrido=resultado.km.toFixed(2);ukiRomoTotalesFormulario();}
+  else {if(D!==draft||S.busy)return false;draft.kmRecorrido=resultado.km.toFixed(2);setEnvioManual(String(resultado.fee));}
+  render();return true;
+ }:null;
+ window.ukiCotizarDelivery.open({branch,marca,permitirMarca:!draft&&branch==='serena'&&!ukiDesdeRomoLaSerena,aplicar,vigente:()=>S.suc===suc});
+}
 function ukiKmRecorridoPedido(p){
  if(!p||p.modalidad!=="Delivery")return null;
  for(const campo of ["kmRecorrido","distanciaKm","deliveryKm"]){
@@ -2773,7 +2789,7 @@ function ukiRomoManualSecciones(f){
  const i=f.usarCarta?f.productosCarta.map(p=>({nombre:p.nombre,cant:p.cantidad,precio:p.precio,det:p.nota})):f.itemsManuales;
  const datos='ukiRomoFormularioSerena.borrador';
  const cliente=ukiNuevoTipoEntrega(d.modalidad,true)+
-  (d.modalidad==='Delivery'?`<label for="ukiRomoEnvio">💰 Valor delivery (se suma)</label><input id="ukiRomoEnvio" type="number" min="1" max="4000" inputmode="numeric" value="${esc(d.envio||'')}" placeholder="Ej: 2000" oninput="${datos}.envio=Number(this.value);ukiRomoTotalesFormulario()">`:'')+
+  (d.modalidad==='Delivery'?`<label for="ukiRomoEnvio">💰 Valor delivery (se suma)</label><button type="button" class="sm" onclick="ukiAbrirCotizadorDelivery('romo')">Buscar dirección y calcular delivery</button><input id="ukiRomoEnvio" type="number" min="1" max="4000" inputmode="numeric" value="${esc(d.envio||'')}" placeholder="Ej: 2000" oninput="${datos}.envio=Number(this.value);ukiRomoTotalesFormulario()">`:'')+
   '<div class="mini-help"><b>🔢 Número visible</b><p class="muted" style="margin:6px 0 0">El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código.</p></div>'+
   `<label for="ukiRomoCliente">Cliente</label><input id="ukiRomoCliente" maxlength="80" value="${esc(d.cliente)}" placeholder="Ej: Camila Rojas" oninput="${datos}.cliente=this.value">
   <label for="ukiRomoTelefono">📱 WhatsApp / Teléfono</label><input id="ukiRomoTelefono" maxlength="30" inputmode="tel" value="${esc(d.telefono)}" placeholder="+56 9 1234 5678" oninput="${datos}.telefono=this.value">`;
@@ -2815,7 +2831,7 @@ function vNuevo(){
   const guardaRectificacion=D.rectificacionNubePendiente||ukiPideRectificacionPago(pedidoEdicion,D);
   const deltaEdicion=pedidoEdicion?.pagado?Number(pedidoEdicion.total||0)-total:0;
   const pendienteEdicion=!!ukiCobroPendiente(pedidoEdicion);
-   const entregaUI=`${ukiNuevoTipoEntrega(D.modalidad)}${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
+   const entregaUI=`${ukiNuevoTipoEntrega(D.modalidad)}${D.modalidad==="Consumo en local"?`<label>Mesa o referencia (opcional)</label><input maxlength="50" value="${esc(D.mesaReferencia||"")}" placeholder="Ej: Mesa 2" oninput="D.mesaReferencia=this.value">`:""}${D.modalidad==="Delivery"?`<label>💰 Valor delivery (se suma)</label><button type="button" class="sm" onclick="ukiAbrirCotizadorDelivery('pedido')">Buscar dirección y calcular delivery</button><input type="number" inputmode="numeric" value="${D.envio||""}" placeholder="Ej: 2000" oninput="setEnvioManual(this.value)"><p class="muted" id="pedidoEnvioAyuda">Delivery seleccionado - ${D.envio||0} se suma al total</p><label>🛵 Kilómetros del recorrido (opcional, no cambia el precio)</label><input id="ukiKmRecorrido" type="text" inputmode="decimal" value="${esc(D.kmRecorrido??"")}" placeholder="Ej: 4,5" onchange="D.kmRecorrido=this.value.trim();render()"><p class="muted">Si el recorrido viene escrito en el mensaje original, el panel también puede leerlo. No modifica el valor del delivery.</p>`:""}`;
   return `${ukiNuevoCabecera(D.editando?`Editar pedido #${D.editando}`:revisandoSolicitud?"Revisar solicitud"+(D.codigoCarta?" · Carta #"+String(D.codigoCarta).trim().slice(0,60):""):"Nuevo pedido",D.editando?"Corrige los datos y el medio de pago del pedido existente. Guardar cambios no genera otro pedido ni otro cobro.":revisandoSolicitud?"Solicitud recibida: verifica el detalle y la forma de entrega. Todavía NO es un pedido registrado ni un pago confirmado.":"Completa los datos y guarda el pedido una sola vez.")}
   ${pedidoEdicion?`<button type="button" class="sm" style="margin:0 0 12px" onclick="ukiMostrarCorreccionPago()">${ukiPuedeRectificarPago(pedidoEdicion,D)?'Corregir transferencia':'Revisar transferencia'}</button>`:''}
   ${nuevoNormal&&S.suc==='Uki La Serena'&&typeof ukiMarcaNuevoPedidoUI==='function'?ukiMarcaNuevoPedidoUI(ukiMarcaPedidoRomo(D)?'romo':'uki'):""}

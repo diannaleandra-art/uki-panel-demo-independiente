@@ -262,7 +262,8 @@ function lineasResumen(r,formato='simple',alcance='seleccion',hoy=fechaLocal()){
  const periodo=r.desde===r.hasta?f(r.desde):f(r.desde)+' al '+f(r.hasta);
  const nombre=text(r.nombre,80).replace(/\s+/g,' ');
  const fechaLiquidacion=f(r.pagada?.fecha)||f(hoy);
- const conceptosNetos=r.neto-r.base-r.envio;
+ const adelanto=Math.max(0,Number(r.porConcepto?.adelanto)||0);
+ const conceptosNetos=r.neto-r.base-r.envio+adelanto;
  const lineas=['Liquidación de repartidor',
   'Nombre · '+nombre,
   (alcance==='semana'?'Semana · ':r.desde===r.hasta?'Fecha · ':'Período · ')+periodo,
@@ -271,6 +272,7 @@ function lineasResumen(r,formato='simple',alcance='seleccion',hoy=fechaLocal()){
   'Base · '+money(r.base),
   'Concepto: repartos · '+money(r.envio)];
  if(conceptosNetos)lineas.push('Otros conceptos · '+moneySigned(conceptosNetos));
+ if(adelanto)lineas.push('Adelanto · '+moneySigned(-adelanto));
  lineas.push('Total liquidación · '+money(r.neto));
  if(liquidado)lineas.push('Estado · Liquidación registrada');
  else if(pagado){lineas.push('Ya registrado · '+money(pagado),'Saldo pendiente · '+money(saldo));}
