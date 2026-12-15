@@ -549,49 +549,53 @@ const fechaTxt=s=>new Date(s).toLocaleString("es-CL",{weekday:"short",day:"2-dig
 const delSuc=arr=>arr.filter(x=>x.suc===S.suc);
 const pedidosSuc=()=>delSuc(S.pedidos);
 // Folio corto de atención: nunca reemplaza el ID interno que vincula pagos e historial.
-function ukiTurnoFolioActual(){
- const caja=cajaDelDia(),dia=fechaOperativaActual();
- const inicios=[Number(caja.desdeMs)||0,Number(caja.inicioMs)||0,Number(caja.turnoPrecierreAbierto?.inicioMs)||0];
- for(const p of caja.precierres||[])if(p?.fechaOperativa===dia)inicios.push(Number(p.finMs)||0);
- const inicio=Math.max(...inicios),clave=dia+"@"+inicio;
- // Pedidos antiguos sin turnoClave pueden haberse registrado antes de abrir la caja.
- // Inclúyelos sin tocar su ID, pero nunca mezcles períodos ya cerrados ni precierres.
- const desdeHistorico=Math.max(Number(caja.desdeMs)||0,
-  ...(caja.precierres||[]).filter(x=>x?.fechaOperativa===dia).map(x=>Number(x.finMs)||0));
+function ukiPedidosNumeracionActual(){
+ const dia=fechaOperativaActual(),corte=corteDelDiaMs();
  const retirados=S.suc==='Uki Regimiento Arica'&&Array.isArray(S.pedidosPruebaRetirados)?
   S.pedidosPruebaRetirados.filter(p=>p.suc===S.suc):[];
- const actuales=[...pedidosSuc(),...retirados].filter(p=>{
-   const registrado=fechaRegistroMs(p);
-   return p.turnoClave===clave ? registrado>=inicio :
-     !p.turnoClave&&registrado>=desdeHistorico&&esDelPeriodo(p);
- });
+ const vistos=new Set();
+ return [...pedidosSuc(),...retirados].filter(p=>{
+  const t=fechaRegistroMs(p),id=String(p.id);
+  if(!(t>corte)||vistos.has(id))return false;
+  vistos.add(id);return true;
+ }).sort((a,b)=>fechaRegistroMs(a)-fechaRegistroMs(b)||(Number(a.id)||0)-(Number(b.id)||0));
+}
+// La secuencia de pedidos abarca el período de caja completo: el precierre no la reinicia.
+function ukiTurnoFolioActual(){
+ const caja=cajaDelDia(),dia=fechaOperativaActual(),actuales=ukiPedidosNumeracionActual();
+ // La identidad del turno del trabajador se conserva; solo la secuencia abarca toda la caja.
+ const inicios=[Number(caja.desdeMs)||0,Number(caja.inicioMs)||0,Number(caja.turnoPrecierreAbierto?.inicioMs)||0];
+ for(const precierre of caja.precierres||[])if(precierre?.fechaOperativa===dia)inicios.push(Number(precierre.finMs)||0);
+ const inicio=Math.max(...inicios);
  const maxNumero=Math.max(0,...actuales.map(p=>Number(p.numeroTurno)||0));
- return {numero:Math.max(actuales.length,maxNumero)+1,clave};
+ return {numero:Math.max(actuales.length,maxNumero)+1,clave:dia+"@"+inicio};
 }
 function ukiReferenciaCorta(p){
  const n=Number(p?.numeroTurno);
  if(Number.isSafeInteger(n)&&n>0)return "Turno #"+String(n).padStart(2,"0");
- // Pedidos existentes sin número corto: numeración visual del turno abierto.
- // No cambia el ID permanente ni los cierres confirmados.
  if(p?.suc===S.suc&&esDelPeriodo(p)){
-  const caja=cajaDelDia(),dia=fechaOperativaActual();
-  const inicio=Math.max(Number(caja.desdeMs)||0,
-   ...(caja.precierres||[]).filter(x=>x?.fechaOperativa===dia).map(x=>Number(x.finMs)||0));
-  const actuales=pedidosSuc().filter(x=>fechaRegistroMs(x)>=inicio&&esDelPeriodo(x))
-   .sort((a,b)=>fechaRegistroMs(a)-fechaRegistroMs(b)||(Number(a.id)||0)-(Number(b.id)||0));
-  const indice=actuales.findIndex(x=>x.id===p.id);
+  const indice=ukiPedidosNumeracionActual().findIndex(x=>x.id===p.id);
   if(indice>=0)return "Turno #"+String(indice+1).padStart(2,"0");
  }
  return "Interno #"+String(p?.id||"");
 }
+// ID existente y persistente de cada caja. No crear otro contador ni modificar pedidos guardados.
+function ukiCodigoPanel(p){
+ const id=Number(p?.id);
+ if(!Number.isSafeInteger(id)||id<1)return '';
+ const suc=String(p?.suc||'');
+ const prefijo=suc==='Uki Regimiento Arica'?'RA':suc==='Uki La Serena'?'LS':'';
+ return prefijo?prefijo+'-'+String(id).padStart(6,'0'):'';
+}
 function ukiReferenciaConCarta(p){
- return (p.codigoCarta?"Carta #"+p.codigoCarta+" · ":"")+ukiReferenciaCorta(p);
+ const codigo=ukiCodigoPanel(p);
+ return [codigo?'Panel '+codigo:'',p.codigoCarta?"Carta #"+p.codigoCarta:"",ukiReferenciaCorta(p)].filter(Boolean).join(' · ');
 }
 function ukiCodigosDocumentoPedido(p){
  const limpiar=v=>String(v??'').replace(/[\u0000-\u001f\u007f*]/g,'').trim().slice(0,80);
- const panel=/^Turno (#\d+)$/.exec(ukiReferenciaCorta(p))?.[1];
+ const panel=ukiCodigoPanel(p),turno=/^Turno (#\d+)$/.exec(ukiReferenciaCorta(p))?.[1];
  const carta=limpiar(p.codigoCarta).replace(/^#+/,'').trim(),cliente=limpiar(ukiCodigoClienteVisible(p));
- return [...(panel?[['Pedido del panel',panel]]:[]),...(carta?[['Código de carta','#'+carta]]:[]),...(cliente?[['Código del cliente',cliente]]:[])];
+ return [...(panel?[['Código del panel',panel]]:[]),...(turno?[['Secuencia de caja',turno]]:[]),...(carta?[['Código de carta','#'+carta]]:[]),...(cliente?[['Código del cliente',cliente]]:[])];
 }
 function ukiCodigosDocumentoLineas(p,whatsapp=false){
  return ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>(whatsapp?'*'+etiqueta+':*':etiqueta+':')+' '+valor);
@@ -6009,7 +6013,7 @@ function ukiCambiarCategoriaPedidos(categoria){
 // Se buscan los registros de la sucursal, incluidos los días anteriores.
 function ukiPedidoCoincideBusqueda(p,texto){
  return ukiBusquedaPorDatos(texto,[p.cliente,ukiCodigoClienteVisible(p),p.codigoCliente,
-  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno]);
+  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno,ukiCodigoPanel(p)]);
 }
 
 /* Bandeja QR QA: los envíos del cliente NO son ventas pagadas. */
@@ -8583,7 +8587,8 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-resumen-turno-live.js?v=1" defer></script>
 <script src="./uki-inventario-admin-embebido.js?v=20261202-marcas-publicacion" defer></script>
 <script src="./uki-disponibilidad-admin.js" defer></script>
-<script src="./uki-carta-precios-admin.js?v=20261127-agenda-recepcion-v1" defer></script>
+<script src="./uki-config-editor-v1.js?v=20261215-1" defer></script>
+<script src="./uki-carta-precios-admin.js?v=20261215-config-carta-v2" defer></script>
 <script src="./uki-armado-ingredientes-admin.js?v=uki-tres-vistas-qa-20261109" defer></script>
 <script src="./uki-inventario-exportar.js" defer></script>
 <script src="./uki-inventario-historial-admin.js?v=20261127-agenda-recepcion-v1" defer></script>

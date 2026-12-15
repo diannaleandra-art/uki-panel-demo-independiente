@@ -894,7 +894,15 @@ function renderPromoResumen(){
    card.append(head,body);target.append(card);
   }
  }
+function mountCartaConfig(){
+ const list=$('ukiPriceList');if(!list?.parentElement)return;
+ const chosen=branch();if(!['arica','serena'].includes(chosen))return;
+ const old=$('ukiCartaConfigLocal');if(old&&old.dataset.branch!==chosen)old.remove();
+ window.ukiMontarConfigCartaV1?.({container:list.parentElement,options:chosen==='arica'?[['uki:arica','Uki Regimiento Arica']]:[['uki:serena','Uki La Serena'],['romo:serena','Romo’s Sushi La Serena']],isCurrent:()=>branch()===chosen});
+ const box=$('ukiCartaConfigLocal');if(box)box.dataset.branch=chosen;
+}
 function renderPrices(){
+ mountCartaConfig();
  const target=$('ukiPriceList');if(!target)return;
  target.replaceChildren();
  const query=state.query.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
