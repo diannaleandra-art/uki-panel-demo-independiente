@@ -20,6 +20,19 @@
   ],
   "headers": [
     {
+      "source": "/api/uki-resolver-ubicacion",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://diannaleandra-art.github.io"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
       "source": "/api/uki-tarifa-uki",
       "headers": [
         {
