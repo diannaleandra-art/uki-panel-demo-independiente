@@ -23,11 +23,23 @@ export function obtenerTurnoRomoFolioQA(estado,{fechaOperativa,registradoEn}={})
   fail('El turno de Romo ya cerró o no está confirmado');
  if(estado.pedidos.some(p=>p?.suc!==SUC))
   fail('Hay pedidos de otra sucursal en el estado Romo');
- const existentes=estado.pedidos.filter(p=>p.turnoClave===clave);
+ const fechaCierre=c=>{
+  if(Number.isFinite(c?.fechaMs))return c.fechaMs;
+  const iso=Date.parse(c?.fechaISO||'');if(Number.isFinite(iso))return iso;
+  return 0;
+ };
+ const localDay=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+ // desdeMs identifica el último cierre definitivo; no usar inicio del precierre.
+ const corte=Math.max(Number(caja.desdeMs)||0,...estado.cierres.map(fechaCierre).filter(t=>t>0&&t<=registradoEn&&localDay(t)===fechaOperativa),0);
+ const existentes=estado.pedidos.filter(p=>{
+  if(p.turnoClave===clave)return true;
+  const t=Math.max(Number(p.registradoEn)||0,Number(p.turnoIncorporadoEn)||0);
+  return t>corte&&t<=registradoEn&&(String(p.turnoClave||'').startsWith(fechaOperativa)||(!p.turnoClave&&localDay(t)===fechaOperativa));
+ });
  const numeraciones=existentes.map(p=>Number(p.numeroTurno));
- if(numeraciones.some(n=>!Number.isSafeInteger(n)||n<1))
+ if(existentes.some(p=>p.turnoClave===clave&&(!Number.isSafeInteger(Number(p.numeroTurno))||Number(p.numeroTurno)<1)))
   fail('Revisa la numeración del turno de Romo');
- const proximo=Math.max(existentes.length,...numeraciones,0)+1;
+ const proximo=Math.max(existentes.length,...numeraciones.filter(n=>Number.isSafeInteger(n)&&n>0),0)+1;
  if(!Number.isSafeInteger(proximo)||proximo<1||proximo>100000000)
   fail('El folio del turno Romo no es válido');
  return Object.freeze({numero:proximo,clave});

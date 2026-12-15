@@ -1538,6 +1538,8 @@
   if(!container||!container.isConnected||base?.storeId!==STORE)return false;
   state.root=container;state.base=base;state.admin=null;state.limit=16;
   legacy(true);
+  const configArea=container.querySelector('[data-romo-area="productos"]');
+  if(configArea)window.ukiMontarConfigCartaV1?.({container:configArea,options:[[STORE,'Romo’s Sushi La Serena']],id:'romoCartaConfigLocal',isCurrent:()=>state.root===container&&container.isConnected});
   for(const name of ['productos','categorias','ingredientes','promociones']){
    const target=host(name);if(target)clear(target);
   }

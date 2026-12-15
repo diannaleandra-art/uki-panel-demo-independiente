@@ -452,7 +452,7 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 </style>
 <script defer src="./ventas-fondo-aparte.js?v=20261129-cuentas"></script>
 <link rel="stylesheet" href="./la-serena-contexto.css?v=20261129">
-<script defer src="./la-serena-contexto.js?v=20261208-continuidad-v1"></script>
+<script defer src="./la-serena-contexto.js?v=20261215-folios-config"></script>
 <link rel="stylesheet" href="./la-serena-bandeja.css?v=20261129-tarjetas5">
 <script defer src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5"></script>
 <script defer src="./la-serena-romo-adaptador.js?v=20261129-tarjetas5"></script>
@@ -528,42 +528,40 @@ const fechaTxt=s=>new Date(s).toLocaleString("es-CL",{weekday:"short",day:"2-dig
 const delSuc=arr=>arr.filter(x=>x.suc===S.suc);
 const pedidosSuc=()=>delSuc(S.pedidos);
 // Folio corto de atención: nunca reemplaza el ID interno que vincula pagos e historial.
+function ukiPedidosNumeracionActual(){
+ const corte=corteDelDiaMs(),vistos=new Set();
+ return pedidosSuc().filter(p=>{
+   const momento=Math.max(fechaRegistroMs(p),Number(p.turnoIncorporadoEn)||0),id=String(p.id);
+   if(momento<=corte||vistos.has(id))return false;
+   vistos.add(id);return true;
+ }).sort((a,b)=>fechaRegistroMs(a)-fechaRegistroMs(b)||(Number(a.id)||0)-(Number(b.id)||0));
+}
 function ukiTurnoFolioActual(){
  const caja=cajaDelDia(),dia=fechaOperativaActual();
  const inicios=[Number(caja.desdeMs)||0,Number(caja.inicioMs)||0,Number(caja.turnoPrecierreAbierto?.inicioMs)||0];
  for(const p of caja.precierres||[])if(p?.fechaOperativa===dia)inicios.push(Number(p.finMs)||0);
  const inicio=Math.max(...inicios);
- // Número de atención por trabajador; identidad financiera de caja estable.
+ // Mantener la clave financiera que las operaciones atómicas de Romo verifican.
  const clave=S.suc===ROMO_SUCURSAL_QA&&caja.turnoAbierto===true&&caja.baseConfirmada===true?
   caja.turnoId:dia+"@"+inicio;
- // Pedidos antiguos sin turnoClave pueden haberse registrado antes de abrir la caja.
- // Inclúyelos sin tocar su ID, pero nunca mezcles períodos ya cerrados ni precierres.
- const desdeHistorico=Math.max(Number(caja.desdeMs)||0,
-  ...(caja.precierres||[]).filter(x=>x?.fechaOperativa===dia).map(x=>Number(x.finMs)||0));
- const actuales=pedidosSuc().filter(p=>{
-   const registrado=fechaRegistroMs(p);
-   const incorporado=S.suc===ROMO_SUCURSAL_QA&&p.turnoClave===clave?Number(p.turnoIncorporadoEn)||0:0;
-   return p.turnoClave===clave ? Math.max(registrado,incorporado)>=inicio :
-     !p.turnoClave&&registrado>=desdeHistorico&&esDelPeriodo(p);
- });
+ const actuales=ukiPedidosNumeracionActual();
  const maxNumero=Math.max(0,...actuales.map(p=>Number(p.numeroTurno)||0));
  return {numero:Math.max(actuales.length,maxNumero)+1,clave};
 }
 function ukiReferenciaCorta(p){
  const n=Number(p?.numeroTurno);
  if(Number.isSafeInteger(n)&&n>0)return "Turno #"+String(n).padStart(2,"0");
- // Pedidos existentes sin número corto: numeración visual del turno abierto.
- // No cambia el ID permanente ni los cierres confirmados.
- if(p?.suc===S.suc&&esDelPeriodo(p)){
-  const caja=cajaDelDia(),dia=fechaOperativaActual();
-  const inicio=Math.max(Number(caja.desdeMs)||0,
-   ...(caja.precierres||[]).filter(x=>x?.fechaOperativa===dia).map(x=>Number(x.finMs)||0));
-  const actuales=pedidosSuc().filter(x=>fechaRegistroMs(x)>=inicio&&esDelPeriodo(x))
-   .sort((a,b)=>fechaRegistroMs(a)-fechaRegistroMs(b)||(Number(a.id)||0)-(Number(b.id)||0));
-  const indice=actuales.findIndex(x=>x.id===p.id);
+ if(p?.suc===S.suc){
+  const indice=ukiPedidosNumeracionActual().findIndex(x=>x.id===p.id);
   if(indice>=0)return "Turno #"+String(indice+1).padStart(2,"0");
  }
  return "Interno #"+String(p?.id||"");
+}
+function ukiCodigoPanel(p){
+ const id=Number(p?.id);
+ if(!Number.isSafeInteger(id)||id<1)return '';
+ const prefijo=p?.suc===ROMO_SUCURSAL_QA?'RM':p?.suc==='Uki La Serena'?'LS':p?.suc==='Uki Regimiento Arica'?'RA':'';
+ return prefijo?prefijo+'-'+String(id).padStart(6,'0'):'';
 }
 // La carta Romo emite las mismas tres cifras que Uki. La referencia RS-...
 // sigue siendo la identidad única; el folio visible no participa en el guardado.
@@ -575,8 +573,8 @@ function ukiRomoFolioCartaVisibleQA(p){
 }
 function ukiReferenciaConCarta(p){
  const folio=ukiRomoFolioCartaVisibleQA(p);
- const carta=S.suc===ROMO_SUCURSAL_QA?folio:p.codigoCarta;
- return (carta?"Carta #"+carta+" · ":"")+ukiReferenciaCorta(p);
+ const carta=p.suc===ROMO_SUCURSAL_QA?folio:p.codigoCarta;
+ return [ukiCodigoPanel(p)?'Panel '+ukiCodigoPanel(p):'',carta?"Carta #"+carta:"",ukiReferenciaCorta(p)].filter(Boolean).join(' · ');
 }
 function ukiRomoTurnoVisibleQA(clave){
  const ref=String(clave||''),m=ref.match(/^(\d{4}-\d{2}-\d{2})@(\d{13})$/);
@@ -3701,7 +3699,7 @@ function ukiTextoComandaCocina(p){
  const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'COCINA · '+ukiReferenciaConCarta(p),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'Código del panel: '+ukiCodigoPanel(p),'Secuencia de caja: '+ukiReferenciaCorta(p),...((p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)?['Código de carta: #'+(p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)]:[]),...(ukiCodigoClienteVisible(p)?['Código del cliente: '+ukiCodigoClienteVisible(p)]:[]),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -5683,7 +5681,7 @@ function ukiCambiarCategoriaPedidos(categoria){
 // Se buscan los registros de la sucursal, incluidos los días anteriores.
 function ukiPedidoCoincideBusqueda(p,texto){
  return ukiBusquedaPorDatos(texto,[p.cliente,ukiCodigoClienteVisible(p),p.codigoCliente,
-  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno]);
+  p.telefono,ukiTelefonoNormalizado(p.telefono),p.codigoCarta,p.id,p.numeroTurno,ukiCodigoPanel(p)]);
 }
 
 /* Bandeja QR QA: los envíos del cliente NO son ventas pagadas. */
@@ -7792,7 +7790,7 @@ function ukiRomoPedidosPendientesHTMLQA(){
    p.estado==='Entregado'&&p.pagado?'uki-pedido-entregado':
    p.pagado?'uki-pedido-pagado':'uki-pedido-cobrar';
   const resumen='<details class="card order-card romo-pedido-card '+clase+'" data-ls-romo-pedido="'+id+'" data-ls-ts="'+fechaRegistroMs(p)+'" data-buscar="'+
-   esc([p.id,p.numeroTurno,p.cliente,p.telefono,p.codigoCarta,ukiRomoFolioCartaVisibleQA(p),p.codigoCliente,ukiCodigoClienteVisible(p),p.modalidad,p.mesaReferencia]
+   esc([ukiCodigoPanel(p),p.id,p.numeroTurno,p.cliente,p.telefono,p.codigoCarta,ukiRomoFolioCartaVisibleQA(p),p.codigoCliente,ukiCodigoClienteVisible(p),p.modalidad,p.mesaReferencia]
     .join(' ').toLocaleLowerCase('es-CL'))+'">'+
    '<summary><span class="ls-marca ls-marca-romo">Romo La Serena</span><div class="order-head"><div><b>'+esc(ukiReferenciaConCarta(p))+
    ' · '+esc(p.cliente||'Sin nombre')+'</b>'+
@@ -13280,7 +13278,7 @@ el("ukiAutoCheck").addEventListener("change",()=>{
 <script src="/romo-panel-qa/romo-caja-acumulada-operativa.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="/romo-panel-qa/romo-movimientos-paridad-qa.js?v=20261115a" defer></script>
 <script src="/romo-panel-qa/romo-edicion-en-panel-qa.js?v=20261114c" defer></script>
-<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261121productos-claros-v1" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=retiro-por-cobrar-20261126"></script><script type="module">
+<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/uki-config-editor-v1.js?v=20261215-1" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261215-config-carta" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=retiro-por-cobrar-20261126"></script><script type="module">
 import {permiteCancelarTransferenciaDuplicadaRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
 window.ukiRomoPermiteCancelarDuplicadoQA=permiteCancelarTransferenciaDuplicadaRomoQA;
 </script></body></html>
