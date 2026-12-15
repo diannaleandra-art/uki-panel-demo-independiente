@@ -63,6 +63,16 @@
  const sufijoSaldo=c=>cuentaConDelivery(c)?' con delivery':' del fondo (sin delivery)';
  const importeMovimiento=(m,c)=>Number(m.cargo??0)+
   (cuentaConDelivery(c)&&m.tipo==='compra'?Number(m.delivery??0):0)-Number(m.abono??0);
+ function lineasAjustesSaldo(c){
+  const anterior=Number(c.saldo_anterior);
+  const saldoAnterior=anterior>0?' + Saldo anterior por pagar · '+money(anterior):
+   anterior<0?' − Saldo anterior a favor · '+money(-anterior):'Saldo anterior · $0';
+  return [
+   ...(!cuentaConDelivery(c)?['Pedidos que se suman al saldo (sin delivery) · '+money(c.compras)]:[]),
+   saldoAnterior.trim(),
+   '− Abonos del periodo · '+money(c.pagado)
+  ];
+ }
  function lineasCuenta(c,sucursal,desde,hasta,omitidos=new Set()){
   const out=['CUENTA ACUMULADA','Cliente · '+c.cliente.nombre,'Local · '+sucursal,
    desde===inicioHistorial?'Historial completo hasta '+fecha(hasta):'Desde '+fecha(desde)+' hasta '+fecha(hasta),
@@ -85,7 +95,7 @@
   }
   const totales=totalesPeriodo(c);
   out.push('','Subtotal del periodo sin delivery · '+money(c.compras),'Delivery del periodo · '+muestraMonto(totales.delivery),
-   'TOTAL DE PEDIDOS CON DELIVERY · '+totalPedido(totales.total),'Abonos del periodo · '+money(c.pagado),
+   'TOTAL DE PEDIDOS CON DELIVERY · '+totalPedido(totales.total),...lineasAjustesSaldo(c),
    'SALDO FINAL'+sufijoSaldo(c).toUpperCase()+' · '+saldo(c.saldo));
   return out;
  }
@@ -127,7 +137,8 @@
   const totales=totalesPeriodo(c);
   add(ledger,'p','Subtotal sin delivery '+money(c.compras)+' · Delivery '+muestraMonto(totales.delivery));
   add(ledger,'p','Total de pedidos con delivery · '+totalPedido(totales.total));
-  add(ledger,'p','Abonos '+money(c.pagado)+' · Saldo final'+sufijoSaldo(c)+' · '+saldo(c.saldo),'fondo-total');
+  for(const linea of lineasAjustesSaldo(c))add(ledger,'p',linea);
+  add(ledger,'p','Saldo final'+sufijoSaldo(c)+' · '+saldo(c.saldo),'fondo-total');
   if(c.correcciones?.length){
    const registro=add(ledger,'details');add(registro,'summary','Ver historial de cambios');
    for(const r of c.correcciones){
