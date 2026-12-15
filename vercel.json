@@ -20,6 +20,32 @@
   ],
   "headers": [
     {
+      "source": "/api/uki-tarifa-uki",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://diannaleandra-art.github.io"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
+      "source": "/api/uki-tarifa-romo",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://diannaleandra-art.github.io"
+        },
+        {
+          "key": "Vary",
+          "value": "Origin"
+        }
+      ]
+    },
+    {
       "source": "/uki-factura-interfaz-live.mjs",
       "headers": [
         {
