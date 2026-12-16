@@ -2292,7 +2292,7 @@ function ukiFichaCatalogoManual(p){
   else if(Number.isSafeInteger(r)&&r>0&&['monthly:handroll-individual','monthly:antojo-doble'].includes(sku))rolls=r;
  }
  const pagos=Array.isArray(c.payments)?c.payments.filter(x=>typeof x==='string'):[];
- return {sku,kind,nombre:name,precio:price,piezas,rolls,pagos,config:c,custom:p.custom===true};
+ return {sku,kind,nombre:name,precio:price,piezas,rolls,pagos,config:c,custom:p.custom===true,...(p.armadoOriginal===true?{armadoOriginal:true}:{})};
 }
 function ukiDatosCatalogoItem(x){
  let meta={};
@@ -2370,7 +2370,10 @@ function ukiDibujarCatalogoManual(){
   actual:()=>ukiCatalogoManual.suc===S.suc&&document.getElementById('ukiCatalogoManualRoot')===root,
   recargar:()=>void ukiCargarCatalogoManual(true),agregar:(p,cant,det)=>{
    D.items=D.items.filter(x=>x.nombre);
-   D.items.push({nombre:p.nombre,cant,precio:p.precio,det,skuCarta:p.sku,...(p.piezas!==null?{piezasUnidad:p.piezas,rollsUnidad:p.rolls}:{})});
+   const c=p.config;
+   const confirmado=c?.armadoOriginal===true||p.armadoOriginal===true;
+   const detalle=confirmado?['Armado confirmado: '+c.rollCount+' rolls de '+c.piecesPerRoll+' piezas ('+c.size+' piezas) · '+c.sauceCount+' salsas · '+c.korokes+' korokes por promoción.',det].filter(Boolean).join(' · '):det;
+   D.items.push({nombre:p.nombre,cant,precio:p.precio,det:detalle,skuCarta:p.sku,...(p.piezas!==null?{piezasUnidad:p.piezas,rollsUnidad:p.rolls}:{})});
    ukiConfirmarProductoAgregado(D.items[D.items.length-1]);
   }});
 }
@@ -5104,6 +5107,9 @@ function ukiStatsArmadoDigital(texto){
   if(heading){current={nombre:heading[2],cantidad:Number(heading[1]),importe:null,rollRows:[],lines:[]};groups.push(current);continue;}
   if(!current)continue;
   if(line.trim())current.lines.push(line.trim());
+  const config=line.trim().match(/^Armado confirmado: (\d{1,2}) rolls de (10|12) piezas \((\d{1,3}) piezas\)/);
+  if(config){const r=Number(config[1]),u=Number(config[2]),size=Number(config[3]);if(r>=1&&r<=20&&r*u===size)current.armadoConfirmado={rolls:r,piezas:size};}
+
   const amount=line.trim().match(/^Importe l[ií]nea:\s*\$?\s*([\d.,]+)$/i);
   if(amount){current.importe=peso(amount[1]);continue;}
   const roll=line.trim().match(/^(?:(\d{1,3})\s*[×x]\s*)?Roll\s+(\d{1,3}):\s*([^/]+)\s*\/\s*[^/]+\s*\/\s*.+$/i);
@@ -5181,8 +5187,10 @@ function ukiStatsVentas(pedidos){
   const digital=ukiStatsGruposRegistrados(p,items,ukiStatsArmadoDigital(p.textoOriginal));
   if(digital){
    for(const g of digital){const a=ukiStatsArmadoNombre(g.nombre),r=g.rollRows.length;
-    const valid=r>0&&(a.rolls===null||a.rolls===r)&&g.rollRows.every((x,i)=>x.index===i+1&&x.cantidad===g.cantidad);
-    add(g.nombre,g.cantidad,a.piezas,valid?r:a.rolls,valid?g.rollRows:[]);
+    const confirmado=g.armadoConfirmado&&g.armadoConfirmado.piezas===a.piezas?g.armadoConfirmado:null;
+    const rolls=confirmado?.rolls??a.rolls;
+    const valid=r>0&&(rolls===null||rolls===r)&&g.rollRows.every((x,i)=>x.index===i+1&&x.cantidad===g.cantidad);
+    add(g.nombre,g.cantidad,a.piezas,valid?r:rolls,valid?g.rollRows:[]);
    }
    continue;
   }
@@ -6252,8 +6260,11 @@ function ukiMesaAbrir(id){
  if((S.pedidos||[]).some(p=>p.suc===S.suc&&ukiPedidoTieneQR(p,code))){
   aviso('Este pedido ya fue registrado; no lo dupliques.');return;
  }
- const lines=(x.items||[]).map(p=>({nombre:String(p.mesaLabel||'Producto').slice(0,100),
-  cant:Number(p.qty)||1,precio:Number(p.mesaPrecio)||0,det:String(p.mesaDetalle||'').slice(0,1000)}));
+ const lines=(x.items||[]).map(p=>{
+  const a=p.mesaArmado,verificado=a&&typeof a.ref==='string'&&a.ref.startsWith(x.branch+':')&&Number.isSafeInteger(a.size)&&Number.isSafeInteger(a.rollCount)&&[10,12].includes(a.piecesPerRoll)&&a.size===a.rollCount*a.piecesPerRoll&&a.rollCount>=1&&a.rollCount<=20;
+  return {nombre:String(p.mesaLabel||'Producto').slice(0,100),
+   cant:Number(p.qty)||1,precio:Number(p.mesaPrecio)||0,det:String(p.mesaDetalle||'').slice(0,verificado?5000:1000),...(verificado?{piezasUnidad:a.size,rollsUnidad:a.rollCount,skuCarta:'monthly:'+p.productId}: {})};
+ });
  if(!lines.length||lines.some(i=>!Number.isSafeInteger(i.cant)||!Number.isSafeInteger(i.precio)||i.precio<=0)||
    lines.reduce((n,i)=>n+i.cant*i.precio,0)!==Number(x.total)){
   aviso('La solicitud no coincide con los precios de los productos. No se registró.');return;
@@ -6311,7 +6322,7 @@ async function ukiMesaEstadoLocalGuardado(){
 function ukiMesaDetalleCubreRondas(productos,rondas){
  if(!Array.isArray(productos)||!Array.isArray(rondas)||!rondas.length)return false;
  const firma=(nombre,cantidad,precio,detalle)=>{
-  const n=String(nombre||'').slice(0,100),d=String(detalle||'').slice(0,1000);
+  const n=String(nombre||'').slice(0,100),raw=String(detalle||''),d=raw.slice(0,raw.startsWith('Armado confirmado: ')?5000:1000);
   const qty=Number(cantidad),unit=Number(precio);
   if(!n.trim()||!Number.isSafeInteger(qty)||qty<1||
      !Number.isSafeInteger(unit)||unit<=0)return null;
@@ -8642,12 +8653,12 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-cierre-detallado.js" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261202-prueba-romo" defer></script>
 <script src="./uki-resumen-turno-live.js?v=1" defer></script>
-
-<script src="./uki-inventario-admin-embebido.js?v=20261202-marcas-publicacion" defer></script>
+<script src="./uki-regalos-consumo-v1.js?v=20261216-regalos-inventario-v1" defer></script>
+<script src="./uki-inventario-admin-embebido.js?v=20261216-regalos-inventario-v1" defer></script>
 <script src="./uki-disponibilidad-admin.js" defer></script>
-<script src="./uki-config-editor-v1.js?v=20261215-1" defer></script>
-<script src="./uki-carta-precios-admin.js?v=20261215-config-carta-v2" defer></script>
-<script src="./uki-armado-ingredientes-admin.js?v=uki-tres-vistas-qa-20261109" defer></script>
+<script src="./uki-config-editor-v1.js?v=20261216-admin-compat-v2" defer></script>
+<script src="./uki-carta-precios-admin.js?v=20261216-armado-original-v1" defer></script>
+<script src="./uki-armado-ingredientes-admin.js?v=20261215-adicionales-v3" defer></script>
 <script src="./uki-inventario-exportar.js" defer></script>
 <script src="./uki-inventario-historial-admin.js?v=20261127-agenda-recepcion-v1" defer></script>
 <script src="./uki-recepcion-manual-panel.js?v=20261127-agenda-recepcion-v1" defer></script>

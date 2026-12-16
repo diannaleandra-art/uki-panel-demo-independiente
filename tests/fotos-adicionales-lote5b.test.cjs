@@ -1,0 +1,10 @@
+const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'),vm=require('node:vm'), path=require('node:path');
+const file=path.join(__dirname,'../api/uki-carta-fotos-live.js'), source=fs.readFileSync(file,'utf8');
+const mod={exports:{}},baseItems=async branch=>[{sku:'extra:soya',kind:'extra',branch},{sku:'topping:queso',kind:'topping',branch},{sku:'ingredient:test',kind:'ingredient'}];
+vm.runInNewContext(source,{module:mod,exports:mod.exports,require:n=>n.includes('uki-catalogo')?{baseItems}:n.includes('uki-inventario-db')?{url:()=>''}:require(n),Buffer,process,URL});
+const f=mod.exports._test;
+test('Foto de salsa extra y topping y clases anteriores admitidas',()=>{for(const sku of ['extra:soya','extra:custom-42','topping:queso','classic:48','premium:20','monthly:promo-1','dish:gohan','pizza:napolitana'])assert.equal(f.validSku(sku),true);});
+test('SKU de otra clase, HTML o ruta no aceptados',()=>{for(const sku of ['ingredient:test','extra:../soya','extra:<img>','extra:','extra:SOYA'])assert.equal(f.validSku(sku),false);});
+test('Original reconocido sin consultas de escritura',async()=>{assert.equal(await f.productExists({query:()=>{throw Error('no debe consultar')}},'arica','extra:soya'),true);});
+test('Producto custom requiere registro de la misma sucursal',async()=>{const db={query:async(q,[branch,sku])=>branch==='serena'&&sku==='extra:custom-42'?[{sku}]:[]};assert.equal(await f.productExists(db,'serena','extra:custom-42',{}),true);assert.equal(await f.productExists(db,'arica','extra:custom-42',{}),false);});
+test('Controles de foto existentes se amplían sin eliminarlos',()=>{const s=fs.readFileSync(path.join(__dirname,'../firebase/uki-carta-precios-admin.js'),'utf8');assert.match(s,/\['monthly','classic','premium','dish','pizza','topping','extra'\].includes\(price.kind\)\)wrap.append\(photoControls\(price\)\)/);});

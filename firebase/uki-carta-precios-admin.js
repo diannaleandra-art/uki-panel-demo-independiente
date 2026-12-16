@@ -8,7 +8,7 @@ const BACKEND=QA_HOST.test(location.hostname)?location.origin:'https://uki-sushi
 const API=BACKEND+'/api/uki-carta-precios-live';
 const STOCK_API=BACKEND+'/api/inventario-turno-live';
 const PHOTO_API=BACKEND+'/api/uki-carta-fotos-live';
-const state={tab:'inventario',branch:'',items:[],photos:{},query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,categorias:[]};
+const state={tab:'inventario',branch:'',items:[],photos:{},query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,adicionalesHabilitados:false,categorias:[]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const peso=n=>'$'+Number(n).toLocaleString('es-CL');
@@ -62,7 +62,7 @@ const pricesPanel=[
  '<details id="ukiPriceAddBox" class="card" style="margin-top:15px">',
  '<summary style="cursor:pointer;font-weight:700">＋ Agregar producto a la carta</summary>',
  '<p class="muted">Aquí agregas un producto para vender, no un ingrediente de inventario. De momento admite pizzas en Regimiento Arica y entradas simples.</p>',
- '<label for="ukiPriceNewKind">Tipo de producto</label><select id="ukiPriceNewKind"><option value="pizza">Pizza</option><option value="dish">Entrada simple</option></select>',
+ '<label for="ukiPriceNewKind">Tipo de producto</label><select id="ukiPriceNewKind"><option value="pizza">Pizza</option><option value="dish">Entrada simple</option><option value="extra" disabled>Salsa o acompañamiento adicional</option><option value="topping" disabled>Topping</option></select>',
  '<div id="ukiPriceNewCategoryBox" hidden><label for="ukiPriceNewCategory">Categoría que creaste (opcional)</label><select id="ukiPriceNewCategory"><option value="">Sin categoría propia</option></select></div>',
  '<label for="ukiPriceNewName">Nombre</label><input id="ukiPriceNewName" maxlength="100" placeholder="Ej. Pizza Cuatro Quesos">',
  '<label for="ukiPriceNewDesc">Descripción / ingredientes</label><textarea id="ukiPriceNewDesc" maxlength="500" rows="2" placeholder="Ingredientes del producto"></textarea>',
@@ -84,7 +84,7 @@ const pricesPanel=[
  '<div><label for="ukiPromoKorokes">Korokes incluidos</label><input id="ukiPromoKorokes" type="number" inputmode="numeric" min="0" max="30" value="0"></div></div>',
  '</div>',
  '<div id="ukiPromoComboSauceBox"><label for="ukiPromoComboSauce">Salsa incluida</label><select id="ukiPromoComboSauce"><option value="0">Sin salsa incluida</option><option value="1">1 salsa · el cliente elige soya o teriyaki</option></select></div>',
- '<label for="ukiPromoPayment">Medios de pago</label><select id="ukiPromoPayment"><option value="normal">Efectivo y transferencia</option><option value="edenred">Solo Edenred</option><option value="todos">Efectivo, transferencia, tarjetas y Edenred</option></select>',
+ '<label for="ukiPromoPayment">Medios de pago</label><select id="ukiPromoPayment"><option value="normal">Efectivo y transferencia</option><option value="edenred">Solo Edenred</option><option value="todos">Todos los medios disponibles</option><option value="personalizado">Elegir medios</option></select>',
  '<label for="ukiPromoPrice">Precio de venta ($)</label><input id="ukiPromoPrice" type="number" inputmode="numeric" min="1" max="1000000" placeholder="16000">',
  '<label for="ukiPromoPhoto">Foto real o banner de la promoción</label><input id="ukiPromoPhoto" type="file" accept="image/*">',
  '<p class="muted">Si falla la fotografía, la promoción queda como borrador NO visible para clientes.</p>',
@@ -229,15 +229,44 @@ function photoControls(price){
  }
  return wrap;
 }
+const mediosDisponiblesPromo=[['efectivo','Efectivo'],['transferencia','Transferencia'],['debito','Débito · solo retiro o consumo'],['edenred','Edenred']];
 function mediosPromo(valor){
- return valor==='edenred'?['edenred']:valor==='todos'?
-  ['efectivo','transferencia','debito','credito','edenred']:['efectivo','transferencia'];
+ return valor==='edenred'?['edenred']:valor==='todos'?mediosDisponiblesPromo.map(([k])=>k):valor==='normal'?['efectivo','transferencia']:[];
 }
 function modoMediosPromo(pagos){
  const p=Array.isArray(pagos)?pagos:[];
- if(p.length===1&&p[0]==='edenred')return 'edenred';
- if(p.length>2)return 'todos';
- return 'normal';
+ for(const preset of ['normal','edenred','todos']){
+  const selected=mediosPromo(preset),known=p.filter(k=>k!=='credito');
+  if(known.length===selected.length&&selected.every(k=>known.includes(k)))return preset;
+ }
+ return 'personalizado';
+}
+function conectarMediosPromo(select,pagos){
+ const original=Array.isArray(pagos)?[...pagos]:mediosPromo('normal');
+ const box=document.createElement('fieldset');box.style.cssText='margin:8px 0;display:grid;gap:8px;border:1px solid #ead6c4;border-radius:9px;padding:10px';
+ const legend=document.createElement('legend');legend.textContent='Medios permitidos por la promoción';box.append(legend);
+ const inputs=new Map();let edited=false;
+ for(const [k,n] of mediosDisponiblesPromo){
+  const label=document.createElement('label'),check=document.createElement('input');
+  check.type='checkbox';check.checked=original.includes(k);check.style.cssText='width:auto;min-height:0;margin-right:8px';
+  label.style.cssText='display:flex;align-items:center';label.append(check,document.createTextNode(n));inputs.set(k,check);box.append(label);
+  check.onchange=()=>{edited=true;select.value='personalizado';};
+ }
+ if(original.includes('credito')){
+  const note=document.createElement('p');note.className='mini-help';note.textContent='La configuración anterior incluye crédito, pero la carta todavía no lo ofrece. Se conserva al editar otros datos.';box.append(note);
+ }
+ select.value=modoMediosPromo(original);
+ select.onchange=()=>{
+  if(select.value==='personalizado')return;
+  edited=true;const list=mediosPromo(select.value);for(const [k,check] of inputs)check.checked=list.includes(k);
+ };
+ const anchor=select.parentElement?.tagName==='LABEL'?select.parentElement:select;anchor.insertAdjacentElement('afterend',box);
+ return ()=>edited?[...inputs].filter(([,check])=>check.checked).map(([k])=>k):[...original];
+}
+function desajustePiezasPromo(p){
+ if(p.promoType!=='sushi')return '';
+ const m=String(p.name||'').match(/\b(\d{1,3})\s*(?:piezas|pzas)\b/i),size=Number(p.rollCount)*Number(p.piecesPerRoll);
+ return m&&Number.isSafeInteger(size)&&size!==Number(m[1])?'El nombre indica '+m[1]+' piezas, pero el armado suma '+size+'. Revisa los rolls y piezas por roll.':'';
 }
 function numeroPromo(id){return Number($(id)?.value);}
 function tipoPromoSeleccionado(){return $('ukiPromoType')?.value||'sushi';}
@@ -264,7 +293,9 @@ async function crearPromo(){
   description:String($('ukiPromoDescription')?.value||'').trim(),
   price:numeroPromo('ukiPromoPrice'),rollCount:numeroPromo('ukiPromoRollCount'),
   piecesPerRoll:numeroPromo('ukiPromoPiecesPerRoll'),sauceCount:promoType==='sushi'?numeroPromo('ukiPromoSauces'):numeroPromo('ukiPromoComboSauce'),
-  korokes:numeroPromo('ukiPromoKorokes'),payments:mediosPromo($('ukiPromoPayment')?.value)};
+  korokes:numeroPromo('ukiPromoKorokes'),payments:$('ukiPromoPayment')?.ukiReadPayments?.()||mediosPromo($('ukiPromoPayment')?.value)};
+ const mismatch=desajustePiezasPromo(p);if(mismatch){info('ukiPriceMessage',mismatch);return;}
+ if(!p.payments.some(k=>mediosDisponiblesPromo.some(([id])=>id===k))){info('ukiPriceMessage','Selecciona al menos un medio de pago disponible.');return;}
  if(!p.name||!file){info('ukiPriceMessage','Agrega nombre y una fotografía real para la promoción.');return;}
  if((promoType==='sushi'&&(p.rollCount<1||p.rollCount>20||![10,12].includes(p.piecesPerRoll)))||
    !Number.isSafeInteger(p.price)||p.price<1||!['sushi','gohan','pizza','combo'].includes(promoType)||
@@ -293,6 +324,7 @@ async function crearPromo(){
  }
 }
 function visibilityControl(price){
+ const chosen=state.branch;
  const button=document.createElement('button');button.type='button';button.className='sm';
  button.style.cssText=price.visible===false?'border:1px solid #61a18b;color:#176d48':'border:1px solid #bb7060;color:#973729';
  const esPromoDelMes=price.kind==='monthly'&&price.custom;
@@ -301,20 +333,20 @@ function visibilityControl(price){
   (estado==='Borrador'?'✓ Publicar promoción':estado==='Retirada'?'↩ Volver a publicar promoción':'🗑 Eliminar promoción de la carta'):
   (price.visible===false?'↩ Restaurar en carta':'🗑 Retirar de carta');
  button.onclick=async()=>{
-  if(state.busy)return;
+  if(state.busy||branch()!==chosen||state.branch!==chosen||!button.isConnected)return;
   if(price.visible!==false){
    const pregunta=esPromoDelMes?
     '¿Eliminar la promoción «'+price.name+'» de la carta de '+(state.branch==='arica'?'Regimiento Arica':'La Serena')+' ahora? Ya no la podrán elegir los clientes. Los pedidos anteriores se conservan.':
     '¿Retirar «'+price.name+'» de la carta de esta sucursal? No se borrarán sus pedidos, precios históricos ni timbres.';
    if(!window.confirm(pregunta))return;
   }
-  const chosen=state.branch,action=price.visible===false?
+  const action=price.visible===false?
    (esPromoDelMes&&estado==='Borrador'?'publicar-promocion':'restaurar-producto'):'retirar-producto';
   state.busy=true;button.disabled=true;
   try{
    await request(API,action,{sku:price.sku,expected_version:price.version,
     expected_visibility_version:price.visibilityVersion},chosen);
-   state.busy=false;await loadPrices(true);
+   state.busy=false;if(chosen!==branch())return;await loadPrices(true);
    info('ukiPriceMessage',esPromoDelMes?
     (action==='retirar-producto'?'✓ Promoción retirada de la carta de esta sucursal. Ya no aparece a los clientes.':
      estado==='Borrador'?'✓ Promoción publicada por primera vez en esta sucursal.':'✓ Promoción publicada nuevamente en esta sucursal.'):
@@ -325,6 +357,7 @@ function visibilityControl(price){
  return button;
 }
 function promoEditor(price){
+ const chosen=state.branch;
  const details=document.createElement('details');details.style.cssText='width:100%;padding:8px 0';
  const summary=document.createElement('summary');summary.textContent='Editar promoción y su armado';details.append(summary);
  const form=document.createElement('div');form.style.cssText='display:grid;gap:8px;margin-top:10px';
@@ -356,24 +389,64 @@ function promoEditor(price){
  const label=document.createElement('label');label.textContent='Piezas por roll';
  const per=document.createElement('select');for(const n of [12,10])per.add(new Option(n+' piezas',String(n)));per.value=String(price.config?.piecesPerRoll||12);label.append(per);form.append(label);
  const paylabel=document.createElement('label');paylabel.textContent='Medios de pago';
- const pay=document.createElement('select');for(const [id,title] of [['normal','Efectivo y transferencia'],['edenred','Solo Edenred'],['todos','Todos los medios']])pay.add(new Option(title,id));
- pay.value=modoMediosPromo(price.config?.payments);paylabel.append(pay);form.append(paylabel);
+ const pay=document.createElement('select');for(const [id,title] of [['normal','Efectivo y transferencia'],['edenred','Solo Edenred'],['todos','Todos los medios disponibles'],['personalizado','Elegir medios']])pay.add(new Option(title,id));
+ paylabel.append(pay);form.append(paylabel);const readPayments=conectarMediosPromo(pay,price.config?.payments);
  tipo.onchange=syncEditor;
  const save=document.createElement('button');save.type='button';save.className='sm ok';save.textContent='Guardar cambios de promoción';
  save.onclick=async()=>{
-  if(state.busy)return;
-  const chosen=state.branch;state.busy=true;save.disabled=true;
+  if(state.busy||branch()!==chosen||state.branch!==chosen||!details.isConnected)return;
+  const item={name:name.value,description:description.value,price:Number(amount.value),
+   promoType:tipo.value,customizable:tipo.value==='sushi',
+   rollCount:Number(rolls.value),piecesPerRoll:Number(per.value),sauceCount:Number(sauces.value),
+   korokes:Number(korokes.value),payments:readPayments()};
+  const mismatch=desajustePiezasPromo(item);if(mismatch){info('ukiPriceMessage',mismatch);return;}
+  if(!item.payments.some(k=>mediosDisponiblesPromo.some(([id])=>id===k))){info('ukiPriceMessage','Selecciona al menos un medio de pago disponible.');return;}
+  state.busy=true;save.disabled=true;
   try{
-   const item={name:name.value,description:description.value,price:Number(amount.value),
-    promoType:tipo.value,customizable:tipo.value==='sushi',
-    rollCount:Number(rolls.value),piecesPerRoll:Number(per.value),sauceCount:Number(sauces.value),
-    korokes:Number(korokes.value),payments:mediosPromo(pay.value)};
    await request(API,'editar-promocion',{sku:price.sku,expected_version:price.version,item},chosen);
-   state.busy=false;await loadPrices(true);info('ukiPriceMessage','✓ Promoción actualizada para esta sucursal.');
+   state.busy=false;if(chosen!==branch())return;await loadPrices(true);info('ukiPriceMessage','✓ Promoción actualizada para esta sucursal.');
   }catch(e){info('ukiPriceMessage','No se guardó: '+String(e.message))}
   finally{state.busy=false;save.disabled=false}
  };form.append(save);syncEditor();
  details.append(form);return details;
+}
+function armadoOriginalEditor(price){
+ const chosen=state.branch,details=document.createElement('details'),head=document.createElement('summary');
+ head.textContent='Editar armado original de la promoción';details.append(head);
+ const help=document.createElement('p');help.className='mini-help';help.textContent='Conserva el código, precio, proteínas y envolturas. El nombre debe indicar las piezas totales; las cantidades se muestran automáticamente. Revisa también la fotografía y el banner.';details.append(help);
+ const form=document.createElement('div');form.style.cssText='display:grid;gap:8px;padding-top:8px';
+ const field=(label,value,type='text',min,max)=>{
+  const wrap=document.createElement('label');wrap.textContent=label;
+  const inp=document.createElement('input');inp.type=type;inp.value=String(value??'');
+  if(type==='number'){inp.inputMode='numeric';inp.min=String(min);inp.max=String(max);}
+  wrap.append(inp);form.append(wrap);return inp;
+ };
+ const c=price.config||{},name=field('Nombre de la promoción',price.name),description=field('Descripción adicional (sin cantidades)',price.armadoOriginal?price.description:''),rolls=field('Rolls',c.rollCount,'number',1,20),sauces=field('Salsas incluidas',c.sauceCount,'number',0,20),korokes=field('Korokes incluidos',c.korokes,'number',0,30);
+ name.maxLength=90;description.maxLength=500;
+ const label=document.createElement('label');label.textContent='Piezas por roll';const per=document.createElement('select');for(const n of [12,10])per.add(new Option(n+' piezas',String(n)));per.value=String(c.piecesPerRoll);label.append(per);form.append(label);
+ const sum=document.createElement('p');sum.className='mini-help';form.append(sum);
+ const calc=()=>{sum.textContent=Number(rolls.value)+' rolls × '+per.value+' piezas = '+Number(rolls.value)*Number(per.value)+' piezas.';};
+ rolls.oninput=per.onchange=calc;calc();
+ const pl=document.createElement('label');pl.textContent='Medios de pago';const pay=document.createElement('select');for(const [id,title] of [['normal','Efectivo y transferencia'],['edenred','Solo Edenred'],['todos','Todos los medios disponibles'],['personalizado','Elegir medios']])pay.add(new Option(title,id));pl.append(pay);form.append(pl);const readPayments=conectarMediosPromo(pay,c.payments);
+ const confirmLabel=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.style.cssText='width:auto;margin-right:8px';confirmLabel.append(check,document.createTextNode('Revisé que el nombre y la fotografía correspondan a la promoción.'));form.append(confirmLabel);
+ const save=document.createElement('button');save.type='button';save.className='sm ok';save.textContent='Guardar armado en esta carta';
+ const restore=document.createElement('button');restore.type='button';restore.className='sm';restore.textContent='Restaurar armado original';restore.hidden=!price.armadoOriginal;
+ const act=async(action)=>{
+  if(state.busy||chosen!==branch()||chosen!==state.branch||!details.isConnected)return;
+  if(!check.checked){info('ukiPriceMessage','Confirma que revisaste el nombre y la foto antes de guardar.');return;}
+  if(action==='restaurar-armado-original'&&!window.confirm('¿Restaurar el armado y texto anteriores de esta promoción? Revisa que la foto corresponda. Los pedidos guardados se conservan.'))return;
+  const item={name:name.value.trim(),description:description.value.trim(),promoType:'sushi',rollCount:Number(rolls.value),piecesPerRoll:Number(per.value),sauceCount:Number(sauces.value),korokes:Number(korokes.value),payments:readPayments()};
+  if(action==='editar-armado-original'){
+   const m=desajustePiezasPromo(item);if(m){info('ukiPriceMessage',m);return;}
+  }
+  state.busy=true;save.disabled=restore.disabled=true;
+  try{
+   await request(API,action,{sku:price.sku,expected_armado_version:price.armadoVersion,fotoRevisada:true,...(action==='editar-armado-original'?{item}:{})},chosen);
+   state.busy=false;if(chosen!==branch())return;await loadPrices(true);info('ukiPriceMessage','✓ Armado actualizado en esta sucursal. Los pedidos anteriores se conservan.');
+  }catch(e){if(chosen===branch())info('ukiPriceMessage','No se guardó: '+String(e.message||e));}
+  finally{state.busy=false;save.disabled=restore.disabled=false;}
+ };
+ save.onclick=()=>void act('editar-armado-original');restore.onclick=()=>void act('restaurar-armado-original');form.append(save,restore);details.append(form);return details;
 }
 function extraProducto(precio){
  const box=document.createElement('details');box.style.cssText='width:100%;border:1px solid #ead6c4;padding:10px;border-radius:11px';
@@ -690,16 +763,16 @@ async function crearCategoria(){
 }
 
 function eliminarProductoControl(price){
- if(!state.categoriasDescuentosHabilitados||!price?.custom||
-    price.visible!==false||!['dish','pizza','monthly'].includes(price.kind))return null;
+ if(!state.categoriasDescuentosHabilitados||!price?.custom||price.visible!==false||
+    !(['dish','pizza','monthly'].includes(price.kind)||(state.adicionalesHabilitados&&['extra','topping'].includes(price.kind))))return null;
+ const selected=state.branch;
  const button=document.createElement('button');
  button.type='button';button.className='sm';
  button.textContent='🗑 Eliminar definitivamente';
  button.style.cssText='display:block;margin:12px 0 0;border:1.5px solid #bc6358;color:#98372e;background:#fff5f1;font-weight:800';
  button.setAttribute('aria-label','Eliminar definitivamente '+price.name+' solo de esta sucursal');
  button.onclick=async()=>{
-  if(state.busy)return;
-  const selected=state.branch;
+  if(state.busy||branch()!==selected||state.branch!==selected||!button.isConnected)return;
   const local=selected==='arica'?'Regimiento Arica':'La Serena';
   if(!window.confirm('¿Eliminar DEFINITIVAMENTE «'+price.name+'» de '+local+'?\n\nSe borrará de la lista del panel y de la carta. No se podrá restaurar. Los pedidos, ventas y cierres anteriores se conservan.'))return;
   state.busy=true;button.disabled=true;
@@ -716,6 +789,32 @@ function eliminarProductoControl(price){
   finally{state.busy=false;button.disabled=false;}
  };
  return button;
+}
+function textoOriginalControl(price){
+ const details=document.createElement('details'),chosen=state.branch;
+ const title=document.createElement('summary');title.textContent=price.kind==='topping'?'Editar nombre':'Editar nombre y descripción';details.append(title);
+ const help=document.createElement('p');help.className='mini-help';
+ help.textContent='Cambia solo el texto visible de la carta. Se conservan el producto, su armado, precio y pedidos anteriores.';details.append(help);
+ const name=document.createElement('input');name.value=price.name;name.maxLength=90;name.setAttribute('aria-label','Nombre comercial');
+ const desc=document.createElement('textarea');desc.value=price.description||'';desc.maxLength=500;desc.rows=3;desc.setAttribute('aria-label','Descripción comercial');
+ const save=document.createElement('button');save.type='button';save.className='sm';save.textContent='Guardar texto';
+ const restore=document.createElement('button');restore.type='button';restore.className='sm';restore.textContent='Restaurar texto original';restore.hidden=!price.textoOriginal;
+ const act=async(action)=>{
+  if(state.busy||branch()!==chosen||state.branch!==chosen||!details.isConnected)return;
+  const value=name.value.trim(),description=price.kind==='topping'?'':desc.value.trim();
+  if(action==='editar-texto-original'&&(value.length<2||value.length>90||description.length>500)){info('ukiPriceMessage','Revisa el nombre y la descripción.');return;}
+  if(action==='restaurar-texto-original'&&!window.confirm('¿Restaurar el nombre y descripción originales? Los precios y recetas se conservan.'))return;
+  state.busy=true;save.disabled=restore.disabled=true;
+  try{
+   await request(API,action,{sku:price.sku,expected_text_version:price.textoVersion,...(action==='editar-texto-original'?{name:value,description}:{})},chosen);
+   if(chosen!==branch())return;
+   state.busy=false;await loadPrices(true);
+   info('ukiPriceMessage',action==='editar-texto-original'?'✓ Texto comercial guardado.':'✓ Texto original restaurado.');
+  }catch(e){if(chosen===branch())info('ukiPriceMessage','No se guardó: '+String(e.message));}
+  finally{state.busy=false;save.disabled=restore.disabled=false;}
+ };
+ save.onclick=()=>void act('editar-texto-original');restore.onclick=()=>void act('restaurar-texto-original');
+ details.append(name);if(price.kind!=='topping')details.append(desc);details.append(save,restore);return details;
 }
 function line(price,ocultarRetiro=false){
  const wrap=document.createElement('article');wrap.className='uki-producto-edicion-card';
@@ -781,7 +880,9 @@ function line(price,ocultarRetiro=false){
  priceSection.append(priceLabel,save);
  wrap.append(summary,priceSection);
  if(state.categoriasDescuentosHabilitados)wrap.append(extraProducto(price));
- if(['monthly','classic','premium','dish','pizza'].includes(price.kind))wrap.append(photoControls(price));
+ if(['monthly','classic','premium','dish','pizza','topping','extra'].includes(price.kind))wrap.append(photoControls(price));
+ if(price.textoEditable===true&&!price.custom)wrap.append(textoOriginalControl(price));
+ if(price.armadoEditable===true&&!price.custom)wrap.append(armadoOriginalEditor(price));
  if(price.custom&&price.kind!=='monthly'){
   const details=document.createElement('details');details.style.cssText='width:100%;padding:7px 0 0';
   const title=document.createElement('summary');title.textContent='Editar nombre y descripción';details.append(title);
@@ -886,6 +987,7 @@ function renderPromoResumen(){
    if(state.promocionesHabilitadas){
     const visibility=visibilityControl(promo);
     visibility.style.marginTop='12px';body.append(visibility);
+    const eliminar=eliminarProductoControl(promo);if(eliminar)body.append(eliminar);
    }else{
     const note=document.createElement('p');note.className='mini-help';
     note.textContent='La edición de promociones nuevas estará disponible cuando se publique el panel junto con la carta.';
@@ -910,7 +1012,7 @@ function renderPrices(){
   state.group.startsWith('propia:')?x.categoriaSlug===state.group.slice(7):x.kind===state.group)&&
   (!query||(x.name+' '+x.sku+' '+(x.categoriaNombre||'')).normalize('NFD')
    .replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(query)));
- const title=document.createElement('p');title.className='muted';title.textContent=filtered.length+' productos encontrados';target.append(title);
+ const title=document.createElement('p');title.className='muted';title.textContent='Productos de '+(state.branch==='arica'?'Uki Regimiento Arica':'Uki La Serena')+' · '+filtered.length+' encontrados';target.append(title);
  for(const item of filtered)target.append(line(item));
  if(!filtered.length){
   const p=document.createElement('p');p.textContent=query&&state.group!=='all'?
@@ -932,6 +1034,7 @@ async function loadPrices(force=false){
   state.items=Array.isArray(data.items)?data.items:[];
   state.promocionesHabilitadas=data.promocionesHabilitadas===true;
   state.categoriasDescuentosHabilitados=data.categoriasDescuentosHabilitados===true;
+  state.adicionalesHabilitados=data.adicionalesHabilitados===true;
   state.categorias=Array.isArray(data.categorias)?data.categorias:[];
   renderCategories();
   const promoBox=$('ukiPromoAddBox');if(promoBox){promoBox.hidden=!state.promocionesHabilitadas;
@@ -943,7 +1046,9 @@ async function loadPrices(force=false){
   info('ukiPriceMessage','No se pudo consultar: '+String(e.message));}
  const pizza=$('ukiPriceNewKind');
  if(pizza){const option=pizza.querySelector('option[value="pizza"]');if(option)option.disabled=selected!=='arica';
-  if(selected!=='arica'&&pizza.value==='pizza')pizza.value='dish';}
+  if(selected!=='arica'&&pizza.value==='pizza')pizza.value='dish';
+  for(const k of ['extra','topping']){const opt=pizza.querySelector('option[value="'+k+'"]');if(opt)opt.disabled=!state.adicionalesHabilitados;}
+  if(!state.adicionalesHabilitados&&['extra','topping'].includes(pizza.value))pizza.value='dish';}
 }
 async function create(){
  const selectedBranch=branch();
@@ -960,7 +1065,7 @@ async function create(){
  state.busy=true;$('ukiPriceCreate').disabled=true;info('ukiPriceMessage','Agregando producto…');
  let created=false,categoryError='';
  try{
-  const result=await request(API,'crear-producto',{item:{kind,group:kind==='pizza'?'pizzas':'entradas',name,description,price}},selectedBranch);
+  const result=await request(API,'crear-producto',{item:{kind,group:({pizza:'pizzas',dish:'entradas',extra:'salsas',topping:'fusion'})[kind],name,description,price}},selectedBranch);
   created=true;
   if(categoriaSlug){
    try{await request(API,'asignar-categoria',{sku:result.item.sku,categoriaSlug},selectedBranch);}
@@ -1178,6 +1283,7 @@ function mount(){
  $('ukiPriceCreate').onclick=()=>void create();
  $('ukiCategoryCreate').onclick=()=>void crearCategoria();
  $('ukiPromoCreate').onclick=()=>void crearPromo();
+ const pay=$('ukiPromoPayment');if(pay&&!pay.ukiReadPayments)pay.ukiReadPayments=conectarMediosPromo(pay,mediosPromo(pay.value));
  $('ukiPromoType').onchange=mostrarTipoPromo;mostrarTipoPromo();
  for(const id of ['ukiPromoRollCount','ukiPromoPiecesPerRoll'])
    $(id).oninput=actualizaPiezasPromo;

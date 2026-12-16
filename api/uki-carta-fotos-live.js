@@ -10,7 +10,7 @@ const QA_REF_ETAPA2='integracion/uki-promociones-ingredientes-seguros-qa-2026110
 const promocionesHabilitadas=env=>env.UKI_PROMOS_VISIBILIDAD_ENABLED==='true';
 const enabled=env=>(env.VERCEL_ENV==='production'&&env.UKI_INGREDIENTES_ARMADO_ENABLED==='true')||
  (env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF===QA_REF_ETAPA2&&env.UKI_INVENTARIO_QA_ENABLED==='true');
-const KINDS=new Set(['classic','premium','monthly','pizza','dish','topping']);
+const KINDS=new Set(['classic','premium','monthly','pizza','dish','topping','extra']);
 const sameQAOrigin=(origin,env=process.env)=>enabled(env)&&env.VERCEL_ENV==='preview'&&
  !!env.VERCEL_URL&&origin==='https://'+env.VERCEL_URL;
 // La carta de prueba solo puede LEER fotos, nunca modificarlas: POST sigue

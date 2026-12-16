@@ -19,6 +19,7 @@ const createCaja = ({suc='Uki La Serena', compartida=true, pedidos=[], apps={}}=
   ukiPagoDeliveryDesglose:()=>({total:0,efectivo:0}),
   ukiCobroPendiente:p=>p.ajusteCobroPendiente,
   ukiCobroFisicoPedido:p=>p.ajusteCobroPendiente?.recibido||p.cobros||{},
+  ukiReferenciaConCarta:p=>String(p.id||""),
   ukiMarcaPedidoRomo:p=>suc==='Uki La Serena'&&p?.marcaCarta==='romo'
  };
  vm.createContext(contexto);
@@ -41,7 +42,7 @@ test('reconcilia la venta con la caja única sin duplicar cobros ni asignar apps
   ]
  });
  const t=ctx.totales(), d=JSON.parse(JSON.stringify(t.ventasPorMarca));
- assert.deepEqual(d,{version:1,romo:{cobrado:13500,pagados:1,porCobrar:2},uki:{cobrado:7000,pagados:1,porCobrar:0},appsSinMarca:4700});
+ assert.deepEqual(d,{version:1,romo:{cobrado:13500,pagados:1,porCobrar:2,medios:{Efectivo:10500,Transferencia:3000,'Débito':0,'Uber Eats':0,Otros:0}},uki:{cobrado:7000,pagados:1,porCobrar:0,medios:{Efectivo:0,Transferencia:0,'Débito':7000,'Uber Eats':0,Otros:0}},appsSinMarca:4700,mediosAppsSinMarca:{Efectivo:0,Transferencia:0,'Débito':0,'Uber Eats':4200,Otros:500}});
  assert.equal(t.totalMedios,25200);
  assert.equal(t.totalMedios,d.romo.cobrado+d.uki.cobrado+d.appsSinMarca);
  assert.equal(t.efectivoCaja,10500);
@@ -60,9 +61,9 @@ test('compila el panel y conserva el desglose en la vista, guardado, historial y
  for(const [,attrs,js] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)){
   if(js.trim()&&!/type=["']module["']/i.test(attrs))new vm.Script(js);
  }
- assert.match(html,/ukiVentasMarcaCierreUI\(t\.ventasPorMarca\)/);
- assert.match(html,/S\.cierres\.push\(\{[\s\S]{0,150}ventasPorMarca:t\.ventasPorMarca/);
- assert.match(html,/ukiVentasMarcaCierreUI\(cierre\.ventasPorMarca,\{guardado:true\}\)/);
+ assert.match(html,/ukiVentasMarcaCierreUI\(t\.ventasPorMarca,\{medios:t\.medios,venta:t\.totalMedios\}\)/);
+ assert.match(html,/\.\.\.\(t\.ventasPorMarca\?\{ventasPorMarca:t\.ventasPorMarca\}:\{\}\)/);
+ assert.match(html,/ukiVentasMarcaCierreUI\(cierre\.ventasPorMarca,\{guardado:true,cierre\}\)/);
  assert.match(html,/ukiVentasMarcaCierreUI\(x\.ventasPorMarca,\{guardado:true,rectificado:/);
  assert.match(html,/VENTAS POR MARCA AL CERRAR/);
  assert.match(html,/seccion\("Ventas por marca al cerrar"\)/);

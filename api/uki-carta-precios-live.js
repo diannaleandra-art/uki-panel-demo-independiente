@@ -25,6 +25,82 @@ const promocionesHabilitadas=(env=process.env)=>
 const categoriasDescuentosHabilitados=(env=process.env)=>
  env.UKI_CATEGORIAS_DESCUENTOS_ENABLED==='true'&&
  (env.VERCEL_ENV==='production'&&env.UKI_INVENTARIO_LIVE_ENABLED==='true'||qa(env));
+const adicionalesHabilitados=(env=process.env)=>promocionesHabilitadas(env)&&categoriasDescuentosHabilitados(env)&&env.UKI_ADICIONALES_PRODUCTOS_ENABLED==='true';
+// Nombres comerciales independientes del SKU y de las recetas, apagados hasta
+// publicar el panel, la carta y el cotizador con la misma configuración.
+const textosHabilitados=(env=process.env)=>promocionesHabilitadas(env)&&env.UKI_TEXTOS_ORIGINALES_ENABLED==='true';
+const tiposTexto=new Set(['dish','pizza','monthly','topping']);
+const textoEditable=i=>!!i&&!i.custom&&tiposTexto.has(i.kind);
+const textoValido=(x,min,max)=>typeof x==='string'&&x.trim().length>=min&&x.trim().length<=max&&!/[\u0000-\u001f*]/.test(x);
+async function textosOriginales(sql,branch,enabled=textosHabilitados()){
+ if(!enabled)return {ready:false,rows:[]};
+ try{return {ready:true,rows:await sql.query('SELECT sku,name,description,active,version FROM public.uki_carta_textos_originales_v1 WHERE branch=$1',[branch])};}
+ catch(ex){if(ex?.code==='42P01')return {ready:false,rows:[]};throw ex;}
+}
+function aplicarTextosOriginales(items,{ready,rows}){
+ const map=new Map(rows.map(x=>[x.sku,x]));
+ return items.map(i=>{
+  if(!textoEditable(i))return i;
+  const row=map.get(i.sku),version=Number(row?.version||0);
+  const valid=!!row&&row.active===true&&textoValido(row.name,2,90)&&textoValido(row.description,0,500)&&Number.isSafeInteger(version)&&version>0;
+  return {...i,baseName:i.name,baseDescription:i.description,textoEditable:ready,textoVersion:version,textoOriginal:valid,
+   ...(valid?{name:row.name,...(i.kind!=='topping'?{description:row.description}:{})}:{})};
+ });
+}
+async function guardarTextoOriginal(sql,branch,entry,body,uid){
+ const version=body.expected_text_version;
+ if(!entry.textoEditable||!Number.isSafeInteger(version)||version<0||version!==entry.textoVersion)return {status:409,error:'Actualiza la lista antes de editar el texto.'};
+ if(body.action==='restaurar-texto-original'){
+  if(!entry.textoOriginal||version<1)return {status:409,error:'No hay texto personalizado para restaurar.'};
+  const rows=await sql.query('UPDATE public.uki_carta_textos_originales_v1 SET active=false,version=version+1,updated_by=$4,updated_at=now() WHERE branch=$1 AND sku=$2 AND version=$3 AND active=true RETURNING sku,version',[branch,entry.sku,version,uid]);
+  return rows.length?{status:200,item:rows[0]}:{status:409,error:'El texto cambió en otro dispositivo.'};
+ }
+ const description=entry.kind==='topping'?'':body.description;
+ if(!textoValido(body.name,2,90)||!textoValido(description,0,500))return {status:400,error:'Revisa el nombre y la descripción.'};
+ if(entry.kind==='monthly'&&entry.config?.size&&desajustePiezasPromo({name:body.name,promoType:'sushi',rollCount:entry.config.rollCount,piecesPerRoll:entry.config.piecesPerRoll||entry.config.size/entry.config.rollCount}))return {status:400,error:'Las piezas del nombre no coinciden con el armado original.'};
+ const rows=await sql.query(`INSERT INTO public.uki_carta_textos_originales_v1(branch,sku,name,description,active,version,updated_by)
+ SELECT $1,$2,$3,$4,true,1,$6 WHERE $5=0 OR EXISTS(SELECT 1 FROM public.uki_carta_textos_originales_v1 WHERE branch=$1 AND sku=$2 AND version=$5)
+ ON CONFLICT(branch,sku) DO UPDATE SET name=$3,description=$4,active=true,version=public.uki_carta_textos_originales_v1.version+1,updated_by=$6,updated_at=now()
+ WHERE public.uki_carta_textos_originales_v1.version=$5 RETURNING sku,version`,[branch,entry.sku,body.name.trim(),description.trim(),version,uid]);
+ return rows.length?{status:200,item:rows[0]}:{status:409,error:'El texto cambió en otro dispositivo.'};
+}
+
+const armadoOriginalHabilitado=(env=process.env)=>promocionesHabilitadas(env)&&env.UKI_ARMADO_PROMOS_ORIGINALES_ENABLED==='true';
+async function aplicarArmadosOriginales(sql,branch,items){
+ if(!armadoOriginalHabilitado())return items;
+ const {isOriginalPromo,leerArmadoOriginal}=require('../lib/uki-promo-armado-original-v1.cjs');
+ let rows;
+ try{rows=await sql.query('SELECT sku,data,active,version FROM public.uki_carta_armado_original_v1 WHERE branch=$1',[branch]);}
+ catch(e){if(e?.code==='42P01')return items;throw e;}
+ const map=new Map();
+ for(const r of rows){const row=leerArmadoOriginal(r,branch);if(!row)throw Error('Configuración de armado no válida');map.set(row.sku,row);}
+ return items.map(i=>{
+  if(i.custom||i.kind!=='monthly'||!isOriginalPromo(i.sku)||!i.config?.size)return i;
+  const row=map.get(i.sku),base={...i,baseName:i.baseName??i.name,baseDescription:i.baseDescription??i.description,armadoEditable:true,armadoVersion:row?.version||0,armadoRef:row?.ref||'',armadoOriginal:row?.active===true,textoEditable:false};
+  if(!row?.active)return base;
+  const {name,description,...config}=row.data;
+  return {...base,name,description,textoOriginal:true,config:{...i.config,...config,promoType:'sushi',customizable:true}};
+ });
+}
+async function guardarArmadoOriginal(sql,branch,entry,body,uid){
+ const {validarArmadoOriginal}=require('../lib/uki-promo-armado-original-v1.cjs');
+ const version=body.expected_armado_version;
+ if(!entry.armadoEditable||!Number.isSafeInteger(version)||version<0||version!==entry.armadoVersion)return {status:409,error:'Actualiza la promoción antes de guardar.'};
+ if(body.fotoRevisada!==true)return {status:400,error:'Revisa que la foto y el banner correspondan al armado.'};
+ if(body.action==='restaurar-armado-original'){
+  if(!entry.armadoOriginal||version<1)return {status:409,error:'No hay armado personalizado para restaurar.'};
+  const rows=await sql.query('UPDATE public.uki_carta_armado_original_v1 SET active=false,version=version+1,updated_by=$4,updated_at=now() WHERE branch=$1 AND sku=$2 AND version=$3 AND active=true RETURNING sku,version',[branch,entry.sku,version,uid]);
+  return rows.length?{status:200,item:rows[0]}:{status:409,error:'El armado cambió en otro dispositivo.'};
+ }
+ const data=validarArmadoOriginal(body.item);
+ if(!data)return {status:400,error:'Revisa las cantidades del título, armado, descripción y medios de pago.'};
+ const params=[branch,entry.sku,JSON.stringify(data),version,uid];
+ const rows=version===0?
+  await sql.query('INSERT INTO public.uki_carta_armado_original_v1(branch,sku,data,active,version,updated_by) VALUES($1,$2,$3::jsonb,true,1,$4) ON CONFLICT(branch,sku) DO NOTHING RETURNING sku,version',[branch,entry.sku,params[2],uid]):
+  await sql.query('UPDATE public.uki_carta_armado_original_v1 SET data=$3::jsonb,active=true,version=version+1,updated_by=$5,updated_at=now() WHERE branch=$1 AND sku=$2 AND version=$4 RETURNING sku,version',params);
+ return rows.length?{status:200,item:rows[0]}:{status:409,error:'El armado cambió en otro dispositivo.'};
+}
+
 const qaMenuAllowed=(origin,env=process.env)=>qa(env)&&
  /^https:\/\/uki-sushi-pedidos-[a-z0-9-]+-diannaleandra-7046\.vercel\.app$/.test(origin);
 const originAllowed=(origin,env=process.env)=>ALLOWED.has(origin)||
@@ -53,10 +129,20 @@ function goodText(value,max=100){return typeof value==='string'&&value.trim().le
 function getSKU(kind,name){return kind+':'+String(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,62)+'-'+randomUUID().slice(0,8);}
 function validNew(input,branch){
  if(!input||typeof input!=='object'||Array.isArray(input))return null;
- const kind=input.kind==='pizza'?'pizza':input.kind==='dish'?'dish':null;
- if(!kind||kind==='pizza'&&branch!=='arica'||input.group!==(kind==='pizza'?'pizzas':'entradas'))return null;
+ const kind=['pizza','dish','extra','topping'].includes(input.kind)?input.kind:null;
+ const groups={pizza:'pizzas',dish:'entradas',extra:'salsas',topping:'fusion'};
+ if(!kind||kind==='pizza'&&branch!=='arica'||input.group!==groups[kind])return null;
  if(!goodText(input.name)||!goodPrice(input.price)||typeof input.description!=='string'||input.description.length>500)return null;
+ if(['extra','topping'].includes(kind)&&!nombreAdicionalValido(input.name))return null;
  return {kind,group:input.group,name:input.name.trim(),description:input.description.trim(),price:input.price};
+}
+const slugNombre=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70);
+function nombreAdicionalValido(name){return goodText(name,70)&&!/[\r\n\u0000-\u001f*]/.test(name)&&!!slugNombre(name)&&!['__proto__','constructor','prototype','toString','valueOf','hasOwnProperty'].includes(name.trim());}
+function nombreAdicionalDuplicado(items,kind,name,sku=''){const normalized=slugNombre(name);return items.some(x=>x.kind===kind&&x.sku!==sku&&(slugNombre(x.name)===normalized||(kind==='extra'&&!x.custom&&slugNombre(x.name.replace(/ adicional$/i,''))===normalized)));}
+function desajustePiezasPromo(p){
+ if(p?.promoType!=='sushi')return false;
+ const m=String(p.name||'').match(/\b(\d{1,3})\s*(?:piezas|pzas)\b/i),size=Number(p.rollCount)*Number(p.piecesPerRoll);
+ return !!m&&Number.isSafeInteger(size)&&size!==Number(m[1]);
 }
 function validPromo(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||!goodText(input.name)||
@@ -75,7 +161,7 @@ function validPromo(input){
    return null;
  const allowed=new Set(['efectivo','transferencia','debito','credito','edenred']);
  const payments=Array.isArray(input.payments)?[...new Set(input.payments)]:[];
- if(payments.length<1||payments.length>5||payments.some(v=>!allowed.has(v)))return null;
+ if(payments.length<1||payments.length>5||payments.some(v=>!allowed.has(v))||!payments.some(v=>v!=='credito'))return null;
  return {name:input.name.trim(),description:input.description.trim(),price:input.price,
   rollCount:count,piecesPerRoll:per,sauceCount:sauce,korokes,payments,
   promoType,customizable:isSushi?true:false};
@@ -97,7 +183,7 @@ async function listing(sql,branch,conPromos=promocionesHabilitadas()){
    price:o&&o.price!==null?Number(o.price):i.price,available:o?o.available===true:true,version:o?Number(o.version):0,custom:false,
    ...visibility(i.sku),...(i.kind==='monthly'&&i.config?{config:i.config}:{})};
  });
- return [...normal,...custom.map(x=>({sku:x.sku,kind:x.kind,group:x.group_key,name:x.name,
+ const all=[...normal,...custom.map(x=>({sku:x.sku,kind:x.kind,group:x.group_key,name:x.name,
   description:x.description,price:Number(x.price),available:x.available===true,version:Number(x.version),custom:true,
   ...visibility(x.sku)})),...promos.map(x=>({sku:x.sku,kind:'monthly',group:'promos',name:x.name,
    description:x.description,price:Number(x.price),available:x.available===true,
@@ -106,6 +192,8 @@ async function listing(sql,branch,conPromos=promocionesHabilitadas()){
    config:{rollCount:Number(x.roll_count),piecesPerRoll:Number(x.pieces_per_roll),size:Number(x.size),
     sauceCount:Number(x.sauce_count),korokes:Number(x.korokes),payments:x.payments,
     promoType:x.promo_type||'sushi',customizable:x.customizable===true}}))];
+ const items=textosHabilitados()?aplicarTextosOriginales(all,await textosOriginales(sql,branch)):all;
+ return aplicarArmadosOriginales(sql,branch,items);
 }
 // Metadatos aparte: ninguna categoría toca el tipo o armado del producto.
 async function listarConMetadatos(sql,branch,publico=false,activo=categoriasDescuentosHabilitados()){
@@ -173,19 +261,23 @@ async function eliminarCategoria(sql,branch,slug){
  return rows[0]||null;
 }
 // El borrado definitivo requiere un producto propio y antes retirado.
-function eliminable(item){
+function eliminable(item,adicionales=adicionalesHabilitados()){
  return Boolean(item&&item.custom===true&&item.visible===false&&
-  ['pizza','dish','monthly'].includes(item.kind));
+  (['pizza','dish','monthly'].includes(item.kind)||(adicionales&&['extra','topping'].includes(item.kind))));
 }
 // Producto y metadatos se borran en UNA sentencia atómica; no toca ventas,
 // pedidos, timbres, caja, inventario o cierres.
 async function eliminarCustom(sql,branch,item,expectedVersion,expectedVisibilityVersion){
  const esPromo=item.kind==='monthly';
  const tabla=esPromo?'public.uki_carta_promos_custom_v1':'public.uki_carta_productos_custom_v1';
- const guard=esPromo?'visible=FALSE':
-  `EXISTS (SELECT 1 FROM public.uki_carta_visibilidad_v1 v
-            WHERE v.branch=$1 AND v.sku=$2 AND v.visible=FALSE AND v.version=$4)`;
- const query=`WITH eliminado AS (
+ // Bloquear la retirada vigente antes de borrar: si otro administrador
+ // restaura el producto primero, se rechaza el borrado con la versión vieja.
+ const lock=esPromo?'':`vis_retirada AS MATERIALIZED (
+  SELECT sku FROM public.uki_carta_visibilidad_v1
+  WHERE branch=$1 AND sku=$2 AND visible=FALSE AND version=$4 FOR UPDATE
+ ), `;
+ const guard=esPromo?'visible=FALSE':'EXISTS (SELECT 1 FROM vis_retirada)';
+ const query=`WITH ${lock}eliminado AS (
   DELETE FROM ${tabla}
   WHERE branch=$1 AND sku=$2 AND version=$3 AND ${guard}
   RETURNING sku
@@ -218,7 +310,7 @@ async function modifyPrice(sql,branch,item,price,version,uid){
  WHERE $9=0 OR EXISTS (SELECT 1 FROM public.uki_carta_items_v1 WHERE branch=$1 AND sku=$2 AND version=$9)
  ON CONFLICT(branch,sku) DO UPDATE SET price=$7,version=public.uki_carta_items_v1.version+1,updated_by=$8,updated_at=NOW()
  WHERE public.uki_carta_items_v1.version=$9 AND public.uki_carta_items_v1.price IS DISTINCT FROM $7
- RETURNING sku,price,version`,[branch,item.sku,item.kind,item.group,item.name,item.description,price,uid,version]);
+ RETURNING sku,price,version`,[branch,item.sku,item.kind,item.group,item.baseName??item.name,item.baseDescription??item.description,price,uid,version]);
 }
 module.exports=async function(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Origin');
@@ -242,7 +334,7 @@ module.exports=async function(req,res){
    const payload=await listarConMetadatos(sql,branch,true);
    const items=payload.items.filter(i=>nuevos||!i.custom||i.available);
    return res.status(200).json({ok:true,branch,items,promocionesHabilitadas:nuevos,
-    categorias:payload.categorias,categoriasDescuentosHabilitados:payload.categoriasDescuentosHabilitados});
+    categorias:payload.categorias,categoriasDescuentosHabilitados:payload.categoriasDescuentosHabilitados,adicionalesHabilitados:adicionalesHabilitados()});
   }
   if(origin!=='https://diannaleandra-art.github.io'&&!(qa(process.env)&&origin===QA_PANEL)&&!qaOrigin(origin))
    return fail(res,403,'Solo administración');
@@ -252,7 +344,7 @@ module.exports=async function(req,res){
   const action=String(req.body.action||'');
   if(action==='listar'){
    const payload=await listarConMetadatos(sql,branch,false);
-   return res.status(200).json({ok:true,branch,...payload,promocionesHabilitadas:promocionesHabilitadas()});
+   return res.status(200).json({ok:true,branch,...payload,promocionesHabilitadas:promocionesHabilitadas(),adicionalesHabilitados:adicionalesHabilitados()});
   }
   if(['crear-categoria','editar-categoria','eliminar-categoria','asignar-categoria','guardar-descuento'].includes(action)){
    if(!categoriasDescuentosHabilitados())return fail(res,503,'Categorías y descuentos todavía no están activados.');
@@ -320,6 +412,7 @@ module.exports=async function(req,res){
    return fail(res,503,'Promociones aún no habilitadas: falta publicación conjunta de carta y servidor.');
   if(action==='crear-promocion'){
    const p=validPromo(req.body.item);if(!p||p.promoType==='pizza'&&branch==='serena')return fail(res,400,'Revisa el tipo de promoción, sus condiciones y precio.');
+   if(desajustePiezasPromo(p))return fail(res,400,'Las piezas del nombre no coinciden con el armado.');
    const sku=getSKU('monthly',p.name);
    const rows=await sql.query(`INSERT INTO public.uki_carta_promos_custom_v1
     (branch,sku,name,description,price,roll_count,pieces_per_roll,sauce_count,korokes,payments,promo_type,customizable,visible,updated_by)
@@ -330,14 +423,33 @@ module.exports=async function(req,res){
     message:'Promoción creada como borrador. Agrega fotografía para publicarla.'});
   }
   if(action==='crear-producto'){
-   const input=validNew(req.body.item,branch);if(!input)return fail(res,400,'Solo pizzas de Regimiento Arica y entradas simples; revisa nombre y precio');
-   const sku=getSKU(input.kind,input.name);
+   const input=validNew(req.body.item,branch);if(!input)return fail(res,400,'Revisa el tipo de producto, nombre y precio');
+   const adicional=['extra','topping'].includes(input.kind);
+   if(adicional&&!adicionalesHabilitados())return fail(res,503,'La creación de adicionales todavía no está habilitada');
+   if(adicional&&nombreAdicionalDuplicado(await listing(sql,branch),input.kind,input.name))return fail(res,409,'Ya existe un adicional con ese nombre en esta sucursal');
+   const sku=getSKU(input.kind,adicional?input.name.slice(0,45):input.name);
    const rows=await sql.query(`INSERT INTO public.uki_carta_productos_custom_v1
    (branch,sku,kind,group_key,name,description,price,updated_by)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
    RETURNING sku,kind,group_key,name,description,price,available,version`,
    [branch,sku,input.kind,input.group,input.name,input.description,input.price,user.uid]);
    return res.status(201).json({ok:true,branch,item:rows[0]});
+  }
+  if(['editar-armado-original','restaurar-armado-original'].includes(action)){
+   if(!armadoOriginalHabilitado())return fail(res,503,'Edición de armado original todavía no habilitada.');
+   const entry=(await listing(sql,branch)).find(x=>x.sku===req.body.sku);
+   if(!entry?.armadoEditable)return fail(res,400,'Esta referencia conserva su preparación original o el editor no está habilitado.');
+   const result=await guardarArmadoOriginal(sql,branch,entry,req.body,user.uid);
+   return result.item?res.status(result.status).json({ok:true,branch,item:result.item}):fail(res,result.status,result.error);
+  }
+  if(['editar-texto-original','restaurar-texto-original'].includes(action)){
+   if(!textosHabilitados())return fail(res,503,'Edición de textos originales todavía no habilitada.');
+   const item=(await listing(sql,branch)).find(x=>x.sku===req.body.sku);
+   if(!textoEditable(item))return fail(res,400,'Este producto conserva su nombre estructural.');
+   if(item.armadoEditable)return fail(res,409,'Edita el nombre y el armado desde el editor completo de la promoción.');
+   if(!item.textoEditable)return fail(res,503,'La nueva configuración de textos aún no está disponible.');
+   const result=await guardarTextoOriginal(sql,branch,item,req.body,user.uid);
+   return result.item?res.status(result.status).json({ok:true,branch,item:result.item}):fail(res,result.status,result.error);
   }
   if(!['editar-precio','editar-producto','editar-promocion','publicar-promocion','retirar-producto','restaurar-producto','eliminar-producto'].includes(action))return fail(res,400,'Acción no permitida');
   const sku=String(req.body.sku||''),version=req.body.expected_version;
@@ -347,8 +459,9 @@ module.exports=async function(req,res){
   if(action==='eliminar-producto'){
    if(!categoriasDescuentosHabilitados())return fail(res,503,'Eliminación de productos no habilitada.');
    if(!eliminable(entry))return fail(res,409,'Solo puedes eliminar definitivamente productos creados desde el panel y previamente retirados.');
+   if(version!==entry.version)return fail(res,409,'El producto cambió. Actualiza la lista antes de eliminar.');
    const visibility=req.body.expected_visibility_version;
-   if(entry.kind!=='monthly'&&(!Number.isSafeInteger(visibility)||visibility!==entry.visibilityVersion))
+   if(entry.kind!=='monthly'&&(!Number.isSafeInteger(visibility)||visibility<1||visibility!==entry.visibilityVersion))
     return fail(res,409,'La visibilidad cambió. Actualiza la lista antes de eliminar.');
    const deleted=await eliminarCustom(sql,branch,entry,version,visibility);
    if(!deleted.length)return fail(res,409,'El producto cambió o volvió a publicarse. Actualiza la lista.');
@@ -370,6 +483,8 @@ module.exports=async function(req,res){
    if(entry.visible===visible)return fail(res,409,'El producto ya tiene ese estado. Actualiza la lista.');
    // Las promos nuevas se publican solamente con una foto guardada en Neon.
    if(entry.kind==='monthly'&&entry.custom&&visible){
+    if(desajustePiezasPromo({name:entry.name,...entry.config}))return fail(res,409,'Revisa las piezas del nombre y el armado antes de publicar.');
+    if(!entry.config?.payments?.some(v=>['efectivo','transferencia','debito','edenred'].includes(v)))return fail(res,409,'Selecciona un medio de pago disponible antes de publicar.');
     const photo=await sql.query('SELECT 1 FROM public.uki_carta_fotos_v1 WHERE branch=$1 AND sku=$2 LIMIT 1',[branch,sku]);
     if(!photo.length)return fail(res,409,'Primero sube la fotografía de la promoción.');
    }
@@ -382,17 +497,24 @@ module.exports=async function(req,res){
    const visVersion=req.body.expected_visibility_version;
    if(!Number.isSafeInteger(visVersion)||visVersion<0||visVersion!==entry.visibilityVersion)
     return fail(res,409,'Actualiza la lista antes de cambiar su visibilidad.');
-   const changed=await sql.query(`INSERT INTO public.uki_carta_visibilidad_v1
-    (branch,sku,visible,version,updated_by) SELECT $1,$2,$3,1,$5 WHERE $4=0
-    ON CONFLICT(branch,sku) DO UPDATE SET visible=$3,version=public.uki_carta_visibilidad_v1.version+1,updated_by=$5,updated_at=now()
-    WHERE public.uki_carta_visibilidad_v1.version=$4 AND public.uki_carta_visibilidad_v1.visible IS DISTINCT FROM $3
-    RETURNING sku,visible,version`,[branch,sku,visible,visVersion,user.uid]);
+   // Primera retirada crea una fila, cambios posteriores actualizan la
+   // versión vigente. INSERT ... SELECT WHERE version=0 por sí solo nunca
+   // ejecutaba ON CONFLICT cuando la visibilidad ya tenía versión > 0.
+   const changed=visVersion===0?
+    await sql.query(`INSERT INTO public.uki_carta_visibilidad_v1
+     (branch,sku,visible,version,updated_by) VALUES($1,$2,$3,1,$4)
+     ON CONFLICT(branch,sku) DO NOTHING RETURNING sku,visible,version`,[branch,sku,visible,user.uid]):
+    await sql.query(`UPDATE public.uki_carta_visibilidad_v1
+     SET visible=$3,version=version+1,updated_by=$5,updated_at=now()
+     WHERE branch=$1 AND sku=$2 AND version=$4 AND visible IS DISTINCT FROM $3
+     RETURNING sku,visible,version`,[branch,sku,visible,visVersion,user.uid]);
    if(!changed.length)return fail(res,409,'La visibilidad cambió en otro dispositivo. Actualiza y repite.');
    return res.status(200).json({ok:true,branch,item:changed[0]});
   }
   if(action==='editar-promocion'){
    if(!entry.custom||entry.kind!=='monthly')return fail(res,400,'Esta opción es exclusiva de promociones agregadas.');
    const p=validPromo(req.body.item);if(!p||p.promoType==='pizza'&&branch==='serena')return fail(res,400,'Revisa la composición de la promoción.');
+   if(desajustePiezasPromo(p))return fail(res,400,'Las piezas del nombre no coinciden con el armado.');
    const changed=await sql.query(`UPDATE public.uki_carta_promos_custom_v1
      SET name=$3,description=$4,price=$5,roll_count=$6,pieces_per_roll=$7,sauce_count=$8,
        korokes=$9,payments=$10::text[],promo_type=$11,customizable=$12,
@@ -408,6 +530,7 @@ module.exports=async function(req,res){
   else{
    if(!entry.custom||entry.kind==='monthly'||!goodText(req.body.name)||typeof req.body.description!=='string'||req.body.description.length>500)
     return fail(res,400,'Solo se puede renombrar un producto agregado desde aquí');
+   if(['extra','topping'].includes(entry.kind)&&(!nombreAdicionalValido(req.body.name)||nombreAdicionalDuplicado(await listing(sql,branch),entry.kind,req.body.name,sku)))return fail(res,409,'Revisa el nombre: puede estar repetido o no ser válido');
    rows=await sql.query(`UPDATE public.uki_carta_productos_custom_v1 SET name=$3,description=$4,price=$5,
      version=version+1,updated_by=$7,updated_at=NOW()
     WHERE branch=$1 AND sku=$2 AND version=$6
@@ -419,4 +542,4 @@ module.exports=async function(req,res){
  }catch(e){console.error('Carta precios',String(e?.code||e?.name||'error').slice(0,60));
   return fail(res,503,'No se pudo completar la operación. Inventario y caja siguen intactos');}
 };
-module.exports._testing={goodPrice,validNew,validPromo,originAllowed,getSKU,listing,modifyPrice,eliminable,eliminarCustom,promocionesHabilitadas,estadoPromocion,categoriasDescuentosHabilitados,listarConMetadatos,guardarCategoria,renombrarCategoria,eliminarCategoria};
+module.exports._testing={armadoOriginalHabilitado,aplicarArmadosOriginales,guardarArmadoOriginal,desajustePiezasPromo,textosHabilitados,textoEditable,textosOriginales,aplicarTextosOriginales,guardarTextoOriginal,goodPrice,validNew,nombreAdicionalDuplicado,adicionalesHabilitados,validPromo,originAllowed,getSKU,listing,modifyPrice,eliminable,eliminarCustom,promocionesHabilitadas,estadoPromocion,categoriasDescuentosHabilitados,listarConMetadatos,guardarCategoria,renombrarCategoria,eliminarCategoria};

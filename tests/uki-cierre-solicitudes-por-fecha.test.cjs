@@ -58,10 +58,10 @@ test('cierre no bloquea por pendientes del siguiente día y comprueba las de aye
   let dia=turno,consultas=0,lecturasCaja=0;
   const ejecutar=new Function('S','fechaOperativaActual','ukiRomoCajaUnicaActiva',
    'ukiCartaRemotasVerificarCierre','aviso','$','cierreDraft','window','ukiCartaRemotasSucursal',
-   'ukiCartaResumenPendienteCierre','ukiRegistrandoIntentoCierre','ukiCierrePendiente','corteDelDiaMs',fecha+filtros+cierre+'return cerrar;')(
+   'ukiCartaResumenPendienteCierre','ukiCartaConciliarCierreTurno','ukiRegistrandoIntentoCierre','ukiCierrePendiente','corteDelDiaMs',fecha+filtros+cierre+'return cerrar;')(
    S,()=>dia,compartida,async()=>{consultas++;dia=diaDespues;if(error)throw Error('sin conexión');return remotas;},
    x=>avisos.push(x),()=>null,{resp:''},{ukiArchivoComprobarNube:async()=>{lecturasCaja++;return nube;}},
-   ()=>remotasDespues,x=>x,false,null,()=>0);
+   ()=>remotasDespues,x=>x,async()=>false,false,null,()=>0);
   await ejecutar();
   return {mensaje:avisos[0],consultas,lecturasCaja};
  }

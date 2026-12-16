@@ -11,10 +11,10 @@ function scenario(suc,opts={}){
   ukiRenderRemotoLimpio:()=>rendered++};
  const a={resumen:()=>({...status}),revisionRemota:n=>{if(n>status.revision){status.bloqueado=true;status.estado='conflicto'}},
   activar:({rev})=>{status={...status,bloqueado:false,estado:'sincronizado',revision:rev};activated++;}};
- const run=new Function('auto','window','auth','huellaOperativa','cloud','getDocFromServer','doc','db','claveNube','actualizarPresentacionNube','el','msg','actualizarBloqueo','onSnapshot',
+ const run=new Function('auto','window','auth','huellaOperativa','cloud','getDocFromServer','doc','db','claveNube','actualizarPresentacionNube','el','msg','actualizarBloqueo','onSnapshot','ukiCierrePendiente','ukiRegistrandoIntentoCierre',
   'let ocupado=false,revision=null,sucursalCargada=null,desuscribir=null;function dejarDeVigilar(){if(desuscribir)desuscribir();desuscribir=null;}\n'+code+'\nreturn {vigilarRevisiones};')(
   a,w,{currentUser:{uid:'fixture'}},JSON.stringify,{cargar:async()=>{load++;if(opts.mutate)ctx.estado.pedidos.push({id:2});if(opts.other)ctx={suc:'otra',estado:{suc:'otra'}};return {revision:11,estado:{suc,pedidos:[{id:1},{id:3}]}};}},
-  async()=>({exists:()=>true,data:()=>({rev:opts.stale?12:11})}),()=>({}),{},()=> 'fixture',()=>{},()=>({textContent:''}),()=>{},()=>{},(_,__,handler)=>{cb=handler;return ()=>{}});
+  async()=>({exists:()=>true,data:()=>({rev:opts.stale?12:11})}),()=>({}),{},()=> 'fixture',()=>{},()=>({textContent:''}),()=>{},()=>{},(_,__,handler)=>{cb=handler;return ()=>{}},null,false);
  run.vigilarRevisiones(suc);
  return {fire:async()=>{cb({metadata:{fromCache:false,hasPendingWrites:false},exists:()=>true,data:()=>({rev:11})});for(let i=0;i<20;i++)await Promise.resolve();},
   result:()=>({load,applied,activated,rendered,revision:status.revision,blocked:status.bloqueado})};
@@ -29,6 +29,6 @@ for(const suc of ['Uki Regimiento Arica','Uki La Serena']){
 }
 test('No se sustituye la copia local después del cifrado si cambia la sesión o el estado',()=>{
  const section=html.slice(html.indexOf('window.ukiAplicarRemotoLimpio='),html.indexOf('window.ukiRenderRemotoLimpio='));
- assert.match(section,/await cifrarLocal\(/);assert.match(section,/if\(!vigente\(\)\|\|claveSesion!==key\|\|sucursalSesion!==suc\)return false;\s*revisionGuardado\+\+/);
+ assert.match(section,/await cifrarLocal\(/);assert.match(section,/const actual=\(\)=>vigente\(\)&&claveSesion===key&&sucursalSesion===suc&&revisionGuardado===revisionInicial/);assert.match(section,/if\(!actual\(\)\|\|!await copiasLocales\.guardar\([^;]+,actual\)\|\|!actual\(\)\)return false;\s*revisionGuardado\+\+/);
  assert.doesNotMatch(section,/cloud\.guardar|ukiQAOnLocalSaved/);
 });

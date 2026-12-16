@@ -7,7 +7,8 @@ const QA_HOST=/^(?:uki-sushi-inventario|uki-sushi-panel)-[a-z0-9-]+-diannaleandr
 const API=(QA_HOST.test(location.hostname)?location.origin:'https://uki-sushi-inventario.vercel.app')+'/api/uki-ingredientes-armado-live';
 const categories=[['vegetal','Vegetal'],['proteina','Proteína'],['envoltura','Envoltura']];
 const surfaces=[['classic','Sushi clásico'],['premium','Sushi premium'],['monthly','Promos del mes'],['handroll','Handrolls'],['burger','Sushi Burger'],['gohan','Gohan']];
-const state={branch:'',items:[],busy:false,availability:null,check:0};
+const state={branch:'',items:[],overrides:[],originals:null,extraEditor:false,busy:false,availability:null,check:0};
+const contextLabels={...Object.fromEntries(surfaces),burgerExtraProtein:'Sushi Burger · proteína extra',burgerExtraVegetal:'Sushi Burger · vegetal extra'};
 const get=id=>document.getElementById(id);
 const branch=()=>{const selected=get('invBranch')?.value||(typeof S!=='undefined'&&S?.suc==='Uki La Serena'?'serena':typeof S!=='undefined'&&S?.suc==='Uki Regimiento Arica'?'arica':'');return ['arica','serena'].includes(selected)?selected:''};
 function status(message){if(get('ukiIngEstado'))get('ukiIngEstado').textContent=message}
@@ -87,6 +88,7 @@ function getPayload(box){
 async function request(action,fields,chosen=branch()){
  const token=await window.ukiInventarioToken?.();
  if(!token)throw Error('Accede como administradora con Google para gestionar ingredientes.');
+ if(chosen!==branch())throw Error('Cambiaste de sucursal. Actualiza la lista antes de guardar.');
  const r=await fetch(API,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify({...fields,action,branch:chosen}),signal:AbortSignal.timeout(15000)});
@@ -97,17 +99,22 @@ async function request(action,fields,chosen=branch()){
 async function load(){
  if(state.busy||!get('ukiIngLista')||!get('ukiArmadoIngredientes')?.open)return;
  if(state.availability!==true){void checkAvailability(branch());return;}
- const selected=branch();state.branch=selected;state.busy=true;
+ const selected=branch();
+ if(state.branch!==selected){state.items=[];state.overrides=[];state.originals=null;state.extraEditor=false;state.branch=selected;render();}
+ state.busy=true;
  status('Consultando ingredientes de '+(selected==='arica'?'Regimiento Arica':'La Serena')+'…');
  try{
   const data=await request('listar',{},selected);if(selected!==branch())return;
   state.items=Array.isArray(data.items)?data.items:[];
+  state.overrides=data.originalEditorVersion===1&&Array.isArray(data.overrides)?data.overrides:[];
+  state.originals=data.originalEditorVersion===1&&data.originals?data.originals:null;state.extraEditor=data.extraEditorVersion===1;
   render();status('✓ '+state.items.length+' ingrediente(s) configurados en esta sucursal. El stock nunca cambia la disponibilidad.');
  }catch(e){status('No se pudieron consultar ingredientes: '+String(e.message||e));}
  finally{state.busy=false;}
 }
-async function send(action,box,record){
+async function send(action,box,record,renderedBranch=branch()){
  if(state.busy)return;
+ if(renderedBranch!==branch()||state.branch!==branch()){status('Actualiza los ingredientes de la sucursal seleccionada.');return;}
  if(state.availability!==true){status('No se verificó la conexión. Pulsa Actualizar ingredientes e intenta nuevamente.');return;}
  let item;try{item=getPayload(box)}catch(e){status(String(e.message));return}
  const selected=branch();state.busy=true;status('Guardando '+item.name+'…');
@@ -124,8 +131,9 @@ async function send(action,box,record){
  }catch(e){status('No se guardó: '+String(e.message||e))}
  finally{state.busy=false;}
 }
-async function toggleIngredient(record){
+async function toggleIngredient(record,renderedBranch){
  if(state.busy)return;
+ if(renderedBranch!==branch()||state.branch!==branch()){status('Actualiza los ingredientes de la sucursal seleccionada.');return;}
  if(state.availability!==true){status('No se verificó la conexión. Pulsa Actualizar ingredientes e intenta nuevamente.');return;}
  const remove=record.available===true;
  if(!window.confirm(remove?'¿Quitar «'+record.name+'» de los armados de esta sucursal? Los pedidos anteriores se conservan.':'¿Volver a mostrar «'+record.name+'» en los armados?'))return;
@@ -195,10 +203,93 @@ const baseArmado={
  ]
 };
 const skuNombre=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL').trim();
+
+function originalContexts(cat,name){
+ const source=state.originals?.[cat];if(!source)return [];
+ return Object.entries(source).filter(([scope,names])=>Array.isArray(names)&&names.some(n=>skuNombre(n)===skuNombre(name))).map(([scope])=>scope);
+}
+async function originalAction(action,record,renderedBranch){
+ if(state.busy||state.availability!==true||renderedBranch!==branch()||state.branch!==branch())return status('Actualiza la carta de esta sucursal antes de continuar.');
+ state.busy=true;status('Guardando '+record.name+'…');
+ try{await request(action,record,renderedBranch);state.busy=false;if(renderedBranch===branch()){await load();status('✓ Cambio guardado en esta preparación.');}}
+ catch(e){status('No se guardó: '+String(e.message||e));}
+ finally{state.busy=false;}
+}
+function originalEditor(cat,name,target){
+ const contexts=originalContexts(cat,name);if(!contexts.length)return false;
+ const selected=state.branch,details=document.createElement('details');details.className='card';details.style.cssText='padding:10px;margin:8px 0;background:white';
+ const title=document.createElement('summary');title.textContent=name+' · editar recargos';details.append(title);
+ const help=document.createElement('p');help.className='mini-help';help.textContent='Cambia solo la preparación que elijas. Si quitas el ajuste, se recupera su regla anterior. Un recargo nuevo no cambia los pedidos anteriores.';details.append(help);
+ const choice=makeSelect(contexts.map(k=>[k,contextLabels[k]||k]),contexts[0]),label=document.createElement('label');label.textContent='Preparación';label.append(choice);details.append(label);
+ const form=document.createElement('div');details.append(form);
+ function renderContext(){
+  form.replaceChildren();const scope=choice.value,previous=state.overrides.find(x=>x.category===cat&&skuNombre(x.name)===skuNombre(name)&&x.scope===scope);
+  const legacy=state.items.find(x=>x.category===cat&&skuNombre(x.name)===skuNombre(name)&&x.surfaces.includes(scope)),active=previous?.active===true;
+  const existing=active?previous:legacy;
+  const statusLine=document.createElement('p');statusLine.className='mini-help';
+  statusLine.textContent=active?(previous.available?'Ajuste actual: '+pesos(previous.surcharge):'Retirado de esta preparación'):legacy?(legacy.available?'Personalización anterior: '+pesos(legacy.surcharge):'Retirado por personalización anterior'):'Sin ajuste: se mantiene la regla de precio y beneficio original.';
+  form.append(statusLine);
+  const price=makeInput('Nuevo recargo ($; 0 = incluido)',existing?.available?String(existing.surcharge):'');
+  price.input.type='number';price.input.inputMode='numeric';price.input.min='0';price.input.max='50000';price.input.step='1';price.input.placeholder='Indica el valor exacto';form.append(price.container);
+  const button=(text,fn)=>{const el=document.createElement('button');el.type='button';el.className='sm';el.textContent=text;el.onclick=fn;form.append(el);return el;};
+  const record={category:cat,name,scope,expected_version:previous?.version||0};
+  const save=button('Guardar recargo',()=>{
+   const raw=price.input.value.trim(),surcharge=Number(raw);
+   if(!raw||!Number.isSafeInteger(surcharge)||surcharge<0||surcharge>50000)return status('Indica el recargo exacto en pesos; escribe 0 si está incluido.');
+   void originalAction('original-set',{...record,surcharge,available:true},selected);
+  });save.className='sm ok';
+  if(!active||previous.available)button('Retirar de esta preparación',()=>{
+   if(window.confirm('¿Retirar «'+name+'» de '+contextLabels[scope]+'? Los demás armados se conservan.'))void originalAction('original-set',{...record,surcharge:existing?.surcharge||0,available:false},selected);
+  });
+  if(active)button('Quitar ajuste / restaurar regla anterior',()=>{
+   if(window.confirm('¿Restaurar la regla anterior de '+name+' solo en esta preparación?'))void originalAction('original-reset',record,selected);
+  });
+ }
+ choice.onchange=renderContext;renderContext();target.append(details);return true;
+}
+async function deleteIngredient(record,renderedBranch){
+ if(state.busy||state.availability!==true||renderedBranch!==branch()||state.branch!==branch())return status('Actualiza los ingredientes de esta sucursal.');
+ const original=baseArmado[record.category]?.some(n=>skuNombre(n)===skuNombre(record.name));
+ if(!window.confirm(original?'¿Eliminar esta personalización? Se recuperarán los valores originales o los ajustes por preparación que hayas guardado.':'¿Eliminar definitivamente «'+record.name+'» de los armados de esta sucursal? Los pedidos anteriores se conservan.'))return;
+ state.busy=true;status('Eliminando '+record.name+'…');
+ try{await request('eliminar',{sku:record.sku,expected_version:record.version},renderedBranch);state.busy=false;if(renderedBranch===branch()){await load();status('✓ Ingrediente o personalización eliminada.');}}
+ catch(e){status('No se eliminó: '+String(e.message||e));}finally{state.busy=false;}
+}
+
+function renderExtraEditor(target,query){
+ if(!state.extraEditor)return;
+ const selected=state.branch,group=document.createElement('details');group.className='card';group.open=!!query;
+ const title=document.createElement('summary');title.textContent='Adicionales de Sushi Burger';group.append(title);
+ const help=document.createElement('p');help.className='mini-help';help.textContent='Crea opciones que el cliente puede comprar aparte, sin agregarlas a los ingredientes incluidos. El cambio es solo para este local.';group.append(help);
+ function editor(record){
+  const box=document.createElement('details');box.className='card';
+  const head=document.createElement('summary');head.textContent=record?record.name+' · '+pesos(record.surcharge)+(record.available?'':' · Agotado'):'＋ Crear adicional';box.append(head);
+  const name=makeInput('Nombre',record?.name||''),price=makeInput('Precio por adicional ($)',record?String(record.surcharge):'');
+  price.input.type='number';price.input.min='0';price.input.max='50000';price.input.step='1';price.input.inputMode='numeric';
+  const type=makeSelect([['proteina','Proteína extra'],['vegetal','Vegetal extra']],record?.category||'proteina');type.disabled=!!record;
+  const lab=document.createElement('label');lab.textContent='Tipo';lab.append(type);
+  const av=document.createElement('input');av.type='checkbox';av.checked=record?.available??true;av.style.width='auto';
+  const al=document.createElement('label');al.append(av,document.createTextNode(' Disponible'));
+  box.append(name.container,lab,price.container,al);
+  const save=document.createElement('button');save.type='button';save.className='sm ok';save.textContent=record?'Guardar cambios':'Crear adicional';save.onclick=()=>{
+   const nameValue=name.input.value.trim(),raw=price.input.value.trim(),surcharge=Number(raw);
+   if(nameValue.length<2||!raw||!Number.isSafeInteger(surcharge)||surcharge<0||surcharge>50000)return status('Escribe el nombre y un precio válido en pesos.');
+   void originalAction('extra-save',{category:type.value,name:nameValue,previous_name:record?.name||nameValue,surcharge,available:av.checked,expected_version:record?.version||0},selected);
+  };box.append(save);
+  if(record){const del=document.createElement('button');del.type='button';del.className='sm';del.textContent='Eliminar adicional';del.onclick=()=>{
+   if(window.confirm('¿Eliminar '+record.name+' de los adicionales de esta sucursal? Los pedidos anteriores no se cambian.'))void originalAction('extra-delete',{category:record.category,name:record.name,expected_version:record.version},selected);
+  };box.append(del);}
+  group.append(box);
+ }
+ if(!query)editor(null);
+ for(const row of state.overrides.filter(x=>x.customExtra&&x.active&&(!query||skuNombre(x.name).includes(query))))editor(row);
+ target.append(group);
+}
 function render(){
  const target=get('ukiIngLista');if(!target)return;
  target.replaceChildren();
  const query=skuNombre(get('ukiIngBuscar')?.value||'');
+ renderExtraEditor(target,query);
  let visibles=0;
  const estilos={
   vegetal:{title:'🌿 Vegetales',bg:'#f2f9f0',border:'#a8cda4',ink:'#285b35'},
@@ -209,7 +300,7 @@ function render(){
   const style=estilos[cat],allCustom=state.items.filter(x=>x.category===cat);
   const custom=allCustom.filter(x=>!query||skuNombre(x.name).includes(query));
   const names=baseArmado[cat].filter(name=>
-   !allCustom.some(x=>skuNombre(x.name)===skuNombre(name))&&(!query||skuNombre(name).includes(query)));
+   (state.originals||!allCustom.some(x=>skuNombre(x.name)===skuNombre(name)))&&(!query||skuNombre(name).includes(query)));
   if(!custom.length&&!names.length)continue;
   visibles++;
   const group=document.createElement('details');group.open=cat==='vegetal'||!!query;
@@ -219,10 +310,11 @@ function render(){
   group.append(head);
   const body=document.createElement('div');body.style.cssText='padding:0 12px 12px';
   const description=document.createElement('p');description.className='muted';
-  description.textContent='Opciones originales de la carta y agregadas en esta sucursal. Los recargos de las originales dependen del armado.';
+  description.textContent=state.originals?'Abre un ingrediente original para cambiarlo por preparación. Los ajustes personalizados anteriores se conservan.':'Opciones originales de la carta y agregadas en esta sucursal. Los recargos de las originales dependen del armado.';
   body.append(description);
   const grid=document.createElement('div');grid.style.cssText='display:flex;flex-wrap:wrap;gap:7px;margin:10px 0';
   for(const name of [...names].sort((a,b)=>a.localeCompare(b,'es'))){
+   if(originalEditor(cat,name,body))continue;
    const chip=document.createElement('span');chip.style.cssText='background:#fff;border:1px solid '+style.border+';border-radius:10px;padding:7px 9px;font-size:13px;color:#4b423a';
    chip.textContent=name;chip.title='Opción original de la carta. Su recargo depende del producto o promoción.';
    grid.append(chip);
@@ -242,6 +334,7 @@ function render(){
  msg.textContent='No hay ingredientes con ese nombre. Limpia la búsqueda para ver todos.';target.append(msg);}
 }
 function renderEditorIngrediente(item,target){
+  const renderedBranch=state.branch;
   const wrapper=document.createElement('details');wrapper.className='card';wrapper.style.cssText='padding:10px;margin:8px 0';
   const title=document.createElement('summary');title.style.cursor='pointer';
   title.textContent=item.name+' · '+(categories.find(x=>x[0]===item.category)?.[1]||item.category)+' · '+(item.surcharge?pesos(item.surcharge):'Incluida')+' · '+(item.available?'Disponible':'Agotado');
@@ -261,11 +354,12 @@ function renderEditorIngrediente(item,target){
   for(const [id,label]of surfaces){const row=document.createElement('label');row.style.cssText='display:flex;gap:8px;align-items:center;padding:4px 0';const input=document.createElement('input');input.type='checkbox';input.value=id;input.checked=item.surfaces.includes(id);input.style.cssText='width:auto;min-height:0';row.append(input,document.createTextNode(label));field.append(row)}
   form.append(field);
   const availableLabel=document.createElement('label');availableLabel.style.cssText='display:flex;gap:8px;align-items:center';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=item.available===true;checkbox.dataset.ukiIngredient='available';checkbox.style.cssText='width:auto;min-height:0';availableLabel.append(checkbox,document.createTextNode('Disponible para elegir'));form.append(availableLabel);
-  const button=document.createElement('button');button.type='button';button.className='sm ok';button.textContent='Guardar cambios';button.onclick=()=>send('editar',form,item);form.append(button);
+  const button=document.createElement('button');button.type='button';button.className='sm ok';button.textContent='Guardar cambios';button.onclick=()=>send('editar',form,item,renderedBranch);form.append(button);
   const retire=document.createElement('button');retire.type='button';retire.className='sm';
   retire.style.cssText='border:1px solid #bb7060;color:#973729';
   retire.textContent=item.available?'🗑 Quitar ingrediente de la carta':'↩ Volver a mostrar ingrediente';
-  retire.onclick=()=>toggleIngredient(item);form.append(retire);
+  retire.onclick=()=>toggleIngredient(item,renderedBranch);form.append(retire);
+  if(state.originals){const del=document.createElement('button');del.type='button';del.className='sm';del.textContent='Eliminar definitivamente';del.onclick=()=>deleteIngredient(item,renderedBranch);form.append(del);}
   mode.onchange=()=>syncMode(form);category.onchange=()=>syncCategory(form);syncMode(form);syncCategory(form);wrapper.append(form);target.append(wrapper);
 }
 async function checkAvailability(chosen){
@@ -278,7 +372,7 @@ async function checkAvailability(chosen){
   return;
  }
  try{
-  const response=await fetch(API+'?branch='+encodeURIComponent(chosen),{
+  const response=await fetch(API+'?branch='+encodeURIComponent(chosen)+'&context=1',{
    method:'GET',credentials:'omit',cache:'no-store',mode:'cors',
    signal:AbortSignal.timeout(10000)
   });
@@ -331,7 +425,8 @@ function mount(){
    else void checkAvailability(branch());
   });
  }
- const selected=branch();const statusText=get('ukiIngSucursal');
+ const selected=branch();if(state.branch!==selected){state.branch=selected;state.items=[];state.overrides=[];state.originals=null;state.extraEditor=false;render();}
+ const statusText=get('ukiIngSucursal');
  if(statusText)statusText.textContent='Sucursal: '+(selected==='arica'?'Uki Regimiento Arica':'Uki La Serena');
  void checkAvailability(selected);
  const tab=document.querySelector('[data-uki-tab="precios"]');

@@ -61,7 +61,11 @@ jobs:
           const m=await get(menu+'/');
           assert.equal(m.status,200);
           const mh=await m.text();
-          assert.ok(/app\.js\?v=uki-[a-z0-9-]+/.test(mh),'Carta usa el módulo Uki versionado');
+          const modulo=mh.match(/<script\b[^>]*\bsrc=["'](\/candidata\/app\.js\?v=(?:uki-[a-z0-9-]+|20[0-9]{6}-[a-z0-9-]+))["']/i)?.[1];
+          assert.ok(modulo,'Carta usa el módulo Uki versionado');
+          const mod=await get(menu+modulo);
+          assert.equal(mod.status,200,'El módulo indicado por la carta debe estar publicado');
+          assert.match(mod.headers.get('content-type')||'',/javascript|ecmascript/i,'El módulo debe ser JavaScript');
           assert.ok(mh.includes('DELIVERY POR CONFIRMAR'));
           console.log('Carta QR pública: nueva versión y delivery extendido confirmados');
           for(const branch of ['arica','serena']){
