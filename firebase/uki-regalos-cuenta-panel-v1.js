@@ -4,16 +4,16 @@ const canales=Object.freeze({Delivery:'delivery',Retiro:'retiro','Consumo en loc
 const varianteValida=x=>x==null||['pollo','kanicama','vegetariano'].includes(x);
 const clp=x=>Number.isSafeInteger(x)&&x>=0&&x<=100000000;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function admisible(p){
+function admisible(p,minimo=11001){
  return !!p&&['Uki La Serena','Uki Regimiento Arica'].includes(p.suc)&&p.estado==='Pendiente'&&p.pagado===false&&
  !p.esPremio&&!p.regaloPilotoV1&&!p.regaloCuentaConfirmadaV1&&!p.cartaSolicitudRemotaId&&!p.seguimientoSolicitudId&&
  !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&!p.transferenciaManualQA&&!p.ajusteCobroPendiente&&
  !(p.pagosProductos||[]).length&&!(p.pagosEnvio||[]).length&&
- Object.hasOwn(canales,p.modalidad)&&clp(p.subtotal)&&p.subtotal>11000&&
+ Object.hasOwn(canales,p.modalidad)&&clp(p.subtotal)&&p.subtotal>=minimo&&Number.isInteger(minimo)&&minimo>=100&&minimo<=11001&&
  Number.isSafeInteger(p.id)&&p.id>0&&Number.isSafeInteger(p.registradoEn);
 }
-function solicitud(p,{sinPago,manualSinPromos,tieneOtroBeneficio,variante,mesa}={}){
- if(!admisible(p)||sinPago!==true||!varianteValida(variante))throw Error('Confirma que no has recibido el pago.');
+function solicitud(p,{sinPago,manualSinPromos,tieneOtroBeneficio,variante,mesa,minimo=11001,min12=30001}={}){
+ if(!admisible(p,minimo)||sinPago!==true||!varianteValida(variante))throw Error('Confirma que no has recibido el pago.');
  if(!Array.isArray(p.productos)||!p.productos.length||p.productos.length>200)throw Error('Revisa los productos antes de cobrar.');
  const canal=canales[p.modalidad],envio=canal==='delivery'?Number(p.envio||0):0;
  const propina=Number(p.propina||0),subtotal=Number(p.subtotal);
@@ -29,16 +29,16 @@ function solicitud(p,{sinPago,manualSinPromos,tieneOtroBeneficio,variante,mesa}=
    throw Error('No se identificaron las rondas QR de esta mesa.');
  // Petición de bienvenida del pedido previo: no superponer otro beneficio.
  const otro=tieneOtroBeneficio===true||/\*BENEFICIO CLIENTE NUEVO\*/i.test(String(p.textoOriginal||''));
- if(subtotal>30000&&!otro&&!variante)throw Error('Elige pollo, kanicama o vegetariano.');
+ if(subtotal>=min12&&!otro&&!variante)throw Error('Elige pollo, kanicama o vegetariano.');
  return {sinPago:true,...(p.marcaCarta==='romo'?{marca:'romo'}:{}),numero:p.id,registradoEn:p.registradoEn,canal,subtotal,envio,
   variante:variante||null,manualSinPromos:manualSinPromos===true,tieneOtroBeneficio:otro,
   mesa:idsRondas.length?mesa:null,idsRondas,items};
 }
-function cambios(p,body,r){
+function cambios(p,body,r,minimo=11001){
  const id=r?.id,beneficio=r?.beneficio,n=r?.subtotalNeto;
  const idValido=body.idsRondas.length?(typeof id==='string'&&id.startsWith('mesa:')&&uuid.test(id.slice(5))):
   id==='caja:'+(body.marca==='romo'?'romo':p.suc==='Uki Regimiento Arica'?'arica':'serena')+':'+body.numero+':'+body.registradoEn;
- if(!admisible(p)||!idValido||r.subtotal!==body.subtotal||r.envio!==body.envio||!clp(n)||n>body.subtotal||
+ if(!admisible(p,minimo)||!idValido||r.subtotal!==body.subtotal||r.envio!==body.envio||!clp(n)||n>body.subtotal||
     (beneficio!==null&&(!beneficio||beneficio.version!==1||beneficio.estado!=='confirmado')))
   throw Error('No se comprobó el beneficio. No se cambió el total.');
  const descuento=beneficio?.descuento??0;

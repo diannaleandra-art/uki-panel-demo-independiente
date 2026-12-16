@@ -101,8 +101,17 @@ else if(root.document){
  function agendar(){if(!raf)raf=root.requestAnimationFrame(medir);}
  if(vp){
   vp.addEventListener('resize',agendar,{passive:true});
+  // iOS puede mover la vista visual sin cambiar su tamaño (teclado/PWA).
+  vp.addEventListener('scroll',agendar,{passive:true});
   root.addEventListener('resize',agendar,{passive:true});
   root.addEventListener('pageshow',agendar);
+  // Al regresar de otra app, cancelar una medición vieja congelada y
+  // actualizar con su viewport actual sin recargar ni tocar el formulario.
+  doc.addEventListener('visibilitychange',()=>{
+   if(doc.hidden)return;
+   if(raf){root.cancelAnimationFrame(raf);raf=0;}
+   agendar();
+  });
   doc.addEventListener('focusin',agendar);
   doc.addEventListener('focusout',()=>{
    if(antes&&ios){reposoHasta=Date.now()+250;root.setTimeout(agendar,260);}

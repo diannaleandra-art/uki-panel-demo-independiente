@@ -25,7 +25,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   throw Error("Faltan funciones de guardado");
  let sucursal=null,revision=null,huellaGuardada=null,timer=null;
  let activo=false,bloqueado=false,ocupado=false,estado="desactivado",token=0,remotoPendiente=null;
- let guardados=0,enCurso=null,enRecuperacion=null,fallido=null,timerReconexion=null,intentosRed=0,avisoRecuperacionPendiente=false;
+ let guardados=0,enCurso=null,sesionEnCurso=null,enRecuperacion=null,fallido=null,timerReconexion=null,intentosRed=0,avisoRecuperacionPendiente=false;
  // Sin el limite de 10 de QA. Conserva deduplicacion, debounce y parada por conflicto.
  function informar(nuevo,detalle="",recuperado=false){
   estado=nuevo;avisar({estado,detalle,revision,sucursal,activo,bloqueado,recuperado});
@@ -61,8 +61,16 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   timer=scheduler(()=>{timer=null;return enviar()},delay);
  }
  function enviar({reintento=false}={}){
-  if(enCurso)return enCurso;
-  enCurso=Promise.resolve().then(()=>enviarRevision(reintento)).finally(()=>{enCurso=null;});
+  const sesion=token;
+  if(enCurso){
+   if(sesionEnCurso===sesion)return enCurso;
+   // Un envío anterior no es el respaldo de esta sesión. Esperarlo y
+   // reevaluar la caja vigente, sin reutilizar su revisión ni su copia.
+   return enCurso.then(()=>sesion===token&&activo&&!bloqueado?enviar({reintento}):undefined);
+  }
+  sesionEnCurso=sesion;
+  enCurso=Promise.resolve().then(()=>sesion===token?enviarRevision(reintento):undefined)
+   .finally(()=>{enCurso=null;sesionEnCurso=null;});
   return enCurso;
  }
  function recuperar(){
@@ -180,7 +188,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  }
  function revisionRemota(rev){
   if(!activo||bloqueado||!Number.isSafeInteger(rev)||rev<=revision)return;
-  if(ocupado){remotoPendiente=Math.max(remotoPendiente||0,rev);return;} // Comprobar después del commit propio.
+  if(ocupado&&sesionEnCurso===token){remotoPendiente=Math.max(remotoPendiente||0,rev);return;} // Comprobar después del commit propio.
   bloqueado=true;pararTimer();
   informar("conflicto","Otro equipo guardó una revisión más reciente. Recarga la nube antes de seguir.");
  }

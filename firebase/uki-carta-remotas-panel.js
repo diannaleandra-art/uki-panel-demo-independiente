@@ -6,6 +6,8 @@ const UKI_CARTA_REMOTAS_API='https://uki-sushi-pedidos.vercel.app/api/carta-soli
 const UKI_ROMO_EVENTOS_API='https://romos-sushi-panel.vercel.app/api/romo-bandeja-eventos';
 let ukiCartaRemotaActiva=null;
 let ukiRegalosCuentaDisponibleV1=false,ukiRegalosCuentaRomoDisponibleV1=false;
+let ukiRegalosPisosV1={minimo:11001,min12:30001},ukiRegalosPisosRomoV1={minimo:11001,min12:30001};
+function ukiPisosRegalosSegurosV1(r){return {minimo:Number.isInteger(r?.minimo)&&r.minimo>=100&&r.minimo<=11001?r.minimo:11001,min12:Number.isInteger(r?.min12)&&r.min12>=100&&r.min12<=30001?r.min12:30001};}
 let ukiCartaRemotas={rows:[],branch:'',busy:false,used:false,status:'Pulsa Actualizar para consultar pedidos de carta normal.'};
 let ukiCartaCursorBandeja=null; // Solo memoria de esta página y sesión, nunca disco.
 let ukiRomoResumenSerena=[];
@@ -1343,6 +1345,7 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
    try{await navigator.clipboard.writeText(txt);error.textContent='✅ Comanda de cocina copiada.';}
    catch{error.textContent='No se pudo copiar. Puedes seleccionar el mensaje original.';}
   }));
+  if(!data.cancelado)acciones.append(btn('🖨️ Imprimir comanda',()=>ukiRomoImprimirAltaConfirmada(data.id,data.folio,ukiRomoSesionSerena)));
   c.append(acciones,error);
   d.replaceChildren(c);
  }
@@ -1974,6 +1977,7 @@ function ukiRomoFormularioUI(){
   (f.error?'<p class="card" role="alert" id="ukiRomoErrorFormulario">'+esc(f.error)+'</p>':'')+
   '<button class="big" id="ukiRomoGuardarPedido" type="button" '+(f.cambioExterno?'disabled':'')+' onclick="ukiRomoGuardarFormulario()">'+
   (f.busy?'Guardando…':esc(guardado))+'</button>'+
+  (alta?'<button type="button" class="big" '+(f.busy||f.cambioExterno?'disabled ':'')+'onclick="ukiRomoGuardarFormulario(false,true)">🖨️ Guardar e imprimir cocina</button>':'')+
   (alta?'<button class="sm ok" type="button" onclick="ukiRomoGuardarFormulario(true)">Guardar y continuar al pago</button>':'')+
   '<button class="big" style="background:#8a6f5a" type="button" onclick="ir(\'pedidos\')">'+
   (alta?'Volver a Pedidos':f.desdeAlta?'Volver a Pedidos (sin confirmar el pago)':'❌ Cancelar edición (no cancela el pedido)')+'</button></fieldset>';
@@ -2008,11 +2012,28 @@ async function ukiRomoContinuarCobroAlta(){
  finally{f.busy=false;if(ukiRomoFormularioSerena===f)render();}
  if(automatico&&ukiRomoFormularioSerena===f)await ukiRomoGuardarFormulario();
 }
-async function ukiRomoGuardarFormulario(continuarCobro=false){
+async function ukiRomoImprimirAltaConfirmada(id,folio,sesion){
+ if(sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena')return;
+ const sucursal=S.suc;
+ try{
+  const data=await ukiRomoPedirCajaSerena('romo-gestion',id);
+  if(sesion!==ukiRomoSesionSerena||S.suc!==sucursal||data.cancelado||data.folio!==folio)return;
+  const comanda=data.comanda||extraerMensajeCartaUki(data.mensaje).lineasCocina.join('\n');
+  const plano=comanda.replace(/^.*(?:Importe l[ií]nea|Precio unitario)\s*:.*$/gim,'').replace(/\s*\$\s*[0-9.,]+/g,'').trim();
+  if(!plano)throw Error('Falta la comanda confirmada.');
+  const texto=['MODALIDAD: '+data.modalidad.toUpperCase(),'Romo’s Sushi · La Serena','Pedido del panel: #'+folio,
+   ...(data.origenManual?[]:['Carta #'+data.codigo]),'────────────────',plano].join('\n');
+  ukiMostrarImpresionNueva(sucursal,'Romo #'+folio,()=>{
+   if(sesion===ukiRomoSesionSerena)ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto);
+  });
+ }catch{if(sesion===ukiRomoSesionSerena&&S.suc===sucursal)aviso('Pedido Romo #'+folio+' guardado. No se pudo recuperar su comanda; no lo ingreses nuevamente.');}
+}
+async function ukiRomoGuardarFormulario(continuarCobro=false,imprimirCocina=false){
  const f=ukiRomoFormularioSerena;
  if(!f||f.busy||f.cambioExterno||S.vista!=='nuevo'||ukiMesaBranch()!=='serena')return;
  if(f.altaRegistrada)return ukiRomoContinuarCobroAlta();
  const {tipo,data,original}=f;
+ const sesionImpresion=ukiRomoSesionSerena;
  let borrador=f.borrador,seleccionCatalogo=null,minutos=f.minutos;
  const responsable=f.responsable.trim(),correccion={revision:data.seguimiento?.revision,responsable};
  const error=txt=>{f.error=txt;render();document.getElementById('ukiRomoErrorFormulario')?.scrollIntoView?.({block:'nearest'});};
@@ -2108,13 +2129,16 @@ async function ukiRomoGuardarFormulario(continuarCobro=false){
   ukiRomoResumenSerena=ukiRomoResumenSerena.filter(x=>x.id!==data.id);
   if(pedido.porCobrar&&(registrarPagado||tipo==='aceptar'&&continuarCobro===true)){
    f.altaRegistrada={id:data.id,folio:pedido.folio,borrador:{...borrador},manual:tipo==='manual',automatico:registrarPagado};
-   f.busy=false;await ukiRomoContinuarCobroAlta();return;
+   f.busy=false;await ukiRomoContinuarCobroAlta();
+   if(imprimirCocina&&(tipo==='manual'||tipo==='aceptar'))await ukiRomoImprimirAltaConfirmada(data.id,pedido.folio,sesionImpresion);
+   return;
   }
   ukiRomoFormularioSerena=null;
   S.vista='pedidos';S.msg=(tipo==='aceptar'||tipo==='manual')?'Pedido de Romo #'+pedido.folio+(pedido.porCobrar?' guardado por cobrar.':' ya guardado.'):
    tipo==='cobrar'?'Pago confirmado en la caja de Romo.':tipo==='quitarCobro'?'Pago corregido en la caja de Romo.':
    tipo==='rectificarPago'?'Transferencia rectificada en Romo. El pedido sigue pagado.':'Cambios guardados en Romo.';
   render();void ukiCartaRemotasActualizar(true,{soloLectura:true});
+  if(imprimirCocina&&(tipo==='manual'||tipo==='aceptar'))await ukiRomoImprimirAltaConfirmada(data.id,pedido.folio,sesionImpresion);
  }catch(e){
   f.error=e?.message||'No se confirmó el guardado. Revisa el pedido antes de repetir.';
   if(tipo==='cobrar')f.error+=' No vuelvas a cobrar al cliente. Si reintentas con los mismos datos se conserva la referencia.';
@@ -2448,6 +2472,7 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
    ukiCartaCursorBandeja=revision?{branch,sesionRomo,token,revision}:null;
    ukiCartaRemotas.rows=orders.filter(x=>x.branch===branch);
    ukiRegalosCuentaDisponibleV1=data.regalosCuentaDisponible===true;
+   ukiRegalosPisosV1=ukiPisosRegalosSegurosV1(data.regalosPisos);ukiRegalosPisosRomoV1=ukiPisosRegalosSegurosV1(data.regalosPisosRomo);
    ukiRegalosCuentaRomoDisponibleV1=branch==='serena'&&data.regalosCuentaRomoDisponible===true;
    if(incluirRomo&&!ukiRomoCajaUnicaActiva){
     ukiRomoResumenSerena=ukiRomoResumenDeLaSerena(romo,branch);
