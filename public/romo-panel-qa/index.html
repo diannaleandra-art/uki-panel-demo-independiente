@@ -211,6 +211,11 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
  #ukiReciboImpresion{display:block!important;position:static!important;max-width:80mm;width:100%;padding:4mm 2mm;margin:0!important;background:#fff!important;color:#000!important;
   font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;
   white-space:pre-wrap;overflow-wrap:anywhere}
+ #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
+ #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
+ #ukiReciboImpresion[data-formato="cocina"]{max-width:48mm;padding:2mm 0;font:600 17px/1.35 Arial,sans-serif!important}
+ #ukiReciboImpresion[data-formato="cocina"] h1{font:800 20px/1.2 Arial,sans-serif!important}
+ #ukiReciboImpresion .uki-recibo-folio{margin:0 0 2mm;font:800 24px/1.1 Arial,sans-serif;break-after:avoid}
  @page{margin:5mm}
 }
 </style>
@@ -457,7 +462,7 @@ body.romo-operativo-preparacion #app .uki-urgentes-carta .card button.sm.ok{
 <script defer src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5"></script>
 <script defer src="./la-serena-romo-adaptador.js?v=20261129-tarjetas5"></script>
 <script defer src="./la-serena-pedidos-tarjetas.js?v=20261129-tarjetas5"></script>
-<script src="./uki-continuidad-operativa.js?v=20261208-continuidad-v1"></script>
+<script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
 <style id="uki-continuidad-movil">
 @media (max-width:699px){
  html{overflow-x:clip}
@@ -2970,7 +2975,7 @@ function vNuevo(){
    ${ukiPasoTimbreAntesDeGuardar(pedidoEdicion)}
    ${D.editando&&(!guardaRectificacion||D.rectificacionNubePendiente)?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
 
-   <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!guardaRectificacion&&(ukiTimbreObligatorioGuardar(D,pedidoEdicion)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):retiro?'💾 Guardar por cobrar':D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
+   <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!guardaRectificacion&&(ukiTimbreObligatorioGuardar(D,pedidoEdicion)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):retiro?'💾 Guardar por cobrar':D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${!D.editando?'<button id="ukiGuardarImprimirCocina" type="button" class="big" onclick="ukiGuardarEImprimirNuevo()">🖨️ Guardar e imprimir cocina</button>':''}${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
 }
 
 // Corrección histórica: el pedido muestra los datos corregidos, pero el cierre ya emitido nunca cambia.
@@ -3467,6 +3472,12 @@ function ukiAgregarACuenta(id){
  modoNuevo="manual";
  editarPedido(id);
 }
+
+function ukiRomoImprimirComandaBotonQA(p){
+ return p&&!p.esPremio&&p.estado!=='Cancelado'&&Number.isSafeInteger(Number(p.id))&&ukiTextoComandaCocina(p)?
+  '<button type="button" class="sm" onclick="ukiImprimirComandaCocina('+Number(p.id)+')">🖨️ Imprimir comanda</button>':'';
+}
+
 function ukiDetalleCuentaTexto(p){
  if(!p||p.suc!==S.suc)return "";
  const sub=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
@@ -3553,8 +3564,44 @@ function ukiImprimirCuenta(id){
    document.body.appendChild(recibo);
  }
  // textContent evita interpretar productos o nombres del cliente como HTML.
+ recibo.dataset.formato='normal';
  recibo.textContent=texto;
  window.print();
+}
+
+function ukiImprimirDocumentoPedido(titulo,texto){
+ let recibo=document.getElementById("ukiReciboImpresion");
+ if(!recibo){
+   recibo=document.createElement("div");
+   recibo.id="ukiReciboImpresion";
+   recibo.setAttribute("aria-hidden","true");
+   document.body.appendChild(recibo);
+ }
+ const cocina=titulo==='COMANDA DE COCINA';
+ recibo.dataset.formato=cocina?'cocina':'normal';
+ // textContent evita interpretar productos o nombres del cliente como HTML.
+ const cabecera=document.createElement('h1'),detalle=document.createElement('pre');
+ cabecera.textContent=titulo;
+ const corte=cocina?texto.indexOf('\n────────────────'):-1;
+ const folio=cocina?/^Pedido del panel: (#\d+)\n/m.exec(corte<0?texto:texto.slice(0,corte+1)):null;
+ if(folio){
+  const numero=document.createElement('p');
+  numero.className='uki-recibo-folio';
+  numero.textContent='Pedido '+folio[1];
+  detalle.textContent=texto.slice(0,folio.index)+texto.slice(folio.index+folio[0].length);
+  recibo.replaceChildren(numero,cabecera,detalle);
+ }else{
+  detalle.textContent=texto;
+  recibo.replaceChildren(cabecera,detalle);
+ }
+ window.print();
+}
+function ukiImprimirComandaCocina(id){
+ const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
+ if(!p||p.estado==='Cancelado'||p.esPremio)return aviso('Este pedido no permite imprimir una comanda de cocina.');
+ const texto=ukiTextoComandaCocina(p);
+ if(!texto)return aviso('Revisa los productos antes de imprimir la comanda.');
+ ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto);
 }
 
 function ukiCopiarCuenta(id){
@@ -7830,7 +7877,7 @@ function ukiRomoPedidosPendientesHTMLQA(){
     '</p>':'')+
    (p.textoOriginal?'<details class="inner-details"><summary>📲 Ver WhatsApp original</summary>'+
     '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(p.textoOriginal)+'</p></details>':'')+
-   '<button type="button" class="sm" onclick="copiarComanda('+id+')">'+esc(!p.esPremio&&p.estado!=='Cancelado'?ukiEtiquetaComandaCocina(p):'Copiar comanda')+'</button>'+ukiTiempoPedidoUI(p)+ukiRomoIncidenciasPedidoQA(p);
+   '<button type="button" class="sm" onclick="copiarComanda('+id+')">'+esc(!p.esPremio&&p.estado!=='Cancelado'?ukiEtiquetaComandaCocina(p):'Copiar comanda')+'</button>'+ukiRomoImprimirComandaBotonQA(p)+ukiTiempoPedidoUI(p)+ukiRomoIncidenciasPedidoQA(p);
   let acciones='';
   if(p.estado==='Cancelado'){
    acciones='<p class="muted">Cancelado · '+esc(p.motivoDetalleCancelacion||p.motivoCancelacion||'Motivo registrado')+
@@ -10382,6 +10429,7 @@ function ukiRomoFechaOperativaActualSeguraQA(){
  return dia===hoy||dia===ayer;
 }
 async function ukiRomoAceptarSolicitudCartaQA(){
+ const imprimirCocina=arguments[0]===true;
  const requestId=String(D.cartaSolicitudRemotaId||'');
  if(!requestId||S.suc!==ROMO_SUCURSAL_QA||S.vista!=='nuevo')return;
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&D.pagado){
@@ -10485,6 +10533,7 @@ async function ukiRomoAceptarSolicitudCartaQA(){
    confirmoArmado:true,confirmoImportes:true,confirmoPago:pagoConfirmadoAhora
   });
   if(result?.estado!=='aceptada')throw Error('No se confirmó la aceptación.');
+  if(imprimirCocina)ukiImprimirNuevoConfirmado((S.pedidos||[]).find(p=>p.suc===ROMO_SUCURSAL_QA&&Number(p.id)===Number(result.pedidoId)&&String(p.cartaSolicitudRemotaId||'')===requestId));
   // Sólo tras el guardado atómico confirmado, enlazar en QA el medio
   // del pedido habitual, NUNCA el dinero recibido ni la caja.
   // Se mantiene cerrado hasta aprobar la prueba en las 3 sucursales.
@@ -11240,6 +11289,7 @@ async function ukiRomoEditarPedidoPendienteQA(){
 }
 
 async function ukiRomoGuardarPedidoPendienteQA(){
+ const imprimirCocina=arguments[0]===true;
  if(ukiRomoGuardandoManualQA)return;
  if(D.retiroRapido&&!D.editando&&D.pagado){
   aviso('Guarda la Nota rápida por cobrar. Confirma el pago en Pedidos.');return;
@@ -11380,6 +11430,7 @@ async function ukiRomoGuardarPedidoPendienteQA(){
    (quedoPagado?'pago confirmado '+fmt(total):'pendiente de pago')+
    '.';
   render();
+  if(imprimirCocina)ukiImprimirNuevoConfirmado(pedido);
  }catch(e){
   if(D.retiroRapido)window.ukiEstadoGuardadoPedido?.resultado('No se confirmó el retiro. Revisa Pedidos antes de volver a ingresarlo.','duda');
   aviso('No se guardó el pedido o no se confirmó la respuesta. Revisa Pedidos antes de repetir. '+String(e?.message||e));
@@ -11484,10 +11535,36 @@ function ukiPedidoTrasRectificarParaConfirmarQA(sucursal,d,recibo,firma){
  return p;
 }
 let ukiRomoFormularioGuardandoQA=false;
+
+// La impresión es una acción posterior al guardado, nunca otro registro.
+async function ukiGuardarEImprimirNuevo(){
+ const guardar=document.getElementById('ukiRomoGuardarPedido')||document.getElementById('ukiGuardarPedido');
+ if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado()||!guardar)return;
+ if(guardar.disabled)return aviso('Completa las confirmaciones obligatorias antes de guardar e imprimir.');
+ return ndGuardar(true);
+}
+function ukiMostrarImpresionNueva(sucursal,referencia,imprimir){
+ if(S.suc!==sucursal||!['pedidos','nuevo'].includes(S.vista))return;
+ const app=document.getElementById('app');
+ if(!app)return;
+ document.getElementById('ukiReimpresionNueva')?.remove();
+ const caja=document.createElement('div'),boton=document.createElement('button');
+ caja.id='ukiReimpresionNueva';caja.className='card';
+ boton.type='button';boton.className='sm';boton.textContent='Volver a imprimir comanda · '+referencia;
+ const ejecutar=()=>{if(S.suc===sucursal){try{imprimir();}catch{caja.setAttribute('role','status');boton.textContent='Pedido guardado · Reintentar impresión '+referencia;}}};
+ boton.onclick=ejecutar;caja.appendChild(boton);app.prepend(caja);
+ ejecutar();
+}
+function ukiImprimirNuevoConfirmado(p){
+ if(!p||S.vista!=='pedidos'||S.suc!==p.suc||p.estado==='Cancelado'||p.esPremio)return;
+ ukiMostrarImpresionNueva(p.suc,ukiCodigoPanel(p),()=>ukiImprimirComandaCocina(p.id));
+}
+
 async function ndGuardar(){
+ const imprimirCocina=arguments[0]===true;
  if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado())return;
  if(D.retiroRapido&&!ukiRetiroValidarAntesGuardar())return;
- if(S.suc!==ROMO_SUCURSAL_QA)return ukiGuardarFormularioQA();
+ if(S.suc!==ROMO_SUCURSAL_QA)return ukiGuardarFormularioQA(imprimirCocina===true&&!D.editando);
  if(ukiRomoFormularioGuardandoQA||ukiRomoOperacionesEnCursoQA())return;
  ukiRomoFormularioGuardandoQA=true;
  const guardadoUI=window.ukiEstadoGuardadoPedido;
@@ -11517,10 +11594,11 @@ async function ndGuardar(){
    const recibo=await ukiRectificarPagoEnEdicion(pedidoRectificacion,d);
    if(!ukiPedidoTrasRectificarParaConfirmarQA(sucursal,d,recibo,firma))return;
   }
-  return await ukiGuardarFormularioQA();
+  return await ukiGuardarFormularioQA(imprimirCocina===true&&!D.editando);
  }finally{ukiRomoFormularioGuardandoQA=false;guardadoUI?.terminar(operacion);}
 }
 async function ukiGuardarFormularioQA(){
+ const imprimirCocina=arguments[0]===true;
   if(S.suc===ROMO_SUCURSAL_QA&&!ukiSeguimientoConservarOrigenEdicionQA())return;
   const originalRevisionBanco=D.editando?(S.pedidos||[]).find(p=>p.suc===S.suc&&Number(p.id)===Number(D.editando)):null;
   if(S.suc===ROMO_SUCURSAL_QA&&D.pagado&&originalRevisionBanco?.ajusteCobroPendiente?.tipo==='pago_desmarcado')
@@ -11549,7 +11627,7 @@ async function ukiGuardarFormularioQA(){
     ((S.pedidos||[]).find(p=>p.suc===ROMO_SUCURSAL_QA&&p.id===Number(D.editando))?.pagado?
       ukiRomoGuardarEdicionUnicaQA():ukiRomoEditarPedidoPendienteQA()):
     (D.cartaSolicitudRemotaId?
-     ukiRomoAceptarSolicitudCartaQA():ukiRomoGuardarPedidoPendienteQA());
+     ukiRomoAceptarSolicitudCartaQA(imprimirCocina):ukiRomoGuardarPedidoPendienteQA(imprimirCocina));
   if(ukiGuardadoSolicitudEnCurso)return;
   ukiGuardadoSolicitudEnCurso=true;
   try{
@@ -11804,6 +11882,7 @@ async function ukiGuardarFormularioQA(){
   }
   ukiQuitarBorradorActivo();nuevoDraft(); 
   S.vista="pedidos"; render();
+  if(imprimirCocina&&await guardarEnLocalStorage())ukiImprimirNuevoConfirmado(nuevoPedido);
   }finally{ukiGuardadoSolicitudEnCurso=false;}
 }
 let ukiCierreComprobandoSolicitudes=false;
@@ -12945,6 +13024,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261127-push-v1" defer></script>
 <script src="./uki-resumen-turno-live.js?v=1" defer></script>
+
 <script src="./uki-inventario-admin-embebido.js?v=20261130-resumen-turno" defer></script>
 <script src="./uki-disponibilidad-admin.js?v=romo-disponibilidad-20261121" defer></script>
 <script src="./uki-carta-precios-admin.js?v=20261127-agenda-recepcion-v1" defer></script>
