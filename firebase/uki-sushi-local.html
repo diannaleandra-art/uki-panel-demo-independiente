@@ -3823,8 +3823,10 @@ function ukiPisoPedidoRegaloV2(p){
  const romo=ukiMarcaPedidoRomo(p);return romo?(typeof ukiRegalosPisosRomoV1==='undefined'?{minimo:11001,min12:30001}:ukiRegalosPisosRomoV1):(typeof ukiRegalosPisosV1==='undefined'?{minimo:11001,min12:30001}:ukiRegalosPisosV1);
 }
 function ukiRegaloCuentaDisponibleV1(p){
- return ['Uki La Serena','Uki Regimiento Arica'].includes(S.suc)&&typeof ukiRegalosCuentaDisponibleV1!=='undefined'&&
-  (ukiMarcaPedidoRomo(p)?ukiRegalosCuentaRomoDisponibleV1:ukiRegalosCuentaDisponibleV1)&&
+ // Solo una cuenta de mesa con rondas de carta digital verificables puede solicitar aquí.
+ // Las cartas normales tienen su propia adjudicación al enviar el pedido.
+ return !!p&&Array.isArray(p.qrSolicitudes)&&p.qrSolicitudes.length>0&&p.modalidad==='Consumo en local'&&!ukiMarcaPedidoRomo(p)&&
+  ['Uki La Serena','Uki Regimiento Arica'].includes(S.suc)&&typeof ukiRegalosCuentaDisponibleV1!=='undefined'&&ukiRegalosCuentaDisponibleV1&&
   window.UkiRegalosCuentaPanelV1?.admisible(p,ukiPisoPedidoRegaloV2(p).minimo)===true&&esDelPeriodo(p)&&
   !ukiCierreConfirmadoPedido(p);
 }
@@ -3852,12 +3854,10 @@ function ukiRegaloCuentaUIV1(p){
  const id=Number(p.id),variante=p.subtotal>=ukiPisoPedidoRegaloV2(p).min12?
   '<label>Si gana 12 piezas gratis, ¿de qué relleno?<select name="variante"><option value="">Selecciona</option><option value="pollo">Pollo</option><option value="kanicama">Kanicama</option><option value="vegetariano">Vegetariano</option></select></label>':'';
  return '<details class="inner-details"><summary>Beneficio sorpresa · por comprobar</summary>'+
-  '<p class="mini-help">Este pedido puede ganar un beneficio. Todavía no tiene un regalo confirmado.</p>'+
+  '<p class="mini-help">Solo participan los productos pedidos por el cliente desde la carta QR. Todavía no tiene un regalo confirmado.</p>'+
   '<form onsubmit="return ukiGuardarRegaloCuentaV1(event,'+id+')">'+variante+
   '<label class="check"><input name="sinPago" type="checkbox" required> Aún no he cobrado ni enviado a cobrar este pedido.</label>'+
   '<label class="check"><input name="otro" type="checkbox"> Ya tiene otro beneficio (marca solo si corresponde).</label>'+
-  ((p.productos||[]).some(x=>!x.skuCarta)?
-   '<label class="check"><input name="sinPromos" type="checkbox"> Los productos escritos a mano no son promociones del mes (marca si lo verificaste).</label>':'')+
   '<button type="submit" class="sm ok">Comprobar beneficio y confirmar total</button></form></details>';
 }
 async function ukiRespaldarRegaloCuentaV1(p){

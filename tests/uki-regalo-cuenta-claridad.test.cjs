@@ -9,12 +9,14 @@ assert.ok(a>=0&&b>a);
 function setup({enabled=true,busy=false,doubt=false,benefit=null}={}){
  const ctx={window:{UkiRegalosCocinaV1:{confirmado:p=>p?.estado==='Cancelado'||p?.esPremio?null:benefit}},fmt:n=>'$'+n.toLocaleString('es-CL'),esc:String,
   ukiPisoPedidoRegaloV2:()=>({minimo:11001,min12:30001}),ukiRegaloCuentaBloqueaV1:()=>busy||doubt,ukiRegaloCuentaDudaV1:{has:()=>doubt},ukiRegaloCuentaEnCursoV1:busy,
-  ukiRegaloCuentaDisponibleV1:p=>enabled&&p?.estado==='Pendiente'&&!p.pagado&&!p.esPremio&&!p.regaloCuentaConfirmadaV1&&!p.regaloPilotoV1&&p.subtotal>11000};
+  ukiRegaloCuentaDisponibleV1:p=>enabled&&p?.qrSolicitudes?.length&&p.modalidad==='Consumo en local'&&p.marcaCarta!=='romo'&&p?.estado==='Pendiente'&&!p.pagado&&!p.esPremio&&!p.regaloCuentaConfirmadaV1&&!p.regaloPilotoV1&&p.subtotal>11000};
  vm.createContext(ctx);vm.runInContext(html.slice(a,b),ctx);return p=>ctx.ukiRegaloCuentaUIV1(p);
 }
 const pending={id:123,suc:'Uki Regimiento Arica',estado:'Pendiente',pagado:false,subtotal:15600,total:15600,productos:[{nombre:'48 piezas'}]};
-test('elegible no significa ganador: sin icono ni promesa del regalo',()=>{
- const view=setup()(pending);assert.match(view,/Beneficio sorpresa · por comprobar/);assert.match(view,/Todavía no tiene un regalo confirmado/);assert.doesNotMatch(view,/🎁/);assert.match(view,/Comprobar beneficio y confirmar total/);assert.match(view,/name="sinPago" type="checkbox" required/);
+const qrPending={...pending,modalidad:'Consumo en local',qrSolicitudes:['8ad9c6b6-8aeb-457f-8d19-a5b6279bd5d6']};
+test('solo la cuenta de carta QR puede solicitar un beneficio, no el pedido manual',()=>{
+ assert.equal(setup()(pending),'');
+ const view=setup()(qrPending);assert.match(view,/Beneficio sorpresa · por comprobar/);assert.match(view,/Solo participan los productos pedidos por el cliente desde la carta QR/);assert.doesNotMatch(view,/🎁/);assert.match(view,/Comprobar beneficio y confirmar total/);assert.match(view,/name="sinPago" type="checkbox" required/);
 });
 test('resultado confirmado identifica regalo exacto y no repite formulario',()=>{
  const view=setup({benefit:{nombre:'1 koroke sorpresa gratis',precio:0}})({...pending,regaloPilotoV1:{}});
@@ -29,13 +31,15 @@ test('respaldo pendiente tiene prioridad sobre cualquier regalo',()=>{
 });
 test('sin elegibilidad no agrega un panel innecesario, en todos los locales',()=>{
  for(const p of [{...pending,pagado:true},{...pending,estado:'Cancelado'},{...pending,subtotal:11000},{...pending,esPremio:true}])assert.equal(setup()(p),'');
- for(const suc of ['Uki Regimiento Arica','Uki La Serena'])assert.match(setup()({...pending,suc}),/por comprobar/);
- assert.match(setup()({...pending,suc:'Uki La Serena',marcaCarta:'romo'}),/por comprobar/);
- assert.equal(setup({enabled:false})(pending),'');
+ for(const suc of ['Uki Regimiento Arica','Uki La Serena']){
+  assert.equal(setup()({...pending,suc}),'');
+  assert.match(setup()({...qrPending,suc}),/por comprobar/);
+ }
+ assert.equal(setup()({...qrPending,suc:'Uki La Serena',marcaCarta:'romo'}),'');
+ assert.equal(setup({enabled:false})(qrPending),'');
 });
-test('pedido sobre 30000 conserva relleno y controles originales; promo manual conserva validación',()=>{
- const view=setup()({...pending,subtotal:31000});assert.match(view,/name="variante"/);assert.match(view,/name="sinPromos"/);assert.match(view,/name="otro"/);
- assert.doesNotMatch(setup()({...pending,productos:[{skuCarta:'dish:test'}]}),/name="sinPromos"/);
+test('mesa QR sobre 30000 conserva relleno y otro beneficio; no pide clasificar productos manuales',()=>{
+ const view=setup()({...qrPending,subtotal:31000});assert.match(view,/name="variante"/);assert.doesNotMatch(view,/name="sinPromos"/);assert.match(view,/name="otro"/);
 });
 test('bloque una sola vez, visible antes de documentos; conserva las reglas y el respaldo',()=>{
  const marker='${ukiRegaloCuentaUIV1(p)}';assert.equal(html.split(marker).length,2);assert.ok(html.includes(marker+'\n    ${ukiDocumentosPedidoUI(p)}'));
@@ -51,7 +55,11 @@ test('integración con módulos reales de regalo y elegibilidad, incluidas tres 
    window:{UkiRegalosCocinaV1:cocina,UkiRegalosCuentaPanelV1:cuenta},fmt:n=>'$'+n.toLocaleString('es-CL'),esc:String,
    ukiRegaloCuentaBloqueaV1:()=>false};
   vm.createContext(ctx);vm.runInContext(html.slice(start,b),ctx);
-  assert.match(ctx.ukiRegaloCuentaUIV1(p),/por comprobar/);
+  assert.equal(ctx.ukiRegaloCuentaUIV1(p),'');
+  for(const modalidad of ['Retiro','Delivery','Consumo en local'])assert.equal(ctx.ukiRegaloCuentaUIV1({...p,modalidad}),'');
+  const mesa={...p,modalidad:'Consumo en local',qrSolicitudes:qrPending.qrSolicitudes};
+  if(marcaCarta==='romo')assert.equal(ctx.ukiRegaloCuentaUIV1(mesa),'');
+  else assert.match(ctx.ukiRegaloCuentaUIV1(mesa),/por comprobar/);
   p.regaloCuentaConfirmadaV1={id:'test'};assert.match(ctx.ukiRegaloCuentaUIV1(p),/Sin beneficio sorpresa/);
   p.regaloPilotoV1={version:1,estado:'confirmado',tipo:'koroke-sorpresa',descuento:0,regalo:{precio:0}};
   assert.match(ctx.ukiRegaloCuentaUIV1(p),/1 koroke sorpresa gratis/);
