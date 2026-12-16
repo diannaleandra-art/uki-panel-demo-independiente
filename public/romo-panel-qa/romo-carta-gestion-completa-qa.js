@@ -255,6 +255,46 @@
   if(!r.ok||data?.ok!==true||data.storeId!==STORE)throw Error(data?.error||'La foto no se confirmó');
   return data;
  }
+ // Publica únicamente la elección explícita de la dueña; no convierte fotos privadas en públicas.
+ function photoProductPanel(sku){
+  const detail=panel('📷 Foto visible en la carta'),box=stack(),preview=E('div'),msg=info('Abre para consultar la foto visible por los clientes.');
+  const file=E('input');file.type='file';file.accept='image/*';let version=0,loaded=false,hasPhoto=false;
+  async function requestPublic(method,payload){
+   const token=await window.ukiInventarioToken?.();if(!token)throw Error('Ingresa como dueña de Romo.');
+   const response=await fetch('/api/romo-fotos-productos-live'+(method==='GET'?'?manage=1&sku='+encodeURIComponent(sku):''),{method,cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000),
+    headers:{Authorization:'Bearer '+token,Accept:'application/json',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
+   const d=await response.json().catch(()=>null);if(!response.ok||d?.ok!==true||d.storeId!==STORE||d.sku!==sku)throw Error(d?.error||'Foto no confirmada');return d;
+  }
+  async function refresh(){
+   const x=await requestPublic('GET');version=x.version;hasPhoto=!!x.image;clear(preview);
+   if(hasPhoto){const img=E('img');img.src=x.image;img.alt='Foto publicada';css(img,'display:block;width:100%;max-width:230px;border-radius:10px');preview.append(img);}
+   else preview.append(info('Se conserva la foto original de la carta, si existe.'));
+   remove.disabled=!hasPhoto||!canWrite();save.disabled=!canWrite();previous.disabled=!canWrite();msg.textContent=hasPhoto?'Foto publicada.':'Sin fotografía personalizada publicada.';
+  }
+  async function publish(base64){
+   const result=await requestPublic('POST',{action:'save',sku,expectedVersion:version,base64});
+   if(result.guardado!==true||result.auditado!==true)throw Error('No se confirmó la publicación');await refresh();
+  }
+  const save=button('Guardar foto en la carta',async()=>{
+   if(state.busy||!loaded||!canWrite())return;
+   if(!file.files?.length){msg.textContent='Selecciona primero una fotografía.';return;}
+   state.busy=true;save.disabled=true;try{const jpeg=await jpegBase64(file.files[0]);if(!detail.isConnected||!canWrite())throw Error('Abre nuevamente el producto.');await publish(jpeg);msg.textContent='✓ Foto actualizada en la carta.';}catch(e){msg.textContent=e.message;}finally{state.busy=false;save.disabled=!canWrite();}
+  });
+  const previous=button('Usar foto privada anterior',async()=>{
+   if(state.busy||!loaded||!window.confirm('¿Publicar ahora la foto que estaba guardada como borrador?'))return;
+   state.busy=true;previous.disabled=true;try{const old=await photoRequest('GET',null,sku);if(!old.image||!old.image.startsWith('data:image/jpeg;base64,'))throw Error('No hay foto privada guardada');await publish(old.image.slice('data:image/jpeg;base64,'.length));msg.textContent='✓ Foto anterior publicada.';}catch(e){msg.textContent=e.message;}finally{state.busy=false;previous.disabled=!canWrite();}
+  },true);
+  const remove=button('Quitar foto personalizada',async()=>{
+   if(state.busy||!loaded||!hasPhoto||!window.confirm('¿Quitar la foto visible? El producto y sus ventas se conservan.'))return;
+   state.busy=true;remove.disabled=true;try{const d=await requestPublic('POST',{action:'remove',sku,expectedVersion:version});if(!d.guardado||!d.auditado)throw Error('Retiro no confirmado');await refresh();}catch(e){msg.textContent=e.message;}finally{state.busy=false;remove.disabled=!hasPhoto||!canWrite();}
+  },true);
+  save.disabled=previous.disabled=remove.disabled=true;
+  detail.addEventListener('toggle',async()=>{if(!detail.open||loaded)return;try{await refresh();loaded=true;}catch(e){msg.textContent=e.message;}});
+  box.append(preview,msg,file,save,remove,previous);detail.append(box);return detail;
+ }
+ function fotoProductoOPrivada(p){
+  return p._base&&state.base?.fotosProductosHabilitadas===true&&!/^monthly:romoq-/.test(p.sku)&&!/^(promo:)/.test(p.sku)?photoProductPanel(p.sku):photoPanel(p.sku);
+ }
  function photoPanel(sku){
   const details=panel('📷 Fotografía · Ver o cambiar');
   const activePromo=(state.admin?.publishedPromotions||[]).some(p=>p.sku==='monthly:romoq-'+sku.slice(6))&&sku.startsWith('promo:');
@@ -983,18 +1023,20 @@
   restaurarReferenciasOriginales(target,'product');
   target.append(cardNote());
   const newCard=panel('＋ Agregar producto a Romo');
+  const type=select('Tipo de producto',[['dish','Entrada o plato fijo'],...(state.base?.adicionalesHabilitados?[['extra','Salsa o acompañamiento adicional'],['topping','Topping']]:[])],'dish');
   const name=field('Nombre'),price=field('Precio en pesos','', 'number'),description=field('Descripción'),
    cat=select('Categoría',commercialCategoryOptions()), available=field('Disponible',true,'checkbox');
-  const form=stack();add(form,name.wrap,price.wrap,description.wrap,cat.wrap,available.wrap);
+  const form=stack();add(form,type.wrap,name.wrap,price.wrap,description.wrap,cat.wrap,available.wrap);
+  type.input.onchange=()=>{cat.wrap.hidden=type.input.value!=='dish';};
   form.append(button('Agregar producto',()=>{
    const n=Number(price.input.value);
    if(!name.input.value.trim()||!Number.isSafeInteger(n)||n<1){status('Ingresa nombre y precio válido');return;}
    void saveCommercial('product-create',{
     name:name.input.value.trim(),price:n,description:description.input.value.trim(),
-    categoriaSlug:cat.input.value,available:available.input.checked
+    kind:type.input.value,categoriaSlug:type.input.value==='extra'?'salsas':type.input.value==='topping'?'fusion':cat.input.value,available:available.input.checked
    },'Crear producto '+name.input.value.trim());
   }));
-  newCard.append(info('Producto de precio fijo. Para sushi personalizable utiliza Promociones.'),form);target.append(newCard);
+  newCard.append(info('Selecciona una entrada, una salsa de pago o un topping. Para sushi personalizable utiliza Promociones.'),form);target.append(newCard);
   const search=field('Buscar producto');search.input.type='search';
   search.input.placeholder='Sushi, gohan, promoción…';const group=select('Categoría',[['','Todas las categorías'],...categoryOptions().filter(x=>x[0]),['__uncategorized','Sin categoría']]);
   const filters=stack();filters.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:12px 0';filters.append(search.wrap,group.wrap);const reset=button('Limpiar filtros',()=>{search.input.value='';group.input.value='';state.limit=16;draw();},true);reset.disabled=false;filters.append(reset);target.append(filters);
@@ -1010,11 +1052,11 @@
     const form=stack();
     const n=field('Nombre',p.name),price=field('Precio',p.price,'number'),
      desc=field('Descripción',p.description||''),
-     cat=select('Categoría',p._base&&p.custom?commercialCategoryOptions():categoryOptions(),p.categoriaSlug),
+     cat=select('Categoría',p._base&&p.custom?(['extra','topping'].includes(p.kind)?[[p.categoriaSlug,p.kind==='extra'?'Salsas y adicionales':'Sushi Fusión']]:commercialCategoryOptions()):categoryOptions(),p.categoriaSlug),
      av=field('Disponible',p.available!==false,'checkbox');
-    if(p._base&&!p.custom)cat.input.disabled=true;
-    if(p._base&&['classic','premium','extra'].includes(p.kind))n.input.disabled=true;
-    if(p._base&&['classic','premium','topping','extra'].includes(p.kind))desc.input.disabled=true;
+    if(p._base&&(!p.custom||['extra','topping'].includes(p.kind)))cat.input.disabled=true;
+    if(p._base&&!p.custom&&['classic','premium','extra'].includes(p.kind))n.input.disabled=true;
+    if(p._base&&!p.custom&&['classic','premium','topping','extra'].includes(p.kind))desc.input.disabled=true;
     form.append(n.wrap,price.wrap,desc.wrap,cat.wrap,av.wrap);
     const pct=field('Descuento (%)',percent,'number');
     pct.input.min='0';pct.input.max='99';form.append(pct.wrap);
@@ -1032,7 +1074,7 @@
     if(!p._base)actions.append(button('Guardar categoría',()=>{
       void save('category-assign',{id:p.sku,category:cat.input.value},'Categoría de '+p.name);
     },true));
-    if(!p._base||['classic','premium','monthly','dish','topping'].includes(p.kind))actions.append(button('Aplicar descuento',()=>{
+    if(!p._base||['classic','premium','monthly','dish','topping','extra'].includes(p.kind))actions.append(button('Aplicar descuento',()=>{
      const x=Number(pct.input.value);if(!Number.isSafeInteger(x)||x<0||x>99){status('Descuento entre 0 y 99%');return;}
      if(p._base){void saveBasePromo(p,null,x);return;}
      void save('discount-set',{id:p.sku,percent:x},'Descuento de '+p.name);
@@ -1043,7 +1085,7 @@
       void save('product-delete',{id:p.sku},'Eliminación de '+p.name,
        '¿Eliminar el producto de los borradores de Romo? No modifica ventas anteriores.');
     },true));
-    form.append(actions);item.append(form,photoPanel(p.sku));container.append(item);
+    form.append(actions);item.append(form,fotoProductoOPrivada(p));container.append(item);
    }
    if(items.length>state.limit){
     const more=button('Mostrar más ('+(items.length-state.limit)+')',()=>{state.limit+=16;draw();},true);
@@ -1084,7 +1126,7 @@
     for(const p of members){
      const entry=row(),label=css(E('span',p.name),'font-size:14px;flex:1;min-width:130px');
      entry.append(label);
-     if(p._base&&p.custom){
+     if(p._base&&p.custom&&!['extra','topping'].includes(p.kind)){
       const pick=select('Mover a',commercialCategoryOptions(),p.categoriaSlug);
       entry.append(pick.wrap,button('Guardar',()=>void saveBasePromo(p,{price:p.price,categoriaSlug:pick.input.value},null),true));
      }else if(!p._base){
@@ -1109,9 +1151,10 @@
   sync.disabled=!state.admin?.ingredientesPublicacionHabilitada||state.admin?.revisionComercial<1;target.append(sync);
   if(sync.disabled)target.append(info('Sincronización comercial pendiente de habilitación. Los cambios se conservan como borrador.'));else target.append(info('Al guardar vegetales, proteínas, envolturas y salsas, se sincronizan con la carta de Romo. Usa el botón solo para recuperar cambios pendientes.'));
   const kinds=[['vegetal','Vegetal'],['proteina','Proteína'],['envoltura','Envoltura'],['salsa','Salsa incluida']];
-  const allowed={vegetal:['classic','premium','monthly','handroll','burger','gohan'],proteina:['classic','premium','monthly','handroll','burger'],envoltura:['classic','premium','monthly','handroll'],salsa:['sauces']};
+  const allowed={vegetal:['classic','premium','monthly','handroll','burger','gohan','burgerExtraVegetal'],proteina:['classic','premium','monthly','handroll','burger','burgerExtraProtein'],envoltura:['classic','premium','monthly','handroll'],salsa:['sauces']};
   const updateSurfaces=(select,inputs)=>{for(const [k,input] of Object.entries(inputs)){input.disabled=!allowed[select.value]?.includes(k);if(input.disabled)input.checked=false;}};
-  const surfaces=[['classic','Sushi clásico'],['premium','Premium'],['monthly','Promociones'],['handroll','Handroll'],['burger','Burger'],['gohan','Gohan'],['sauces','Todos los armados con salsa incluida']];
+  const surfaces=[['classic','Sushi clásico'],['premium','Premium'],['monthly','Promociones'],['handroll','Handroll'],['burger','Burger (ingrediente incluido y extra)'],['burgerExtraProtein','Burger: solo proteína extra'],['burgerExtraVegetal','Burger: solo vegetal extra'],['gohan','Gohan'],['sauces','Todos los armados con salsa incluida']];
+  const bindExclusive=inputs=>{for(const key of ['burger','burgerExtraProtein','burgerExtraVegetal'])inputs[key].onchange=()=>{if(!inputs[key].checked)return;if(key==='burger'){inputs.burgerExtraProtein.checked=inputs.burgerExtraVegetal.checked=false;}else inputs.burger.checked=false;};};
   const create=panel('＋ Agregar ingrediente al armado'),form=stack();
   create.open=false;
   if(!canWrite())create.append(info('Agregar ingrediente está visible, pero no se puede guardar hasta habilitar la edición administrativa de Romo.'));
@@ -1125,6 +1168,7 @@
    box.wrap.style.display='flex';box.wrap.style.alignItems='center';box.input.style.width='auto';
    surfaceInputs[key]=box.input;checks.append(box.wrap);
   }
+  bindExclusive(surfaceInputs);
   kind.input.onchange=()=>{updateSurfaces(kind.input,surfaceInputs);price.input.disabled=kind.input.value==='salsa';if(kind.input.value==='salsa'){price.input.value='0';surfaceInputs.sauces.checked=true;}};kind.input.onchange();
   form.append(checks,button('Agregar ingrediente',()=>{
    void save('ingredient-create',{item:{name:n.input.value.trim(),category:kind.input.value,
@@ -1151,12 +1195,21 @@
     if(p._base){
       const contextInputs={};
       for(const [key,price] of Object.entries(p.contexts||{})){
+       if(key==='burger_vegetal_extra')continue;
        const input=field('Recargo · '+key,price,'number');if(kindOf(p.category)==='salsa')input.input.disabled=true;f.append(input.wrap);contextInputs[key]=input.input;
+      }
+      let independent=null,extraPrice=null;
+      if(kindOf(p.category)==='vegetal'&&Object.hasOwn(p.contexts||{},'clasicas')){
+       independent=field('Precio independiente como vegetal extra de Burger',Object.hasOwn(p.contexts,'burger_vegetal_extra'),'checkbox');
+       extraPrice=field('Precio por vegetal extra en Burger',p.contexts.burger_vegetal_extra??(500+p.contexts.clasicas),'number');
+       const toggle=()=>{extraPrice.input.disabled=!independent.input.checked;if(!independent.input.checked)extraPrice.input.value=500+Number(contextInputs.clasicas.value);};
+       independent.input.onchange=toggle;contextInputs.clasicas.addEventListener('input',toggle);toggle();
+       f.append(independent.wrap,extraPrice.wrap);
       }
       const av=field('Disponible',p.available!==false,'checkbox');f.append(av.wrap);
       f.append(button('Guardar recargos',()=>{
        void save('ingredient-base-edit',{id:p.sku,available:av.input.checked,
-        contexts:Object.fromEntries(Object.entries(contextInputs).map(([k,x])=>[k,Number(x.value)]))
+        contexts:{...Object.fromEntries(Object.entries(contextInputs).map(([k,x])=>[k,Number(x.value)])),...(independent?.input.checked?{burger_vegetal_extra:Number(extraPrice.input.value)}:{})}
        },'Recargos de '+p.name);
       }));
     }else{
@@ -1169,6 +1222,7 @@
        const x=field(label,p.surfaces?.includes(key)||false,'checkbox');
        x.wrap.style.display='flex';x.input.style.width='auto';enabled[key]=x.input;checks.append(x.wrap);
       }
+      bindExclusive(enabled);
       cat.input.onchange=()=>{updateSurfaces(cat.input,enabled);cost.input.disabled=cat.input.value==='salsa';if(cat.input.value==='salsa'){cost.input.value='0';enabled.sauces.checked=true;}};cat.input.onchange();
       f.append(checks,button('Guardar ingrediente',()=>{
        void save('ingredient-edit',{id:p.sku,item:{
@@ -1489,7 +1543,7 @@
      f.append(button('Eliminar promoción',()=>void saveCommercial('original-product-archive',{sku:p.sku},'Retirar promoción '+p.name,'¿Retirar esta promoción del catálogo activo de Romo? Los pedidos anteriores se conservan.'),true));
      item.append(f);
     }
-    item.append(photoPanel(p.sku));list.append(item);
+    item.append(fotoProductoOPrivada(p));list.append(item);
    }
   };
   search.input.oninput=draw;draw();

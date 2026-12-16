@@ -68,6 +68,22 @@ function proyectarPromociones(contenido,revision){
  }
  return out;
 }
+function proyectarAdicionales(contenido){
+ const products=contenido.gestion?.products??[];
+ if(!Array.isArray(products)||products.length>70)throw Error('Productos comerciales inválidos');
+ const ids=new Set(),out=[];
+ for(const p of products){
+  const sku=p?.sku,kind=String(sku||'').split(':')[0];
+  if(!['extra','topping'].includes(kind))continue;
+  if(!isObject(p)||! /^(extra|topping):romoq-[a-f0-9-]{36}$/.test(sku)||ids.has(sku)||
+   typeof p.name!=='string'||p.name.trim().length<2||p.name.length>70||/[\r\n\u0000-\u001f*]/.test(p.name)||Object.hasOwn(Object.prototype,p.name)||
+   typeof p.description!=='string'||p.description.length>500||/[\r\n\u0000-\u001f*]/.test(p.description)||!int(p.price)||p.price<1||p.price>1000000||
+   p.categoriaSlug!==(kind==='extra'?'salsas':'fusion')||typeof p.available!=='boolean'||(p.originalPrice!=null&&(!int(p.originalPrice)||p.originalPrice<=p.price||p.originalPrice>1000000)))
+    throw Error('Adicional comercial inválido');
+  ids.add(sku);out.push({sku,id:sku.slice(kind.length+1),kind,name:p.name,description:p.description,price:p.price,categoriaSlug:p.categoriaSlug,available:p.available,...(p.originalPrice!=null?{originalPrice:p.originalPrice}:{})});
+ }
+ return out;
+}
 module.exports=async function promocionesPublicasRomo(req,res){
  res.setHeader('Cache-Control','no-store, max-age=0');
  res.setHeader('Vary','Origin');
@@ -93,11 +109,11 @@ module.exports=async function promocionesPublicasRomo(req,res){
   const ingredientConfig=require('../lib/romo-ingredientes-publicacion.cjs').validate(rows[0].contenido.gestion.ingredientConfig);
   return res.status(200).json({
    ok:true,storeId:STORE,readOnly:true,revision,
-   customPromotions:promociones,archivedProducts:proyectarRetirados(rows[0].contenido),archivedCategories:proyectarCategoriasRetiradas(rows[0].contenido),ingredientConfig
+   customPromotions:promociones,customAddons:proyectarAdicionales(rows[0].contenido),archivedProducts:proyectarRetirados(rows[0].contenido),archivedCategories:proyectarCategoriasRetiradas(rows[0].contenido),ingredientConfig
   });
  }catch(e){
   console.error('Lectura promociones publicadas Romo no confirmada',String(e?.message||e));
   return result(res,503,'No se pudo comprobar la carta publicada de Romo');
  }
 };
-module.exports._test={proyectarPromociones,proyectarRetirados};
+module.exports._test={proyectarPromociones,proyectarRetirados,proyectarAdicionales};

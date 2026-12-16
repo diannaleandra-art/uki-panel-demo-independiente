@@ -30,6 +30,7 @@ function config(env){
   }
   return {panel,carta,database:db.toString(),
     write:env.ROMO_CARTA_EDICIONES_ESCRITURA_QA_ENABLED==='true',
+    adicionales:env.ROMO_ADICIONALES_PRODUCTOS_ENABLED==='true',
     sharedRead:require('../lib/romo-origen-seguro-qa.cjs').origenUnificadoLecturaRomoQA(env)};
 }
 async function approvedCarta(conf){
@@ -103,7 +104,7 @@ module.exports=async function romoCartaEdicionesSegurasQA(req,res){
     const lib=await import('../lib/romo-carta-ediciones-seguras-qa.mjs');
     if(method==='GET'){
       const result=await lib.leerEdicionesRomoQA({db,carta,identity});
-      return res.status(200).json({...result,edicionHabilitada:conf.write});
+      return res.status(200).json({...result,edicionHabilitada:conf.write,adicionalesHabilitados:conf.write&&conf.adicionales&&!acceso.compartido,fotosProductosHabilitadas:conf.write&&process.env.ROMO_FOTOS_PRODUCTOS_ENABLED==='true'&&!acceso.compartido});
     }
     if(req.body.action==='initialize'){
       const result=await lib.inicializarCatalogoRomoQA({
@@ -111,6 +112,7 @@ module.exports=async function romoCartaEdicionesSegurasQA(req,res){
       });
       return res.status(200).json(result);
     }
+    if(req.body.action==='product-create'&&['extra','topping'].includes(req.body.fields?.kind)&&!conf.adicionales)return fail(res,503,'Creación de adicionales aún no habilitada');
     if(req.body.fields&&req.body.action){
       return res.status(200).json(await lib.guardarGestionRomoQA({db,carta,identity,expectedRevision:req.body.expectedRevision,baseSha256:req.body.baseSha256,action:req.body.action,fields:req.body.fields,motivo:req.body.motivo}));
     }

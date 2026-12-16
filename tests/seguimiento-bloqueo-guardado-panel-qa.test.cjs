@@ -62,7 +62,7 @@ test('panel usa guardia en marcar pagado, confirmar cobro y marcar entregado',()
  assert.match(entregaRomo,/else if\(accion==='entregar'\)/);
  assert.match(entregaRomo,/if\(!await ukiSeguimientoPermitirCerrarQA\(comprobacionManual\)\)return/);
  assert.match(entregaRomo,/if\(S\.suc!==ROMO_SUCURSAL_QA\|\|p\.estado!=='Pendiente'/);
- assert.match(code,/if\(D\.pagado&&!await ukiSeguimientoPermitirCerrarQA\(D\)\)return/);
+ assert.match(code,/if\(D\.pagado&&!conservaCobro&&!await ukiSeguimientoPermitirCerrarQA\(D,\{revisionBancoMarcada:ukiRevisionBancoBorradorValidaQA\(D,originalRevisionBanco\)\}\)\)return/);
  assert.match(code,/if\(!await ukiSeguimientoPermitirCerrarQA\(comprobacionManual,\{/);
  assert.match(code,/!response\.ok\|\|data\?\.ok!==true/);
  assert.match(code,/No se pudo consultar la verificación bancaria/);
@@ -196,8 +196,9 @@ test('en edición Uki/Romo se conserva el ID original sin pedir otro paso al tra
   assert.equal(altered.cartaSolicitudRemotaId,
    'f04cbd3f-b14c-40d3-bb79-9461fd5ad122');
  }
- const save=src.slice(end,src.indexOf('\n',end)+1000);
- assert.match(save,/async function ndGuardar\(\)\{/);
+ const saveStart=src.indexOf('async function ukiGuardarFormularioQA(){',end);
+ const save=src.slice(saveStart,src.indexOf('if(ukiGuardadoSolicitudEnCurso)return;',saveStart));
+ assert.match(save,/async function ukiGuardarFormularioQA\(\)\{/);
  assert.match(save,/if\(!ukiSeguimientoConservarOrigenEdicionQA\(\)\)return/);
  assert.ok(save.indexOf('ukiSeguimientoConservarOrigenEdicionQA()')<save.indexOf('ukiSeguimientoValidarCambioMedioQA('));
 });
@@ -212,7 +213,9 @@ test('el cambio de medio en edición normal no permite retirar una transferencia
   assert.equal(guard({suc:shop,medio:'Transferencia'},{medio:'Transferencia'}),true);
   assert.equal(guard({suc:shop,medio:'Efectivo'},{medio:'Débito'}),true);
  }
- assert.match(src,/async function ndGuardar\(\)\{[\s\S]{0,450}if\(!ukiSeguimientoValidarCambioMedioQA\(pedidoAnteriorQA,D\)\)return/);
+ const save=src.slice(src.indexOf('async function ukiGuardarFormularioQA(){'),src.indexOf('if(ukiGuardadoSolicitudEnCurso)return;',src.indexOf('async function ukiGuardarFormularioQA(){')));
+ assert.match(save,/if\(!ukiSeguimientoValidarCambioMedioQA\(pedidoAnteriorQA,D\)\)return/);
+ assert.ok(save.indexOf('ukiSeguimientoValidarCambioMedioQA(pedidoAnteriorQA,D)')<save.indexOf('ukiRomoGuardarEdicionUnicaQA()'));
 });
 
 test('transferencia manual no necesita enlace de carta, sólo comprobación y mismo importe',async()=>{

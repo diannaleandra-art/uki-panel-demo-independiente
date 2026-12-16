@@ -155,3 +155,46 @@ test('integración privada suma precio de panel, descuento e ingrediente cambiad
  assert.equal(result.canSendOrder,false);
  assert.equal(result.countsAsSale,false);
 });
+
+test('Romo: extra vegetal independiente mantiene receta original y el precio heredado al restaurar',()=>{
+ const {empty,apply}=require('../lib/romo-carta-administracion-qa.cjs');
+ const {project}=require('../lib/romo-ingredientes-publicacion.cjs');
+ const v=view(),palta=v.ingredients.find(x=>x.category==='Vegetales'&&x.name==='Palta');
+ const base={...v,brand:'romo',branch:'serena',readOnly:true,products:Array.from({length:40},(_,i)=>({sku:'p:'+i})),categories:[]};
+ const state={revision:0,data:empty()};
+ const item={kind:'dish',productId:'sushi-burger',protein:'Pollo',vegetables:['Palta','Pepino'],extraVegetables:[{name:'Palta',qty:2}],extraProteins:[],sauce:'Soya'};
+ const quote=q(1000,[]);
+ assert.equal(calcularRecargosRomoQA(v,item,quote),1000);
+ assert.deepEqual(project(base,state.data),{});
+ const changed=apply(state,base,'ingredient-base-edit',{id:palta.sku,contexts:{...palta.contexts,burger_vegetal_extra:800},available:true});
+ const cfg=project(base,changed.data);
+ assert.deepEqual(cfg.burger.vegetalesExtra,[{name:'Palta',price:800,available:true}]);
+ assert.deepEqual(cfg.burger.vegetales,[]);
+ palta.contexts.burger_vegetal_extra=800;
+ assert.equal(calcularRecargosRomoQA(v,item,quote),1600);
+ delete palta.contexts.burger_vegetal_extra;
+ const restored=apply(changed,base,'ingredient-base-edit',{id:palta.sku,contexts:palta.contexts,available:true});
+ assert.deepEqual(project(base,restored.data),{});
+ assert.throws(()=>apply(state,base,'ingredient-base-edit',{id:v.ingredients[0].sku,contexts:{...v.ingredients[0].contexts,burger_vegetal_extra:800},available:true}),/recargo/);
+});
+
+test('Romo: crear, editar, retirar y eliminar opciones exclusivas de Burger no cambia la receta',()=>{
+ const {empty,apply,validIngredient}=require('../lib/romo-carta-administracion-qa.cjs');
+ const {project}=require('../lib/romo-ingredientes-publicacion.cjs');
+ const v=view(),base={...v,brand:'romo',branch:'serena',readOnly:true,products:Array.from({length:40},(_,i)=>({sku:'p:'+i})),categories:[]};
+ const state={revision:0,data:empty()},item={name:'Repollo morado',category:'vegetal',surcharge:850,surfaces:['burgerExtraVegetal'],available:true};
+ const created=apply(state,base,'ingredient-create',{item});
+ const cfg=project(base,created.data);
+ assert.deepEqual(cfg.burger.vegetales,[]);
+ assert.deepEqual(cfg.burger.vegetalesExtra,[{name:item.name,price:850,available:true}]);
+ assert.throws(()=>validIngredient({...item,surfaces:['burger','burgerExtraVegetal']}));
+ assert.throws(()=>validIngredient({...item,category:'proteina'}));
+ const updated=apply(created,base,'ingredient-edit',{id:created.id,item:{...item,surcharge:900,available:false}});
+ assert.equal(project(base,updated.data).burger.vegetalesExtra[0].available,false);
+ assert.deepEqual(project(base,apply(updated,base,'ingredient-delete',{id:created.id}).data),{});
+ v.ingredients.push({...item,draftOnly:true,sku:'extra-test'});
+ const request={kind:'dish',productId:'sushi-burger',protein:'Pollo',vegetables:['Palta','Pepino'],extraVegetables:[{name:item.name,qty:2}],extraProteins:[],sauce:'Soya'};
+ assert.equal(calcularRecargosRomoQA(v,request,q(1000,[])),1700);
+ assert.doesNotThrow(()=>prepararIngredientesRomoQA(v,request));
+ assert.throws(()=>prepararIngredientesRomoQA(v,{...request,vegetables:['Palta',item.name]}),/no incluido/);
+});

@@ -37,11 +37,11 @@ test('ambos módulos Uki sólo validan tras confirmación de aceptación',()=>{
   assert.ok(block.indexOf('await ukiCartaApiCambio')<block.indexOf('window.ukiQAConfirmPaymentMethodAfterSave'));
  }
 });
-test('el medio de pago se valida automáticamente solo en preview del panel, nunca en producción',()=>{
+test('la sincronización del medio de pago se limita al preview y al dominio Romo autorizado, sin confirmar el abono',()=>{
  assert.match(client,/window\.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true/);
  assert.match(client,/const TRACKING_PAYMENT_PREVIEW_QA=location\.protocol==='https:'/);
  assert.match(client,/location\.pathname\.startsWith\('\/romo-panel-qa\/'\)/);
- assert.match(client,/window\.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED=TRACKING_PAYMENT_PREVIEW_QA/);
+ assert.match(client,/window\.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED=TRACKING_PAYMENT_PREVIEW_QA\|\|TRACKING_PAYMENT_ROMO_LIVE/);
  assert.match(client,/romos-sushi-panel-\[a-z0-9-\]\+-diannaleandra-7046/);
  assert.match(client,/action:'confirmar_medio_de_pago'/);
  assert.doesNotMatch(client,/action:'confirmar_transferencia'/);
@@ -73,7 +73,7 @@ test('pagos mixtos, propinas, otro local, entrega distinta y pagos antiguos nunc
 });
 
 
-test('la bandera de pago automático no se activa en dominio de producción ni en otra ruta',()=>{
+test('la bandera autoriza únicamente preview válido y dominio comercial Romo HTTPS; otros dominios quedan excluidos',()=>{
  const start=client.indexOf('const TRACKING_PAYMENT_PREVIEW_QA=');
  const end=client.indexOf("const API='/api/seguimiento-personal-tres-qa';",start);
  assert.ok(start>=0&&end>start);
@@ -86,9 +86,11 @@ test('la bandera de pago automático no se activa en dominio de producción ni e
   return enabled;
  };
  assert.equal(calculate({protocol:'https:',hostname:'romos-sushi-panel-test123-diannaleandra-7046.vercel.app',pathname:'/romo-panel-qa/index.html'}),true);
- assert.equal(calculate({protocol:'https:',hostname:'romos-sushi-panel.vercel.app',pathname:'/romo-panel-qa/index.html'}),false);
+ assert.equal(calculate({protocol:'https:',hostname:'romos-sushi-panel.vercel.app',pathname:'/romo-panel-qa/index.html'}),true);
  assert.equal(calculate({protocol:'https:',hostname:'romos-sushi-panel-test123-diannaleandra-7046.vercel.app',pathname:'/otro-panel/'}),false);
  assert.equal(calculate({protocol:'http:',hostname:'romos-sushi-panel-test123-diannaleandra-7046.vercel.app',pathname:'/romo-panel-qa/'}),false);
+ assert.equal(calculate({protocol:'https:',hostname:'romos-sushi-panel.vercel.app.example.com',pathname:'/romo-panel-qa/'}),false);
+ assert.equal(calculate({protocol:'http:',hostname:'romos-sushi-panel.vercel.app',pathname:'/romo-panel-qa/'}),false);
 });
 
 test('la distribución real valida productos y delivery por separado antes de comprobar banco',()=>{

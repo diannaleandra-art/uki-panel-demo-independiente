@@ -697,6 +697,7 @@ window.ukiPublicarConsumoLive=async function(state,suc,revision){
    const id=Number(p.id),at=new Date(stamp).toISOString(),key=id+'|'+at;
    if(!Number.isSafeInteger(id)||id<1||seen.has(key))continue;seen.add(key);
    const fact={id,at,state:p.estado==='Entregado'?'prepared':'review',rolls:[]};
+   if(window.UkiRegalosConsumoV1)fact.gift=window.UkiRegalosConsumoV1.fact(p,store);
    if(fact.state==='prepared'){
     const groups=ukiStatsGruposRegistrados(p,Array.isArray(p.productos)?p.productos:[],ukiStatsArmadoDigital(p.textoOriginal));
     if(groups)for(const g of groups){
@@ -717,7 +718,11 @@ window.ukiPublicarConsumoLive=async function(state,suc,revision){
   }
   if(facts.length>2000)return;
   const payload={store,revision,start:new Date(start).toISOString(),capturedAt:new Date(now).toISOString(),facts};
-  if(JSON.stringify(payload).length>400000)return;
+  if(JSON.stringify(payload).length>400000){
+   // Dar prioridad a la sincronización anterior, indicando cobertura de regalos incompleta.
+   for(const f of facts)delete f.gift;
+   if(JSON.stringify(payload).length>400000)return;
+  }
   ukiConsumoPending.set(store,{payload,attempts:0});
   await ukiConsumoDrain(store);
  }catch{}
@@ -728,7 +733,7 @@ window.ukiPublicarConsumoLive=async function(state,suc,revision){
  const origen=document.currentScript?.src;
  if(!origen)return;
  const feature=document.createElement('script');
- feature.src=new URL('./uki-consumo-panel-v1.js?v=20261129-atajos',origen).href;
+ feature.src=new URL('./uki-consumo-panel-v1.js?v=20261216-regalos-inventario-v1',origen).href;
  feature.async=true;
  document.head.append(feature);
 })();

@@ -75,7 +75,7 @@ module.exports=async function romoCartaCambiosPublicosQA(req,res){
     const base=await response.json();
     // Consulta sin efectos para comprobar los mismos precios aprobados antes de
     // conectar la caja única. No activa recepción ni registra ventas.
-    const vista=conf.usarFirebase&&req.query?.modo!=='verificar-precio-comercial'?
+    const vista=conf.usarFirebase&&!['verificar-precio-comercial','regalos-disponibilidad'].includes(req.query?.modo)?
       await (await import('../lib/romo-bandeja-uki-precios.mjs')).resolverPreciosRomoEnUki({base,
         leerComercial:async()=>{
           const rows=await leerPreciosActuales(conf);
@@ -91,7 +91,7 @@ module.exports=async function romoCartaCambiosPublicosQA(req,res){
     if(vista.revision<1)
       return fail(res,503,'Carta Romo pendiente de confirmación inicial de dueños');
     const feed=await import('../lib/romo-carta-feed-cotizacion-qa.mjs');
-    return res.status(200).json(feed.construirFeedRomoQA(base,vista));
+    return res.status(200).json(req.query?.modo==='regalos-disponibilidad'?feed.disponibilidadRegalosRomoQA(base,vista):feed.construirFeedRomoQA(base,vista));
   }catch(e){
     const {diagnosticoFirestoreRomo}=await import('../lib/romo-firestore-rest.mjs');
     console.error('Cambios públicos Romo no confirmados',diagnosticoFirestoreRomo(e));

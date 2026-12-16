@@ -165,6 +165,21 @@ function drawReport(root,data){
  for(const s of data.sales||[])root.append(el('p',(brands[s.store]||s.store)+' · '+s.reason+
   (s.partialWindow?' Solo hay ventas sincronizadas de '+hour(s.start)+' a '+hour(s.end)+'.':'')));
  if(data.itemsPending)root.append(el('p',data.itemsPending+' producto(s) sin cobro con receta parcial o sin receta. No se inventaron los gramajes faltantes.'));
+ const gifts=data.giftSummary;
+ if(gifts){
+  root.append(el('h4','Regalos sorpresa entregados'),el('p','Por fecha del pedido y datos sincronizados. No son ventas ni salidas nuevas: no vuelvas a registrarlos como regalos manuales. El consumo es estimado con la receta base vigente.'));
+  if(gifts.products?.length){
+   const t=table(root,['Marca','Regalo','Cantidad','Receta']);
+   for(const g of gifts.products)t.row([brands[g.store]||g.store,g.name,nt(g.quantity,0),g.recipeConfirmed?'Confirmada':'Pendiente']);
+  }else root.append(el('p',gifts.known?'Sin premios físicos en los pedidos comprobados.':'Sin datos de regalos sincronizados para este período.'));
+  if(gifts.ingredients?.length){
+   const t=table(root,['Marca','Insumo de los regalos','Consumo estimado']);
+   for(const i of gifts.ingredients)t.row([brands[i.store]||i.store,i.name,nt(i.quantity)+' '+i.unit]);
+  }
+  if(gifts.missing)root.append(el('p',gifts.missing+' porción(es) con receta base pendiente. Confirma sus recetas para conocer el consumo.'));
+  if(gifts.unknown)root.append(el('p','Cobertura parcial: faltan datos de regalos en parte del período.'));
+  root.append(el('p','Estos valores se muestran por separado para evitar sumarlos dos veces al registro manual o al conteo físico.'));
+ }
  root.append(el('h4','Comparación con el inventario físico'));
  root.append(el('p','Las cantidades de receta se comparan solo cuando hay una equivalencia confirmada entre peso preparado y peso de inventario. El saldo esperado es parcial. Una diferencia no se descuenta ni confirma una pérdida.'));
  const search=el('input');search.type='search';search.placeholder='Buscar insumo, por ejemplo pollo';search.setAttribute('aria-label','Buscar insumo para comparar');root.append(search);
@@ -224,6 +239,12 @@ function compactReport(data,dia,local){
   if(counted.length>10)lines.push('… y '+(counted.length-10)+' insumos más en el panel.');
  }
  if(data.itemsPending||data.sales?.some(s=>s.partialWindow))lines.push('Hay recetas o períodos de venta incompletos. Revisa el detalle en el panel.');
+ if(data.giftSummary){
+  const g=data.giftSummary;lines.push('','REGALOS SORPRESA ENTREGADOS');
+  for(const r of (g.products||[]).slice(0,24))lines.push('• '+r.quantity+' × '+r.name+' · '+(brands[r.store]||r.store)+(r.recipeConfirmed?'':' · receta pendiente'));
+  if(!(g.products||[]).length)lines.push(g.known?'Sin premios en pedidos comprobados.':'Sin datos sincronizados de premios.');
+  if(g.unknown)lines.push('Cobertura de regalos parcial.');
+ }
  lines.push('','Resumen informativo. No modifica existencias.');
  return lines.join('\n');
 }
