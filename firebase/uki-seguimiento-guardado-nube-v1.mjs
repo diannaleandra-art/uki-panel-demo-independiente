@@ -1,4 +1,4 @@
-import {comprobarCambio} from './rectificacion-pago-edicion-v2.mjs?v=edicion-clara-v5';
+import {comprobarCambio,pendienteManualSinCobro} from './rectificacion-pago-edicion-v2.mjs?v=transferencia-continua-v7';
 import {comprobarRectificacionLocal,coincideConstancia} from './uki-rectificar-transferencia-v1.mjs';
 /* Control del guardado habitual, no una segunda caja.
  * Firebase y Neon son servicios distintos: esta comprobación en el cliente
@@ -13,6 +13,26 @@ const fields=['medio','medioEnvio','pagosProductos','pagosEnvio','mixtoProductos
  'productosPagadosOtroLocal','envioPagadoOtroLocal','montoProductosOtroLocal','montoEnvioOtroLocal',
  'subtotal','envio','total','modalidad','propina','propinaModo','medioPropina','localPagoExterno'];
 const firma=p=>JSON.stringify(fields.map(k=>p?.[k]??null));
+function firmaCobroReal(p,leer,importes){
+ if(!p||typeof leer!=='function'||typeof importes!=='function')return null;
+ try{
+  const i=importes(p),sub=Number(p.subtotal),env=p.modalidad==='Delivery'?Number(p.envio):0,propina=Number(p.propina||0);
+  if(!i||![sub,env,propina].every(n=>Number.isSafeInteger(n)&&n>=0)||
+     i.total!==sub+env||Number(p.total)!==sub+env+propina)return null;
+  const bloque=(tipo,monto)=>{
+   const sumas=new Map();
+   for(const l of leer(p,tipo,monto)){
+    if(typeof l.medio!=='string'||!l.medio||!Number.isSafeInteger(Number(l.monto))||Number(l.monto)<=0)throw Error('Distribución inválida');
+    sumas.set(l.medio,(sumas.get(l.medio)||0)+Number(l.monto));
+   }
+   if([...sumas.values()].reduce((n,x)=>n+x,0)>monto)throw Error('Distribución inválida');
+   return [...sumas].sort(([a],[b])=>a<b?-1:a>b?1:0);
+  };
+  return JSON.stringify([p.modalidad||'',sub,env,propina,propina?String(p.medioPropina||''):'',
+   i.montoTransferencia,bloque('productos',sub),bloque('envio',env),
+   String(p.localPagoExterno||''),String(p.cartaSolicitudRemotaId||''),String(p.seguimientoSolicitudId||'')]);
+ }catch{return null;}
+}
 const fail=message=>{throw Object.assign(Error(message),{code:'TRANSFERENCIA_PENDIENTE'});};
 function index(estado,suc){
  if(!estado||estado.suc!==suc||!Array.isArray(estado.pedidos))fail('No se pudo comprobar la copia de esta sucursal');
@@ -72,9 +92,10 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
     (!constancia||['pedidoInterno','totalAnterior','totalNuevo','delivery','montoTransferencia'].every(k=>c[k]===constancia[k]));
    if(!retiroVerificado)fail('No se confirmó el cambio a retiro en la solicitud original.');
   }
-  if(!retiroVerificado&&oldTransfer&&transfer&&Number.isSafeInteger(anteriorMonto)&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto<anteriorMonto)
+  const medioPrevisto=pendienteManualSinCobro(prev,p);
+  if(!retiroVerificado&&!medioPrevisto&&oldTransfer&&transfer&&Number.isSafeInteger(anteriorMonto)&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto<anteriorMonto)
    fail('Reducir una transferencia registrada requiere una corrección autorizada');
-  if(!retiroVerificado&&oldTransfer&&!transfer){
+  if(!retiroVerificado&&!medioPrevisto&&oldTransfer&&!transfer){
    const plan=comprobarRectificacionLocal(prev,p);
    if(!plan)fail('La transferencia requiere una corrección autorizada');
    const proof=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:false});
@@ -88,7 +109,11 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
   if(p.estado==='Cancelado'&&p.pagado!==true)continue;
   const pagar=p.pagado===true&&prev?.pagado!==true;
   const entregar=p.estado==='Entregado'&&prev?.estado!=='Entregado';
-  const reclasificar=p.pagado===true&&!!prev&&firma(prev)!==firma(p);
+  let reclasificar=p.pagado===true&&!!prev&&firma(prev)!==firma(p);
+  if(reclasificar){
+   const antes=firmaCobroReal(prev,leerLineasPago,importes),despues=firmaCobroReal(p,leerLineasPago,importes);
+   if(antes!==null&&antes===despues)reclasificar=false;
+  }
   if(!pagar&&!entregar&&!reclasificar)continue;
   if(!ref&&!transfer)continue;
   const monto=importes(p);

@@ -7,12 +7,14 @@ const top={sku:'topping:tofu-1234abcd',kind:'topping',group_key:'fusion',name:'T
 const dish={sku:'dish:papitas',kind:'dish',group_key:'entradas',name:'Papitas',description:'',price:3000,available:true,version:1};
 const standard={sku:'extra:soya',kind:'extra',group_key:'salsas',name:'Soya adicional',description:'',price:600};
 const base=[standard,{sku:'topping:sesamo',kind:'topping',group_key:'fusion',name:'Sésamo',price:1000}];
-function fixture({enabled=true}={}){
+function fixture({enabled=true,schemaReady=true}={}){
  const env={VERCEL_ENV:'production',UKI_INVENTARIO_LIVE_ENABLED:'true',UKI_INGREDIENTES_ARMADO_ENABLED:'true',UKI_PROMOS_VISIBILIDAD_ENABLED:'true',UKI_CATEGORIAS_DESCUENTOS_ENABLED:'true',UKI_ADICIONALES_PRODUCTOS_ENABLED:enabled?'true':'false'};
  const stores=Object.fromEntries(['arica','serena'].map(branch=>[branch,{products:new Map([sauce,top,dish].map(x=>[x.sku,clone(x)])),vis:new Map(),photos:new Set([sauce.sku,top.sku]),discounts:new Set([sauce.sku,top.sku]),categories:new Set([sauce.sku,top.sku])}]));
  const calls=[],module={exports:{}};
  const sql={query:async(q,p)=>{
-  calls.push([q,p]);const [branch,sku,version,value]=p;
+  calls.push([q,p]);
+  if(q.includes('FROM pg_catalog.pg_constraint'))return [{ready:schemaReady}];
+  const [branch,sku,version,value]=p;
   const s=stores[branch];if(!s)throw Error('Sucursal SQL inesperada');
   if(q.startsWith('WITH ')&&q.includes('DELETE FROM public.uki_carta_productos_custom_v1')){
    a.match(q,/vis_retirada AS MATERIALIZED/);a.match(q,/visible=FALSE AND version=\$4 FOR UPDATE/);a.match(q,/branch=\$1 AND sku=\$2 AND version=\$3 AND EXISTS \(SELECT 1 FROM vis_retirada\)/);
@@ -107,5 +109,20 @@ test('botones reales del panel: borrado sólo de adicionales propios retirados, 
   input.value='serena';state.branch='serena';await button.onclick();await restore.onclick();a.equal(requests.length,0);
   input.value='arica';state.branch='arica';button.isConnected=false;await button.onclick();a.equal(requests.length,0);
   button.isConnected=true;window.confirm=()=>false;await button.onclick();a.equal(requests.length,0);window.confirm=()=>true;
+ }
+});
+
+test('migración pendiente en ambas Uki no cambia lectura, retirada ni restauración, y protege creación/eliminación de adicionales',async()=>{
+ for(const branch of ['arica','serena']){
+  const f=fixture({schemaReady:false});
+  const list=await f.call(branch,{action:'listar'});
+  a.equal(list.status,200);a.equal(list.data.adicionalesHabilitados,false);
+  a.equal((await f.call(branch,{action:'crear-producto',item:{kind:'extra',group:'salsas',name:'Salsa nueva',description:'',price:500}})).status,503);
+  a.equal((await f.call(branch,payload('retirar-producto',sauce,0))).status,200);
+  a.equal((await f.call(branch,payload('eliminar-producto',sauce,1))).status,409);
+  a.equal((await f.call(branch,payload('restaurar-producto',sauce,1))).status,200);
+  a.equal(f.stores[branch].products.has(sauce.sku),true);
+  a.equal((await f.call(branch,payload('retirar-producto',dish,0))).status,200);
+  a.equal((await f.call(branch,payload('eliminar-producto',dish,1))).status,200);
  }
 });

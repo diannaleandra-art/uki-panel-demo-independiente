@@ -26,6 +26,23 @@ const categoriasDescuentosHabilitados=(env=process.env)=>
  env.UKI_CATEGORIAS_DESCUENTOS_ENABLED==='true'&&
  (env.VERCEL_ENV==='production'&&env.UKI_INVENTARIO_LIVE_ENABLED==='true'||qa(env));
 const adicionalesHabilitados=(env=process.env)=>promocionesHabilitadas(env)&&categoriasDescuentosHabilitados(env)&&env.UKI_ADICIONALES_PRODUCTOS_ENABLED==='true';
+// El interruptor no garantiza que la migración esté instalada. Solo lectura;
+// si falta la restricción o el índice válido, se conserva el catálogo vigente.
+async function adicionalesListos(sql,env=process.env){
+ if(!adicionalesHabilitados(env))return false;
+ try{
+  const rows=await sql.query(`SELECT
+   EXISTS(SELECT 1 FROM pg_catalog.pg_constraint
+     WHERE conrelid=to_regclass('public.uki_carta_productos_custom_v1')
+       AND conname='uki_carta_productos_custom_v1_tipos_adicionales_v4' AND contype='c' AND convalidated)
+   AND EXISTS(SELECT 1 FROM pg_catalog.pg_index
+     WHERE indrelid=to_regclass('public.uki_carta_productos_custom_v1')
+       AND indexrelid=to_regclass('public.uki_carta_adicionales_nombre_uq_v4')
+       AND indisunique AND indisvalid AND indisready) AS ready`,[]);
+  return rows[0]?.ready===true;
+ }catch{return false;}
+}
+
 // Nombres comerciales independientes del SKU y de las recetas, apagados hasta
 // publicar el panel, la carta y el cotizador con la misma configuración.
 const textosHabilitados=(env=process.env)=>promocionesHabilitadas(env)&&env.UKI_TEXTOS_ORIGINALES_ENABLED==='true';
@@ -334,7 +351,7 @@ module.exports=async function(req,res){
    const payload=await listarConMetadatos(sql,branch,true);
    const items=payload.items.filter(i=>nuevos||!i.custom||i.available);
    return res.status(200).json({ok:true,branch,items,promocionesHabilitadas:nuevos,
-    categorias:payload.categorias,categoriasDescuentosHabilitados:payload.categoriasDescuentosHabilitados,adicionalesHabilitados:adicionalesHabilitados()});
+    categorias:payload.categorias,categoriasDescuentosHabilitados:payload.categoriasDescuentosHabilitados,adicionalesHabilitados:await adicionalesListos(sql)});
   }
   if(origin!=='https://diannaleandra-art.github.io'&&!(qa(process.env)&&origin===QA_PANEL)&&!qaOrigin(origin))
    return fail(res,403,'Solo administración');
@@ -344,7 +361,7 @@ module.exports=async function(req,res){
   const action=String(req.body.action||'');
   if(action==='listar'){
    const payload=await listarConMetadatos(sql,branch,false);
-   return res.status(200).json({ok:true,branch,...payload,promocionesHabilitadas:promocionesHabilitadas(),adicionalesHabilitados:adicionalesHabilitados()});
+   return res.status(200).json({ok:true,branch,...payload,promocionesHabilitadas:promocionesHabilitadas(),adicionalesHabilitados:await adicionalesListos(sql)});
   }
   if(['crear-categoria','editar-categoria','eliminar-categoria','asignar-categoria','guardar-descuento'].includes(action)){
    if(!categoriasDescuentosHabilitados())return fail(res,503,'Categorías y descuentos todavía no están activados.');
@@ -425,7 +442,7 @@ module.exports=async function(req,res){
   if(action==='crear-producto'){
    const input=validNew(req.body.item,branch);if(!input)return fail(res,400,'Revisa el tipo de producto, nombre y precio');
    const adicional=['extra','topping'].includes(input.kind);
-   if(adicional&&!adicionalesHabilitados())return fail(res,503,'La creación de adicionales todavía no está habilitada');
+   if(adicional&&!await adicionalesListos(sql))return fail(res,503,'La administración de adicionales todavía no está preparada. Los productos existentes no cambian.');
    if(adicional&&nombreAdicionalDuplicado(await listing(sql,branch),input.kind,input.name))return fail(res,409,'Ya existe un adicional con ese nombre en esta sucursal');
    const sku=getSKU(input.kind,adicional?input.name.slice(0,45):input.name);
    const rows=await sql.query(`INSERT INTO public.uki_carta_productos_custom_v1
@@ -458,7 +475,7 @@ module.exports=async function(req,res){
   if(!entry)return fail(res,404,'Producto no encontrado');
   if(action==='eliminar-producto'){
    if(!categoriasDescuentosHabilitados())return fail(res,503,'Eliminación de productos no habilitada.');
-   if(!eliminable(entry))return fail(res,409,'Solo puedes eliminar definitivamente productos creados desde el panel y previamente retirados.');
+   if(!eliminable(entry,['extra','topping'].includes(entry.kind)?await adicionalesListos(sql):false))return fail(res,409,'Solo puedes eliminar definitivamente productos creados desde el panel y previamente retirados.');
    if(version!==entry.version)return fail(res,409,'El producto cambió. Actualiza la lista antes de eliminar.');
    const visibility=req.body.expected_visibility_version;
    if(entry.kind!=='monthly'&&(!Number.isSafeInteger(visibility)||visibility<1||visibility!==entry.visibilityVersion))
@@ -542,4 +559,4 @@ module.exports=async function(req,res){
  }catch(e){console.error('Carta precios',String(e?.code||e?.name||'error').slice(0,60));
   return fail(res,503,'No se pudo completar la operación. Inventario y caja siguen intactos');}
 };
-module.exports._testing={armadoOriginalHabilitado,aplicarArmadosOriginales,guardarArmadoOriginal,desajustePiezasPromo,textosHabilitados,textoEditable,textosOriginales,aplicarTextosOriginales,guardarTextoOriginal,goodPrice,validNew,nombreAdicionalDuplicado,adicionalesHabilitados,validPromo,originAllowed,getSKU,listing,modifyPrice,eliminable,eliminarCustom,promocionesHabilitadas,estadoPromocion,categoriasDescuentosHabilitados,listarConMetadatos,guardarCategoria,renombrarCategoria,eliminarCategoria};
+module.exports._testing={armadoOriginalHabilitado,aplicarArmadosOriginales,guardarArmadoOriginal,desajustePiezasPromo,textosHabilitados,textoEditable,textosOriginales,aplicarTextosOriginales,guardarTextoOriginal,goodPrice,validNew,nombreAdicionalDuplicado,adicionalesHabilitados,adicionalesListos,validPromo,originAllowed,getSKU,listing,modifyPrice,eliminable,eliminarCustom,promocionesHabilitadas,estadoPromocion,categoriasDescuentosHabilitados,listarConMetadatos,guardarCategoria,renombrarCategoria,eliminarCategoria};

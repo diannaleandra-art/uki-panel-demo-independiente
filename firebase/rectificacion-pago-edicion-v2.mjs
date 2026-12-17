@@ -20,6 +20,19 @@ export function canon(lines) {
  }
  return [...map].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([medio,monto])=>({medio,monto}));
 }
+// Un pedido sin cobro registrado puede cambiar su medio previsto.
+export function pendienteManualSinCobro(prev,next){
+ return !!(prev&&next&&prev.pagado===false&&prev.estado==='Pendiente'&&
+  prev.suc===next.suc&&Number(prev.id)>0&&Number(prev.id)===Number(next.id)&&
+  ['Pendiente','Entregado'].includes(next.estado)&&
+  !prev.esPremio&&!next.esPremio&&!prev.cartaSolicitudRemotaId&&!prev.seguimientoSolicitudId&&
+  !next.cartaSolicitudRemotaId&&!next.seguimientoSolicitudId&&
+  !prev.transferenciaManualQA&&!prev.ajusteCobroPendiente&&
+  !(prev.qrSolicitudes||[]).length&&!(next.qrSolicitudes||[]).length&&
+  !prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&
+  !next.productosPagadosOtroLocal&&!next.envioPagadoOtroLocal&&
+  !prev.rectificacionTransferenciaDeliveryV1&&!(prev.rectificacionesTransferenciaV2||[]).length);
+}
 export function fotoPago(p,leer){
  if(!p||typeof leer!=='function')return null;
  const subtotal=Number(p.subtotal),envio=p.modalidad==='Delivery'?Number(p.envio):0,propina=Number(p.propina||0);

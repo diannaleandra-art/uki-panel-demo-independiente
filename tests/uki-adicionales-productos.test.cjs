@@ -32,3 +32,20 @@ test('la creación de adicionales está apagada salvo habilitación explícita d
  a.equal(h.adicionalesHabilitados(env),false);a.equal(h.adicionalesHabilitados({...env,UKI_ADICIONALES_PRODUCTOS_ENABLED:'true'}),true);
  a.equal(h.adicionalesHabilitados({...env,UKI_ADICIONALES_PRODUCTOS_ENABLED:'true',UKI_PROMOS_VISIBILIDAD_ENABLED:'false'}),false);
 });
+test('preparación de adicionales en Arica y Serena: apagado, migración faltante, parcial, completa o error de lectura',async()=>{
+ const env={VERCEL_ENV:'production',UKI_INVENTARIO_LIVE_ENABLED:'true',UKI_PROMOS_VISIBILIDAD_ENABLED:'true',UKI_INGREDIENTES_ARMADO_ENABLED:'true',UKI_CATEGORIAS_DESCUENTOS_ENABLED:'true',UKI_ADICIONALES_PRODUCTOS_ENABLED:'true'};
+ let queries=0;
+ const mock=(constraint,index)=>({query:async(q,args)=>{
+  queries++;a.match(q,/convalidated/);a.match(q,/indisunique AND indisvalid AND indisready/);
+  a.match(q,/uki_carta_productos_custom_v1_tipos_adicionales_v4/);a.match(q,/uki_carta_adicionales_nombre_uq_v4/);
+  a.doesNotMatch(q,/INSERT|UPDATE|DELETE|ALTER/i);a.equal(args.length,0);return [{ready:constraint&&index}];
+ }});
+ a.equal(await h.adicionalesListos(mock(true,true),{...env,UKI_ADICIONALES_PRODUCTOS_ENABLED:'false'}),false);
+ a.equal(queries,0);
+ for(const [constraint,index,ready] of [[false,false,false],[true,false,false],[false,true,false],[true,true,true]])a.equal(await h.adicionalesListos(mock(constraint,index),env),ready);
+ a.equal(await h.adicionalesListos({query:async()=>{throw Error('permisos');}},env),false);
+ a.equal(await h.adicionalesListos({query:async()=>[]},env),false);
+ a.equal(h.eliminable({custom:true,visible:false,kind:'dish'},false),true);
+ a.equal(h.eliminable({custom:true,visible:false,kind:'extra'},false),false);
+ a.equal(h.eliminable({custom:true,visible:false,kind:'extra'},true),true);
+});
