@@ -232,6 +232,12 @@ BEGIN
    END LOOP;
    -- Una oportunidad por pedido, sin importar cuantos beneficios califican.
    -- Cualquiera de los disponibles tiene la misma oportunidad al ganar.
+   -- En un cierre antiguo sin sorteo previo, solo exigir elección si las
+   -- 12 piezas realmente pueden participar (mínimo, cupo y probabilidad).
+   -- Antes del azar: un rechazo por falta de variante no permite redibujar.
+   IF p_variante IS NULL AND reglas.chance>0 AND '12-piezas'=ANY(opciones) THEN
+     RAISE EXCEPTION 'Selecciona pollo, kanicama o vegetariano para las 12 piezas' USING ERRCODE='22023';
+   END IF;
    IF cardinality(opciones)>0 AND random()<reglas.chance::numeric/100 THEN
      elegido:=opciones[1+floor(random()*cardinality(opciones))::integer];
      IF left(elegido,9)='producto:' THEN
@@ -326,6 +332,12 @@ BEGIN
    END LOOP;
    -- Una oportunidad por pedido, sin importar cuantos beneficios califican.
    -- Cualquiera de los disponibles tiene la misma oportunidad al ganar.
+   -- En un cierre antiguo sin sorteo previo, solo exigir elección si las
+   -- 12 piezas realmente pueden participar (mínimo, cupo y probabilidad).
+   -- Antes del azar: un rechazo por falta de variante no permite redibujar.
+   IF p_variante IS NULL AND reglas.chance>0 AND '12-piezas'=ANY(opciones) THEN
+     RAISE EXCEPTION 'Selecciona pollo, kanicama o vegetariano para las 12 piezas' USING ERRCODE='22023';
+   END IF;
    IF cardinality(opciones)>0 AND random()<reglas.chance::numeric/100 THEN
      elegido:=opciones[1+floor(random()*cardinality(opciones))::integer];
      IF left(elegido,9)='producto:' THEN
@@ -547,8 +559,6 @@ BEGIN
      'variante',CASE WHEN a->>'tipo'='12-piezas' THEN opcion END,'preparacion',a->>'preparacion');
    IF a->>'tipo'='producto-sorpresa' THEN resultado:=resultado||jsonb_build_object('producto',a->'producto'); END IF;
  ELSE
-  IF base>30000 AND opcion IS NULL AND e->>'solicitaBienvenida'='false'
-  THEN RAISE EXCEPTION 'Selecciona pollo, kanicama o vegetariano para las 12 piezas' USING ERRCODE='22023'; END IF;
   SELECT * INTO l FROM public.uki_confirmar_regalo_piloto_v1('serena','carta:'||p_id::text,p_canal,
     base,elegible,(e->>'solicitaBienvenida')::boolean,opcion);
   resultado:=jsonb_build_object('tipo',l.beneficio,'descuento',l.descuento,'variante',l.variante);
@@ -632,8 +642,6 @@ BEGIN
      'variante',CASE WHEN a->>'tipo'='12-piezas' THEN opcion END,'preparacion',a->>'preparacion');
    IF a->>'tipo'='producto-sorpresa' THEN resultado:=resultado||jsonb_build_object('producto',a->'producto'); END IF;
  ELSE
-  IF base>30000 AND opcion IS NULL AND e->>'solicitaBienvenida'='false'
-  THEN RAISE EXCEPTION 'Selecciona pollo, kanicama o vegetariano para las 12 piezas' USING ERRCODE='22023'; END IF;
   SELECT * INTO l FROM public.uki_confirmar_regalo_sucursal_v2(alcance,'carta:'||p_id::text,p_canal,
     base,elegible,(e->>'solicitaBienvenida')::boolean,opcion);
   resultado:=jsonb_build_object('tipo',l.beneficio,'descuento',l.descuento,'variante',l.variante);

@@ -100,9 +100,14 @@ module.exports=async function(req,res){
   if(action==='subir'){
    const mime=String(req.body.mime||''),data=String(req.body.data_base64||'');
    if(!validPicture(mime,data))return fail(res,400,'Sube una imagen JPEG, PNG o WebP de hasta 256 KB');
-   const rows=await sql.query(
-     'INSERT INTO public.uki_carta_fotos_v1(branch,sku,mime,data_base64,version,updated_by) SELECT $1,$2,$3,$4,1,$6 WHERE $5=0 ON CONFLICT(branch,sku) DO UPDATE SET mime=$3,data_base64=$4,version=public.uki_carta_fotos_v1.version+1,updated_by=$6,updated_at=now() WHERE public.uki_carta_fotos_v1.version=$5 RETURNING sku,version',
-     [branch,sku,mime,data,version,uid]);
+   // El alta y el reemplazo son operaciones distintas. El SELECT WHERE
+   // version=0 anterior nunca llegaba al ON CONFLICT para versiones existentes.
+   // Cada escritura compara la versión esperada sin tocar otros productos.
+   const rows=version===0?
+    await sql.query('INSERT INTO public.uki_carta_fotos_v1(branch,sku,mime,data_base64,version,updated_by) VALUES($1,$2,$3,$4,1,$5) ON CONFLICT(branch,sku) DO NOTHING RETURNING sku,version',
+      [branch,sku,mime,data,uid]):
+    await sql.query('UPDATE public.uki_carta_fotos_v1 SET mime=$3,data_base64=$4,version=version+1,updated_by=$6,updated_at=now() WHERE branch=$1 AND sku=$2 AND version=$5 RETURNING sku,version',
+      [branch,sku,mime,data,version,uid]);
    if(!rows.length)return fail(res,409,'La foto cambió en otro dispositivo; actualiza antes de reemplazarla');
    return res.status(200).json({ok:true,branch,sku,version:Number(rows[0].version)});
   }
