@@ -104,7 +104,10 @@ module.exports=async function romoCartaEdicionesSegurasQA(req,res){
     const lib=await import('../lib/romo-carta-ediciones-seguras-qa.mjs');
     if(method==='GET'){
       const result=await lib.leerEdicionesRomoQA({db,carta,identity});
-      return res.status(200).json({...result,edicionHabilitada:conf.write,adicionalesHabilitados:conf.write&&conf.adicionales&&!acceso.compartido,fotosProductosHabilitadas:conf.write&&process.env.ROMO_FOTOS_PRODUCTOS_ENABLED==='true'&&!acceso.compartido});
+      const puedeEditar=conf.write&&!acceso.compartido;
+      const {fotosGestionListas}=require('../lib/romo-fotos-productos-live.cjs');
+      const fotosProductosHabilitadas=await fotosGestionListas(db,puedeEditar&&process.env.ROMO_FOTOS_PRODUCTOS_ENABLED==='true');
+      return res.status(200).json({...result,edicionHabilitada:puedeEditar,adicionalesHabilitados:puedeEditar&&conf.adicionales,fotosProductosHabilitadas});
     }
     if(req.body.action==='initialize'){
       const result=await lib.inicializarCatalogoRomoQA({

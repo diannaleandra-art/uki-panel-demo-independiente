@@ -196,19 +196,24 @@ function seguimientoMedioSimpleQA(order){
 // Mantener la propina fuera del precio de venta. Si se recibe por
 // transferencia, forma parte del abono que se debe comprobar.
 function seguimientoPropinaTransferenciaQA(order,subtotal){
+ const value=seguimientoMontoPropinaQA(order,subtotal);
+ if(value===null)return null;
+ return String(order?.medioPropina||'').trim().toLowerCase()==='transferencia'?value:0;
+}
+function seguimientoMontoPropinaQA(order,subtotal){
  const mode=order?.propinaModo||'ninguna';
  const value=order?.propina!==undefined?Number(order.propina):
   mode==='diez'?Math.round(subtotal*.1):mode==='otro'?Number(order.propinaPersonalizada):0;
  if(!['ninguna','diez','otro'].includes(mode)||!Number.isSafeInteger(value)||value<0||value>1000000)return null;
- return String(order?.medioPropina||'').trim().toLowerCase()==='transferencia'?value:0;
+ return value;
 }
 function seguimientoDistribucionRealQA(order){
  if(!order)return null;
  const sub=Array.isArray(order.items)?order.items.filter(x=>x.nombre).reduce((n,x)=>n+Number(x.cant)*Number(x.precio),0):Number(order.subtotal);
  const env=order.modalidad==='Delivery'?Number(order.envio):0;
- const total=sub+env;
- if(!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(env)||env<0||
-  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total)return null;
+ const total=sub+env,propina=seguimientoMontoPropinaQA(order,sub);
+ if(propina===null||!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(env)||env<0||
+  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total+propina)return null;
  const external=(flag,value,limit)=>{
   if(!flag)return 0;
   if(value===undefined||value===null||value==='')return limit;

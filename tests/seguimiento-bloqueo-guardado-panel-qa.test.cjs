@@ -116,9 +116,9 @@ test('efectivo y tarjeta no pasan por el banco; transferencia pendiente se bloqu
   };
   const messages=[];
   const {check,has}=new Function('S','ROMO_SUCURSAL_QA','aviso','window',
-   'fetch','URLSearchParams','AbortSignal','ukiLineasPago',body)(
+   'fetch','URLSearchParams','AbortSignal','ukiErrorDistribucionPago','ukiLineasPago',body)(
    {suc:shop},'Romo’s Sushi La Serena',
-   x=>messages.push(x),mockWindow,fetchMock,URLSearchParams,AbortSignal,
+   x=>messages.push(x),mockWindow,fetchMock,URLSearchParams,AbortSignal,()=>'',
    (p,tipo,monto)=>monto>0?(p[tipo==='productos'?'pagosProductos':'pagosEnvio']?.length?
     p[tipo==='productos'?'pagosProductos':'pagosEnvio']:[{medio:tipo==='productos'?p.medio:p.medioEnvio,monto}]):[]);
   const transferencia={medio:'Transferencia',cartaSolicitudRemotaId:id,
@@ -206,9 +206,16 @@ test('en edición Uki/Romo se conserva el ID original sin pedir otro paso al tra
 test('el cambio de medio en edición normal no permite retirar una transferencia, en las tres sucursales',()=>{
  const src=fs.readFileSync(path.join(base,'public/romo-panel-qa/index.html'),'utf8');
  const start=src.indexOf('function ukiSeguimientoValidarCambioMedioQA('),end=src.indexOf('async function ndGuardar(){',start);
- const guard=new Function('ukiSeguimientoHayTransferenciaQA','aviso',src.slice(start,end)+'\nreturn ukiSeguimientoValidarCambioMedioQA;')(
-  p=>p?.medio==='Transferencia',()=>{});
+ const a=src.indexOf('function pendienteManualSinCobro('),b=src.indexOf('function ukiPideRectificacionPago(',a);
+ const make=suc=>new Function('S','ukiSeguimientoHayTransferenciaQA','aviso',src.slice(a,b)+'\n'+src.slice(start,end)+'\nreturn ukiSeguimientoValidarCambioMedioQA;')(
+  {suc},p=>p?.medio==='Transferencia',()=>{});
  for(const [shop] of stores){
+  const suc=shop==='uki:arica'?'Uki Regimiento Arica':shop==='uki:serena'?'Uki La Serena':'Romo’s Sushi La Serena';
+  const guard=make(suc);
+  const pending={id:1265,suc,estado:'Pendiente',pagado:false,medio:'Transferencia'};
+  assert.equal(guard(pending,{editando:1265,medio:'Efectivo'}),true);
+  assert.equal(guard({...pending,transferenciaManualQA:{en:'2026'}},{editando:1265,medio:'Efectivo'}),false);
+
   assert.equal(guard({suc:shop,medio:'Transferencia'},{medio:'Efectivo'}),false);
   assert.equal(guard({suc:shop,medio:'Transferencia'},{medio:'Transferencia'}),true);
   assert.equal(guard({suc:shop,medio:'Efectivo'},{medio:'Débito'}),true);
@@ -226,8 +233,8 @@ test('transferencia manual no necesita enlace de carta, sólo comprobación y mi
  for(const suc of ['Uki Regimiento Arica','Uki La Serena','Romo’s Sushi La Serena']){
   const S={suc,nextId:15,pedidos:[]};let calls=0,accept=false;
   const line=(p,t,m)=>m>0?[{medio:t==='productos'?p.medio:p.medioEnvio,monto:m}]:[];
-  const f=new Function('S','ROMO_SUCURSAL_QA','ukiLineasPago','window','aviso','fmt','ukiTimbreResponsableActual',code)(
-   S,'Romo’s Sushi La Serena',line,{confirm:()=>{calls++;return accept}},()=>{},String,()=> 'Agendadora QA');
+  const f=new Function('S','ROMO_SUCURSAL_QA','ukiLineasPago','ukiErrorDistribucionPago','window','aviso','fmt','ukiTimbreResponsableActual',code)(
+   S,'Romo’s Sushi La Serena',line,()=>'',{confirm:()=>{calls++;return accept}},()=>{},String,()=> 'Agendadora QA');
   const p={cliente:'Cliente QA',telefono:'',items:[{nombre:'Pedido',cant:1,precio:16000}],modalidad:'Retiro',medio:'Transferencia',pagado:true};
   assert.equal(f.prepare(p),false);
   assert.equal(await f.gate(p),false);

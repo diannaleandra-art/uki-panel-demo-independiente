@@ -2414,7 +2414,12 @@ function ukiEdicionMantieneCobro(d,p){
  if(ukiMontoProductosOtroLocal(d,subtotal)!==ukiMontoProductosOtroLocal(p,subtotal)||
     ukiMontoEnvioOtroLocal(d,envio,subtotal)!==ukiMontoEnvioOtroLocal(p,envio,subtotal))return false;
  const nuevo={...d,subtotal,pagosProductos:d.mixtoProductos?d.pagosProductos:[],pagosEnvio:d.mixtoEnvio?d.pagosEnvio:[]};
- const firma=(x,t,m)=>JSON.stringify(ukiLineasPago(x,t,m).map(l=>[l.medio,l.monto]).sort());
+ if(ukiErrorDistribucionPago(p,subtotal,envio)||ukiErrorDistribucionPago(nuevo,subtotal,envio))return false;
+ const firma=(x,t,m)=>{
+  const sumas=new Map();
+  for(const l of ukiLineasPago(x,t,m))sumas.set(l.medio,(sumas.get(l.medio)||0)+l.monto);
+  return JSON.stringify([...sumas].sort(([a],[b])=>a<b?-1:a>b?1:0));
+ };
  return firma(p,'productos',subtotal)===firma(nuevo,'productos',subtotal)&&
   firma(p,'envio',envio)===firma(nuevo,'envio',envio);
 }
@@ -2442,6 +2447,9 @@ function ukiRevisionBancoMarcarBorradorQA(check){
  render();
 }
 function ukiRevisionBancoBorradorUIQA(d,original){
+ // En una rectificación, la única casilla de corrección también verifica
+ // el monto que sigue en transferencia. Evita confirmaciones duplicadas.
+ if(ukiPideRectificacionPago(original,d))return '';
  if(!d.pagado||!ukiSeguimientoHayTransferenciaQA(d)||ukiEdicionMantieneCobro(d,original))return '';
  const firma=ukiRevisionBancoFirmaQA(d),valid=ukiRevisionBancoBorradorValidaQA(d,original);
  return '<div class="card" style="border:1px solid var(--accent);padding:10px"><b>Verificación bancaria obligatoria</b>'+
@@ -2971,9 +2979,9 @@ function vNuevo(){
     <p class="muted">Solo se consideran ventas los pagos completos confirmados. Los montos mixtos deben sumar exactamente lo que corresponde.</p></div>`}
   ${pedidoEdicion?.pagado&&(deltaEdicion!==0||pendienteEdicion)?
     '<p class="muted">La diferencia del cobro quedará registrada automáticamente; editar no declara una devolución.</p>':''}
-   ${retiro?'':ukiRevisionBancoBorradorUIQA(D,pedidoEdicion)}
+   <div id="ukiRevisionBancoBorradorZonaQA">${retiro?'':ukiRevisionBancoBorradorUIQA(D,pedidoEdicion)}</div>
    ${ukiPasoTimbreAntesDeGuardar(pedidoEdicion)}
-   ${D.editando&&(!guardaRectificacion||D.rectificacionNubePendiente)?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
+   ${D.editando?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
 
    <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!guardaRectificacion&&(ukiTimbreObligatorioGuardar(D,pedidoEdicion)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):retiro?'💾 Guardar por cobrar':D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${!D.editando?'<button id="ukiGuardarImprimirCocina" type="button" class="big" onclick="ukiGuardarEImprimirNuevo()">🖨️ Guardar e imprimir cocina</button>':''}${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
 }
@@ -3089,7 +3097,23 @@ function ukiPlanRetiroSinAbonoQA(p,d){
 function ukiCambioRetiroSinAbonoQA(p,d){
  return ukiPlanRetiroSinAbonoQA(p,d)!==null;
 }
+function pendienteManualSinCobro(prev,next){
+ return !!(prev&&next&&prev.pagado===false&&prev.estado==='Pendiente'&&
+  prev.suc===next.suc&&Number(prev.id)>0&&Number(prev.id)===Number(next.id)&&
+  ['Pendiente','Entregado'].includes(next.estado)&&
+  !prev.esPremio&&!next.esPremio&&!prev.cartaSolicitudRemotaId&&!prev.seguimientoSolicitudId&&
+  !next.cartaSolicitudRemotaId&&!next.seguimientoSolicitudId&&
+  !prev.transferenciaManualQA&&!prev.ajusteCobroPendiente&&
+  !(prev.qrSolicitudes||[]).length&&!(next.qrSolicitudes||[]).length&&
+  !prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&
+  !next.productosPagadosOtroLocal&&!next.envioPagadoOtroLocal&&
+  !prev.rectificacionTransferenciaDeliveryV1&&!(prev.rectificacionesTransferenciaV2||[]).length);
+}
+function ukiPendienteManualSinCobroQA(p,d){
+ return !!d&&pendienteManualSinCobro(p,{...d,suc:S.suc,id:d.editando,estado:p?.estado});
+}
 function ukiPideRectificacionPago(p,d){
+ if(ukiPendienteManualSinCobroQA(p,d))return false;
  if(typeof ukiCambioRetiroSinAbonoQA==='function'&&ukiCambioRetiroSinAbonoQA(p,d))return false;
  if(!ukiPuedeRectificarPago(p,d))return false;
  const propuesta={...p,medio:d.medio,medioEnvio:d.medioEnvio,
@@ -3112,6 +3136,8 @@ function ukiRectificacionDeliveryUI(p){
 }
 function ukiRectificacionPagoEdicionUI(p,d){
  if(!p)return '';
+ if(ukiPendienteManualSinCobroQA(p,d))return '<p class="muted">'+
+  (d.pagado?'Confirma el pago recibido y, si corresponde, la transferencia real.':'Pedido por cobrar: puedes cambiar la forma de pago y guardarlo sin confirmar un abono.')+'</p>';
  const estado='<p id="ukiEstadoRectificacionEdicion" role="status" tabindex="-1" style="'+
   (d.rectificacionError?'color:#9a3412;font-weight:700;':'')+'margin:8px 0">'+esc(d.rectificacionMensaje||'')+'</p>';
  const lineas=(tipo,monto)=>{
@@ -3120,7 +3146,7 @@ function ukiRectificacionPagoEdicionUI(p,d){
    return 'reparto sin importes · valor '+fmt(monto);
   return guardadas.map(({medio,monto})=>esc(medio)+' '+fmt(monto)).join(' + ')||'sin cobro en este local';
  };
- const guardado='<p class="muted"><b>Pago guardado</b><br>Productos: '+lineas('productos',Number(p.subtotal)||0)+
+ const guardado='<p class="muted"><b>'+(p.pagado?'Pago guardado':'Forma de pago prevista')+'</b><br>Productos: '+lineas('productos',Number(p.subtotal)||0)+
   (p.modalidad==='Delivery'?'<br>Delivery: '+lineas('envio',Number(p.envio)||0):'')+'</p>';
   const caja='<div class="card" style="padding:12px;border:1px solid var(--accent);margin:12px 0">';
  if(!ukiPideRectificacionPago(p,d)){
@@ -3139,17 +3165,29 @@ function ukiRectificacionPagoEdicionUI(p,d){
    '<p class="muted">No hay una transferencia guardada de productos o delivery que autorizar en este local.</p>'+
    ukiRectificacionDeliveryUI(p)+'</div>';
  }
+ const importes=ukiSeguimientoImportesCajaQA(d);
+ const resto=importes?.montoTransferencia||0;
+ const comprobacion=importes?(
+  d.pagado?(resto?'Confirmo que revisé Santander: ingresó '+fmt(resto)+' por transferencia y los demás medios son los que recibimos.':'Confirmo que no ingresó ninguna transferencia de este pedido y que los medios indicados son los que recibimos.'):
+  'Confirmo que la parte que estoy corrigiendo no ingresó al banco. El pedido seguirá por cobrar hasta que se confirme el pago.'):'Completa los medios y montos antes de confirmar.';
  return caja+
-  '<h3 style="margin:0">Autorizar corrección de transferencia</h3>'+guardado+
-  '<p class="muted">Revisa el medio recibido y guarda con la cuenta de administración. No se genera otra venta.</p>'+
-  ukiResponsableEdicionUI(d)+
+  '<h3 style="margin:0">Corregir forma de pago</h3>'+guardado+
+  (importes?'<p><b>'+ (d.pagado?'Transferencia que debe estar en Santander: ':'Transferencia prevista: ')+fmt(resto)+'</b></p>':'<p class="muted">Revisa que los montos de productos y delivery cuadren.</p>')+
+  '<p class="muted">Confirma abajo y guarda con la cuenta de administración. Se conserva el mismo pedido.</p>'+
   '<label for="ukiMotivoRectificacionEdicion">Motivo (opcional)</label>'+
   '<textarea id="ukiMotivoRectificacionEdicion" maxlength="140" rows="2" oninput="D.rectificacionMotivo=this.value">'+esc(d.rectificacionMotivo||'')+'</textarea>'+
   '<label class="check"><input id="ukiConfirmarRectificacionEdicion" type="checkbox" '+
-  (d.rectificacionFirmaReparto===ukiFirmaRepartoRectificacion(d)&&d.rectificacionConfirmada?'checked ':'')+
-  'onchange="D.rectificacionConfirmada=this.checked;D.rectificacionFirmaReparto=ukiFirmaRepartoRectificacion(D)"> '+
-  'Confirmo que la parte que corrijo no entró al banco y que los medios y montos que dejé reflejan lo que realmente recibimos.</label>'+
+  (importes&&d.rectificacionFirmaReparto===ukiFirmaRepartoRectificacion(d)&&d.rectificacionConfirmada&&(!d.pagado||!resto||ukiRevisionBancoBorradorValidaQA(d,p))?'checked ':'')+
+  (!importes?'disabled ':'')+
+  'onchange="ukiConfirmarRectificacionEdicionQA(this)"> '+esc(comprobacion)+'</label>'+
   estado+'</div>';
+}
+// Una única confirmación, ligada al reparto y al importe bancario exactos.
+function ukiConfirmarRectificacionEdicionQA(check){
+ const importes=ukiSeguimientoImportesCajaQA(D);
+ D.rectificacionConfirmada=!!(check.checked&&importes);
+ D.rectificacionFirmaReparto=D.rectificacionConfirmada?ukiFirmaRepartoRectificacion(D):'';
+ D.revisionBancoUIQA=D.rectificacionConfirmada&&D.pagado&&importes.montoTransferencia>0?ukiRevisionBancoFirmaQA(D,importes):'';
 }
 function ukiMostrarCorreccionPago(){
  if(!D.editando)return;
@@ -3160,9 +3198,13 @@ function ukiMostrarCorreccionPago(){
 }
 function ukiRefrescarCorreccionPagoDirecta(){
  const zona=document.getElementById('ukiRectificacionPagoEdicion');
- if(!zona||!D.editando)return;
- const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&Number(x.id)===Number(D.editando));
- zona.innerHTML=ukiRectificacionPagoEdicionUI(p,D);
+ const banco=document.getElementById('ukiRevisionBancoBorradorZonaQA');
+ if(!zona&&!banco)return;
+ const p=D.editando?(S.pedidos||[]).find(x=>x.suc===S.suc&&Number(x.id)===Number(D.editando)):null;
+ if(zona)zona.innerHTML=ukiRectificacionPagoEdicionUI(p,D);
+ // Un monto nuevo puede hacer aparecer/desaparecer la verificación. No
+ // reemplazar todo el formulario, para no perder el foco del importe.
+ if(banco&&!D.retiroRapido)banco.innerHTML=ukiRevisionBancoBorradorUIQA(D,p);
  const boton=document.getElementById('ukiGuardarPedido');
  const bloqueado=ukiRectificacionGuardando||(!D.rectificacionNubePendiente&&!ukiPideRectificacionPago(p,D)&&
   (ukiTimbreObligatorioGuardar(D,p)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,p)));
@@ -3193,17 +3235,19 @@ async function ukiRectificarPagoEnEdicion(original,d){
  const cobraAqui=!!original&&!original.pagado&&d.pagado===true&&!ukiCierreConfirmadoPedido(original);
  let aplicado=!!d.rectificacionNubePendiente,autorizado=false;
  try{
-  const lib=await import('./rectificacion-pago-edicion-v2.mjs?v=edicion-clara-v5');
+  const lib=await import('./rectificacion-pago-edicion-v2.mjs?v=transferencia-continua-v7');
   if(!d.rectificacionNubePendiente){
    const motivo=(String(d.rectificacionMotivo||'').trim()||'Se corrigió el medio de pago recibido.'),responsable=String(d.responsableEdicion||'').trim();
    if(motivo.length<8||motivo.length>140)
     return ukiMensajeRectificacionEdicion(d,'Escribe el motivo de la corrección (al menos 8 caracteres).',true,'ukiMotivoRectificacionEdicion');
+   if(!ukiSeguimientoImportesCajaQA(d))
+    return ukiMensajeRectificacionEdicion(d,'Revisa que los importes de productos y delivery sumen exactamente sus totales.',true);
    if(!d.rectificacionConfirmada||d.rectificacionFirmaReparto!==ukiFirmaRepartoRectificacion(d))
     return ukiMensajeRectificacionEdicion(d,'Confirma los importes y medios de pago que realmente se recibieron.',true,'ukiConfirmarRectificacionEdicion');
    if(!responsable||responsable.length>80)
     return ukiMensajeRectificacionEdicion(d,'Escribe quién autoriza la corrección.',true,'ukiResponsableEdicion');
    if(cobraAqui&&!ukiValidarTimbreAntesGuardar(d,original))return;
-   if(cobraAqui&&!ukiRevisionBancoBorradorValidaQA(d,original))
+   if(d.pagado&&!ukiRevisionBancoBorradorValidaQA(d,original))
     return ukiMensajeRectificacionEdicion(d,'Si queda una transferencia, confirma que el abono entró al banco.',true);
    const firmado=JSON.stringify(original),draftFirmado=JSON.stringify({...d,rectificacionMensaje:null,rectificacionError:null});
    const sub=d.items.reduce((n,i)=>n+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0);
@@ -3220,7 +3264,7 @@ async function ukiRectificarPagoEnEdicion(original,d){
    const plan=lib.exigirPlan(original,propuesta,ukiLineasPago,ukiPagoAnteriorRectificacion);
    if(!enEdicion()||S!==estado||!S.pedidos.includes(original))throw Error('El pedido cambió. Vuelve a abrirlo.');
    ukiMensajeRectificacionEdicion(d,'Comprobando la autorización…');
-   const r=await window.ukiAutorizarRectificacionPagoV2({plan,motivo,responsable,sinAbonoRectificado:true,abonoRestante:plan.montoRestante});
+   const r=await window.ukiAutorizarRectificacionPagoV2({plan,motivo,responsable,sinAbonoRectificado:true,abonoRestante:plan.montoRestante,pagoPendiente:original.pagado===false});
    autorizado=true;
    if(!enEdicion()||S!==estado||!S.pedidos.includes(original)||firmado!==JSON.stringify(original)||
       draftFirmado!==JSON.stringify({...d,rectificacionMensaje:null,rectificacionError:null}))
@@ -3249,7 +3293,8 @@ async function ukiRectificarPagoEnEdicion(original,d){
    ukiMensajeRectificacionEdicion(d,'Medios de pago del pedido #'+id+' corregidos y guardados.'+
     (ukiCierreConfirmadoPedido(original)?' El cierre anterior no cambió.':'')+
     (faltaConfirmarPago?' El pedido estaba pendiente de pago. Pulsa Guardar cambios otra vez para confirmar el pago completo.':
-     quedan?' Los otros cambios siguen en el formulario para guardarlos aparte.':''));
+     quedan?' Los otros cambios siguen en el formulario para guardarlos aparte.':
+     !original.pagado?' Sigue por cobrar. Confirma el pago cuando recibas el dinero.':''));
    render();
    document.getElementById('ukiEstadoRectificacionEdicion')?.scrollIntoView({block:'center',behavior:'smooth'});
   }
@@ -5501,22 +5546,28 @@ function ukiOrigenPedido(p){
 // Mantener la propina fuera del precio de venta. Si se recibe por
 // transferencia, forma parte del abono que se debe comprobar.
 function seguimientoPropinaTransferenciaQA(order,subtotal){
+ const value=seguimientoMontoPropinaQA(order,subtotal);
+ if(value===null)return null;
+ return String(order?.medioPropina||'').trim().toLowerCase()==='transferencia'?value:0;
+}
+function seguimientoMontoPropinaQA(order,subtotal){
  const mode=order?.propinaModo||'ninguna';
  const value=order?.propina!==undefined?Number(order.propina):
   mode==='diez'?Math.round(subtotal*.1):mode==='otro'?Number(order.propinaPersonalizada):0;
  if(!['ninguna','diez','otro'].includes(mode)||!Number.isSafeInteger(value)||value<0||value>1000000)return null;
- return String(order?.medioPropina||'').trim().toLowerCase()==='transferencia'?value:0;
+ return value;
 }
  function ukiSeguimientoImportesCajaQA(p){
   const sub=Array.isArray(p?.items)?
    p.items.filter(x=>x.nombre).reduce((sum,x)=>sum+Number(x.cant)*Number(x.precio),0):
    Number(p?.subtotal);
   const envio=p?.modalidad==='Delivery'?Number(p.envio):0;
-  const total=sub+envio;
-  if(!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(envio)||envio<0||
-     !Number.isSafeInteger(total)||(p.total!==undefined&&Number(p.total)!==total))
+  const total=sub+envio,propina=seguimientoMontoPropinaQA(p,sub);
+  if(propina===null||!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(envio)||envio<0||
+     !Number.isSafeInteger(total)||(p.total!==undefined&&Number(p.total)!==total+propina))
    return null;
   const pedido={...p,subtotal:sub,envio,total};
+  if(ukiErrorDistribucionPago(pedido,sub,envio))return null;
   const lines=[...ukiLineasPago(pedido,'productos',sub),...ukiLineasPago(pedido,'envio',envio)];
   if(lines.some(x=>!Number.isSafeInteger(x.monto)||x.monto<=0))return null;
   const tip=seguimientoPropinaTransferenciaQA(p,sub);
@@ -5542,8 +5593,16 @@ function seguimientoPropinaTransferenciaQA(order,subtotal){
  }
  function ukiSeguimientoManualValidaQA(p,importePropuesto=null,solicitudSinEnlace=''){
   const firma=ukiSeguimientoFirmaManualQA(p,importePropuesto,solicitudSinEnlace),proof=p?.transferenciaManualQA;
-  return !!(firma&&proof&&JSON.stringify(proof.firma)===JSON.stringify(firma)&&
-    typeof proof.por==='string'&&proof.por.trim()&&Number.isFinite(Date.parse(proof.en)));
+  if(!firma||!proof||typeof proof.por!=='string'||!proof.por.trim()||!Number.isFinite(Date.parse(proof.en)))return false;
+  if(JSON.stringify(proof.firma)===JSON.stringify(firma))return true;
+  // Una comprobación ya guardada pertenece al ID y al monto, no a la ortografía
+  // del nombre o teléfono. Nunca trasladar constancia a un borrador u otro pedido.
+  if(p.pagado!==true||p.id===undefined||p.estado==='Cancelado')return false;
+  const guardado=(S.pedidos||[]).find(x=>x.suc===S.suc&&Number(x.id)===firma.pedidoId&&x.pagado===true&&x.estado!=='Cancelado');
+  if(!guardado||JSON.stringify(guardado.transferenciaManualQA)!==JSON.stringify(proof))return false;
+  const {cliente,telefono,...identidad}=firma;
+  const {cliente:clienteOriginal,telefono:telefonoOriginal,...identidadOriginal}=proof.firma||{};
+  return JSON.stringify(identidad)===JSON.stringify(identidadOriginal);
  }
  function ukiSeguimientoPrepararManualQA(p,{importePropuesto=null,responsable='',solicitudSinEnlace='',revisionBancoMarcada=false}={}){
   if(!p)return true;
@@ -8367,11 +8426,32 @@ async function ukiSeguimientoValidarAntesDeCifrarRomoQA(copia){
   pagosProductos:p?.pagosProductos,pagosEnvio:p?.pagosEnvio,
   productosPagadosOtroLocal:p?.productosPagadosOtroLocal,
   envioPagadoOtroLocal:p?.envioPagadoOtroLocal,
-  subtotal:p?.subtotal,total:p?.total,propina:p?.propina,medioPropina:p?.medioPropina,
+  subtotal:p?.subtotal,envio:p?.envio,total:p?.total,modalidad:p?.modalidad,propina:p?.propina,medioPropina:p?.medioPropina,
+  propinaModo:p?.propinaModo,mixtoProductos:p?.mixtoProductos,mixtoEnvio:p?.mixtoEnvio,localPagoExterno:p?.localPagoExterno,
   montoProductosOtroLocal:p?.montoProductosOtroLocal,montoEnvioOtroLocal:p?.montoEnvioOtroLocal,
   cartaSolicitudRemotaId:p?.cartaSolicitudRemotaId,
   seguimientoSolicitudId:p?.seguimientoSolicitudId
  });
+ function firmaCobroReal(p,leer,importes){
+  if(!p||typeof leer!=='function'||typeof importes!=='function')return null;
+  try{
+   const i=importes(p),sub=Number(p.subtotal),env=p.modalidad==='Delivery'?Number(p.envio):0,propina=Number(p.propina||0);
+   if(!i||![sub,env,propina].every(n=>Number.isSafeInteger(n)&&n>=0)||
+      i.total!==sub+env||Number(p.total)!==sub+env+propina)return null;
+   const bloque=(tipo,monto)=>{
+    const sumas=new Map();
+    for(const l of leer(p,tipo,monto)){
+     if(typeof l.medio!=='string'||!l.medio||!Number.isSafeInteger(Number(l.monto))||Number(l.monto)<=0)throw Error('Distribución inválida');
+     sumas.set(l.medio,(sumas.get(l.medio)||0)+Number(l.monto));
+    }
+    if([...sumas.values()].reduce((n,x)=>n+x,0)>monto)throw Error('Distribución inválida');
+    return [...sumas].sort(([a],[b])=>a<b?-1:a>b?1:0);
+   };
+   return JSON.stringify([p.modalidad||'',sub,env,propina,propina?String(p.medioPropina||''):'',
+    i.montoTransferencia,bloque('productos',sub),bloque('envio',env),
+    String(p.localPagoExterno||''),String(p.cartaSolicitudRemotaId||''),String(p.seguimientoSolicitudId||'')]);
+  }catch{return null;}
+ }
  const comprobados=new Set();
  for(const nuevo of copia.pedidos){
   if(!nuevo||nuevo.suc!==ROMO_SUCURSAL_QA||nuevo.esPremio===true)continue;
@@ -8386,16 +8466,24 @@ async function ukiSeguimientoValidarAntesDeCifrarRomoQA(copia){
    throw Error('Este pedido está vinculado a una solicitud de carta. No se puede quitar su referencia.');
   const sePaga=nuevo.pagado===true&&viejo?.pagado!==true;
   const seEntrega=nuevo.estado==='Entregado'&&viejo?.estado!=='Entregado';
-  const pagoReclasificado=nuevo.pagado===true&&!!viejo&&
+  let pagoReclasificado=nuevo.pagado===true&&!!viejo&&
    detallePago(viejo)!==detallePago(nuevo);
+  if(pagoReclasificado){
+   const antes=firmaCobroReal(viejo,ukiLineasPago,ukiSeguimientoImportesCajaQA),
+     despues=firmaCobroReal(nuevo,ukiLineasPago,ukiSeguimientoImportesCajaQA);
+   if(antes!==null&&antes===despues)pagoReclasificado=false;
+  }
   // Evitar el bypass en dos ediciones: primero borrar la transferencia
   // mientras está pendiente, después marcarla pagada como efectivo.
   const transferAnterior=!!viejo&&ukiSeguimientoHayTransferenciaQA(viejo);
   const transferenciaQuitada=transferAnterior&&!ukiSeguimientoHayTransferenciaQA(nuevo);
-  if(transferenciaQuitada)
+  const medioPrevisto=pendienteManualSinCobro(viejo,nuevo);
+  if(transferenciaQuitada&&!medioPrevisto)
    throw Error('La transferencia no está verificada para cambiar de medio: requiere una corrección autorizada.');
   if(!sePaga&&!seEntrega&&!pagoReclasificado)continue;
-  const previoTransfer=transferAnterior;
+  // El medio previsto no fuerza un abono que nunca entró. Si el nuevo pago
+  // conserva transferencia, la validación normal sigue siendo obligatoria.
+  const previoTransfer=transferAnterior&&!medioPrevisto;
   const candidato={
    ...nuevo,
    cartaSolicitudRemotaId:nuevo.cartaSolicitudRemotaId||
@@ -8423,7 +8511,7 @@ async function ukiRomoGuardarOperacionQA(copia,descripcion,orden,vista='pedidos'
   throw Error('No se pudo validar el estado independiente de Romo.');
  const firma=JSON.stringify(copia);
   if(accionProtegida==='rectificar_pago_v2'){
-   const lib=await import('./rectificacion-pago-edicion-v2.mjs?v=edicion-clara-v5');
+   const lib=await import('./rectificacion-pago-edicion-v2.mjs?v=transferencia-continua-v7');
    const antes=S.pedidos.find(p=>p.id===Number(orden)&&p.suc===S.suc);
    const despues=copia.pedidos.find(p=>p.id===Number(orden)&&p.suc===S.suc);
    const prueba=lib.comprobarCambio(antes,despues,ukiLineasPago,ukiPagoAnteriorRectificacion);
@@ -11516,6 +11604,9 @@ function ukiSeguimientoConservarOrigenEdicionQA(){
 }
 // La misma protección se usa en ambos Uki y Romo, antes de modificar caja.
 function ukiSeguimientoValidarCambioMedioQA(original,nuevo){
+ // Si aún es un pedido manual por cobrar, no se está quitando un abono:
+ // los montos nuevos se comprueban al guardar como pagado.
+ if(ukiPendienteManualSinCobroQA(original,nuevo))return true;
  if(typeof location!=='undefined'&&location.hostname==='romos-sushi-panel.vercel.app'&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true)return true;
  if(original&&ukiSeguimientoHayTransferenciaQA(original)&&!ukiSeguimientoHayTransferenciaQA(nuevo)){
   aviso('No se puede quitar una transferencia registrada desde la edición normal. Requiere una corrección autorizada.');
@@ -13358,7 +13449,7 @@ el("ukiAutoCheck").addEventListener("change",()=>{
 <script src="/romo-panel-qa/romo-caja-acumulada-operativa.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="/romo-panel-qa/romo-movimientos-paridad-qa.js?v=20261115a" defer></script>
 <script src="/romo-panel-qa/romo-edicion-en-panel-qa.js?v=20261114c" defer></script>
-<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/uki-config-editor-v1.js?v=20261216-admin-compat-v2" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261216-fotos-v1" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=retiro-por-cobrar-20261126"></script><script type="module">
+<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/uki-config-editor-v1.js?v=20261216-admin-compat-v2" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261216-admin-segura-v3" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=transferencia-continua-v7"></script><script type="module">
 import {permiteCancelarTransferenciaDuplicadaRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
 window.ukiRomoPermiteCancelarDuplicadoQA=permiteCancelarTransferenciaDuplicadaRomoQA;
 </script></body></html>

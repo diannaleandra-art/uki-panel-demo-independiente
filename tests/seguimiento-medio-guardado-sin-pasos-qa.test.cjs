@@ -115,7 +115,7 @@ test('seguimiento suma sólo lo transferido a este local incluida la propina, si
  const p={...order,modalidad:'Delivery',medio:'Transferencia',medioEnvio:'Efectivo',
   productosPagadosOtroLocal:true,montoProductosOtroLocal:2000,
   pagosProductos:[{medio:'Transferencia',monto:6000},{medio:'Débito',monto:6000}],
-  mixtoProductos:true,propina:1500,propinaModo:'otro',medioPropina:'Transferencia'};
+  mixtoProductos:true,propina:1500,propinaModo:'otro',medioPropina:'Transferencia',total:17500};
  assert.deepEqual(parse(p),{pagos:[{medio:'transferencia',monto:6000},{medio:'debito',monto:6000},{medio:'efectivo',monto:2000}],
   totalValidado:16000,montoOtroLocal:2000,propinaTransferencia:1500});
  assert.equal(parse({...p,montoProductosOtroLocal:15000}),null);

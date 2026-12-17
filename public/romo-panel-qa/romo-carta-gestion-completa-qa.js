@@ -293,15 +293,18 @@
   box.append(preview,msg,file,save,remove,previous);detail.append(box);return detail;
  }
  function fotoProductoOPrivada(p){
-  return p._base&&state.base?.fotosProductosHabilitadas===true&&!/^monthly:romoq-/.test(p.sku)&&!/^(promo:)/.test(p.sku)?photoProductPanel(p.sku):photoPanel(p.sku);
+  const productoVigente=p._base&&!/^monthly:romoq-/.test(p.sku)&&!/^(promo:)/.test(p.sku);
+  if(productoVigente&&state.base?.fotosProductosHabilitadas===true)return photoProductPanel(p.sku);
+  // No presentar el borrador privado como si ya pudiera actualizar la carta.
+  return photoPanel(p.sku,!!productoVigente);
  }
- function photoPanel(sku){
-  const details=panel('📷 Fotografía · Ver o cambiar');
+ function photoPanel(sku,soloBorrador=false){
+  const details=panel(soloBorrador?'📷 Foto privada · Borrador':'📷 Fotografía · Ver o cambiar');
   const activePromo=(state.admin?.publishedPromotions||[]).some(p=>p.sku==='monthly:romoq-'+sku.slice(6))&&sku.startsWith('promo:');
-  const box=stack(),preview=E('div'),statusP=info('Abre esta sección para consultar la fotografía.');
+  const box=stack(),preview=E('div'),statusP=info(soloBorrador?'La foto visible para clientes no cambia hasta habilitar su publicación.':'Abre esta sección para consultar la fotografía.');
   const file=E('input');file.type='file';
   file.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,image/*';
-  const upload=button('Guardar fotografía',async()=>{
+  const upload=button(soloBorrador?'Guardar foto como borrador':'Guardar fotografía',async()=>{
    if(state.busy||!file.files?.length){statusP.textContent='Selecciona primero una fotografía';return;}
    state.busy=true;upload.disabled=true;statusP.textContent='Preparando fotografía…';
    try{
@@ -334,7 +337,7 @@
      css(img,'display:block;max-width:230px;width:100%;height:auto;border-radius:10px');
      preview.append(img);
     }else preview.append(info('Este producto todavía no tiene fotografía guardada en Romo QA.'));
-    statusP.textContent='Fotografía consultada en Romo · versión '+version+'.';
+    statusP.textContent=soloBorrador?'Foto privada. No modifica la carta del cliente.':'Fotografía consultada en Romo · versión '+version+'.';
     remove.disabled=!canWrite()||version<1||activePromo;
     upload.disabled=!canWrite()||(activePromo&&(!state.admin.publicacionHabilitada||version<1));
    }catch(e){statusP.textContent='No se pudo consultar la foto: '+String(e.message||e);}

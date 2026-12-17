@@ -1,6 +1,6 @@
 'use strict';
 const {createHash,randomUUID}=require('node:crypto');
-const {STORE,validSku,customSku,jpeg,productoPermitido,listSql,imageSql,saveSql,removeSql}=require('../lib/romo-fotos-productos-live.cjs');
+const {fotosGestionListas,STORE,validSku,customSku,jpeg,productoPermitido,listSql,imageSql,saveSql,removeSql}=require('../lib/romo-fotos-productos-live.cjs');
 const {config}=require('./romo-carta-ediciones-seguras-qa.js')._internalQA;
 const {escrituraGestionRomoAutorizada}=require('../lib/romo-entorno-gestion.cjs');
 const {resolverOrigenLecturaUnificadaRomoQA}=require('../lib/romo-origen-seguro-qa.cjs');
@@ -41,6 +41,7 @@ module.exports=async(req,res)=>{
   const auth=await import('../lib/romo-identidad-servidor-qa.mjs');
   const id=await auth.resolveRomoIdentity({authorization:req.headers.authorization,db,verifyToken:auth.verifyFirebaseGoogleToken});
   if(!id||id.brand!=='romo'||id.role!=='duenos')return fail(res,403,'Solo dueños de Romo');
+  if(method==='POST'&&!await fotosGestionListas(db,true))return fail(res,503,'La edición de fotos todavía no está preparada. Las fotos actuales no cambian.');
   const [base,commercial]=await Promise.all([baseAprobada(conf),db.query('SELECT contenido FROM public.romo_carta_ediciones_v1 WHERE store_id=$1',[STORE])]);
   if(!productoPermitido(base,commercial[0]?.contenido,sku))return fail(res,404,'Producto no confirmado en Romo');
   if(method==='GET'){

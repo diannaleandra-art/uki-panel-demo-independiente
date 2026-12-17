@@ -7,7 +7,8 @@ const html=fs.readFileSync(path.join(__dirname,'../public/romo-panel-qa/index.ht
 const begin=html.indexOf('async function ukiSeguimientoValidarAntesDeCifrarRomoQA(copia){');
 const finish=html.indexOf('\nasync function ukiRomoGuardarOperacionQA(',begin);
 assert.ok(begin>0&&finish>begin,'El mismo guardado central debe incluir la revisión');
-const code=html.slice(begin,finish);
+const a=html.indexOf('function pendienteManualSinCobro('),b=html.indexOf('function ukiPendienteManualSinCobroQA(',a);
+const code=html.slice(a,b)+'\n'+html.slice(begin,finish);
 const branch='Romo’s Sushi La Serena';
 const id='621bd292-2153-4160-9e85-375978e10352';
 const base={id:34,suc:branch,medio:'Transferencia',medioEnvio:'Efectivo',
@@ -23,9 +24,9 @@ function runner(older,{allow=false}={}){
   return allow;
  };
  const check=new Function('S','ROMO_SUCURSAL_QA',
-  'ukiSeguimientoHayTransferenciaQA','ukiSeguimientoPermitirCerrarQA',
+  'ukiSeguimientoHayTransferenciaQA','ukiSeguimientoPermitirCerrarQA','ukiLineasPago','ukiSeguimientoImportesCajaQA',
   code+'\nreturn ukiSeguimientoValidarAntesDeCifrarRomoQA;')(
-    S,branch,has,guard);
+    S,branch,has,guard,()=>[],()=>null);
  return {check,calls};
 }
 const cases=[
@@ -35,8 +36,10 @@ const cases=[
  ['transferencia pendiente no se cobra',base,{pagado:true},false,false,1],
  ['transferencia pendiente no se elimina en una edición anterior al cobro',
   base,{medio:'Efectivo',pagado:false},false,false,0],
- ['transferencia manual sin solicitud no se elimina antes de cobrar',
-  {...base,cartaSolicitudRemotaId:''},{medio:'Efectivo',pagado:false},false,false,0],
+ ['medio previsto manual sin abono puede cambiar mientras queda pendiente',
+  {...base,cartaSolicitudRemotaId:''},{medio:'Efectivo',pagado:false},false,true,0],
+ ['transferencia manual con constancia de abono no se elimina antes de cobrar',
+  {...base,cartaSolicitudRemotaId:'',transferenciaManualQA:{en:'2026-12-16'}},{medio:'Efectivo',pagado:false},false,false,0],
  ['transferencia confirmada se cobra',base,{pagado:true},true,true,1],
  ['pedido no se entrega con transferencia pendiente',base,{estado:'Entregado'},false,false,1],
  ['cambiar transferencia por efectivo no evita revisión',base,{medio:'Efectivo',pagado:true},false,false,0],
