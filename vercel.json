@@ -15,6 +15,15 @@
   ],
   "headers": [
     {
+      "source": "/romo-panel-qa/carta-en-la-serena.html",
+      "headers": [
+        {"key": "Content-Security-Policy", "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"},
+        {"key": "Cache-Control", "value": "no-store"},
+        {"key": "Referrer-Policy", "value": "no-referrer"},
+        {"key": "X-Content-Type-Options", "value": "nosniff"}
+      ]
+    },
+    {
       "source": "/romo-firebase/cierre-compartido.html",
       "headers": [
         {
