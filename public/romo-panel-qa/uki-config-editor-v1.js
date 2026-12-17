@@ -27,30 +27,45 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
  const select=el('select'),message=el('p');message.setAttribute('role','status');
  for(const [v,label] of options){const o=el('option',label);o.value=v;select.append(o);}
  const form=el('div');body.append(el('label','Carta a administrar'),select,message,form);
- let serial=0,current=null,busy=false,dirty=false,bannerDirty=false,giftDirty=false,giftBusy=false,previousStore=select.value;
+ let serial=0,current=null,busy=false,dirty=false,bannerDirty=false,giftDirty=false,giftBusy=false,photoBusy=false,previousStore=select.value;
  const endpoint=store=>API_CONFIG+'?manage=1&store='+encodeURIComponent(store);
+ // Un guardado no debe descartar datos que se escribieron mientras esperaba el servidor.
+ function lockForm(){
+  const locked=busy||giftBusy||photoBusy;
+  select.disabled=locked;form.inert=locked;form.setAttribute('aria-busy',String(locked));
+ }
+ async function prepareImage(file,store,seq){
+  if(busy||giftBusy||photoBusy||!isCurrent()||current?.store!==store||seq!==serial||!box.isConnected)throw Error('Abre nuevamente esta carta.');
+  photoBusy=true;lockForm();
+  try{
+   const image=await resizePhoto(file);
+   if(!isCurrent()||current?.store!==store||seq!==serial||!box.isConnected)throw Error('Cambiaste de carta antes de preparar la foto.');
+   return image;
+  }finally{photoBusy=false;lockForm();}
+ }
  async function read(){
   const seq=++serial,store=select.value;dirty=false;bannerDirty=false;giftDirty=false;previousStore=store;form.replaceChildren();message.textContent='Consultando configuración…';current=null;
   try{const r=await fetch(endpoint(store),{cache:'no-store',signal:AbortSignal.timeout(10000)}),data=await r.json();
-   if(seq!==serial||!box.isConnected)return;
+   if(seq!==serial||!box.isConnected||!isCurrent())return;
    if(!r.ok||!data.ok||data.store!==store)throw Error(data.error||'No disponible');
    current=data;render();message.textContent='';
   }catch(e){if(seq===serial){message.textContent='No se pudo consultar. '+e.message;form.append(btn('Reintentar',read));}}
  }
  async function write(fields,expectedStore=current?.store){
   if(!current||expectedStore!==current.store)return false;
-  if(busy||giftBusy||!current||!isCurrent()||select.value!==current.store)return false;
+  if(busy||giftBusy||photoBusy||!current||!isCurrent()||select.value!==current.store)return false;
   if(giftDirty){message.textContent='Guarda primero las reglas de regalos o vuelve a consultarlas para descartar los cambios.';return false;}
   if(fields.action!=='banner'&&bannerDirty&&!confirm('Hay cambios del banner sin guardar. ¿Continuar y descartarlos?'))return false;
   if(fields.action!=='config'&&dirty){message.textContent='Guarda primero los cambios de horarios y combinaciones.';return false;}
-  busy=true;const store=current.store;select.disabled=true;message.textContent='Guardando…';
+  busy=true;const store=current.store;lockForm();message.textContent='Guardando…';
   try{
    const token=await window.ukiInventarioToken?.();if(!token)throw Error('Inicia sesión con Google como administradora.');if(!isCurrent()||select.value!==store||!box.isConnected)throw Error('Cambiaste de carta antes de guardar.');
    const r=await fetch(API_CONFIG,{method:'POST',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({store,...fields})});
    const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'No se pudo guardar');
-   await read();if(current?.store===store)message.textContent='✓ Configuración guardada.';return true;
+   if(!isCurrent()||!box.isConnected||select.value!==store)return true;
+   await read();if(current?.store===store)message.textContent='✓ Configuración guardada.';else if(isCurrent()&&box.isConnected)message.textContent='✓ Guardado confirmado; no se pudo actualizar la vista. Pulsa Reintentar antes de volver a guardar.';return true;
   }catch(e){message.textContent=e.message;return false;}
-  finally{busy=false;select.disabled=false;}
+  finally{busy=false;lockForm();}
  }
  function field(parent,label,type,value){const l=el('label',label),i=el('input');i.type=type;if(type==='checkbox')i.checked=value;else i.value=value;l.append(i);parent.append(l);return i;}
  function render(){
@@ -127,12 +142,12 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
        const active=field(card,'Participa en el sorteo','checkbox',item.cap>0),cap=num(card,'Máximo de pedidos premiados por día',item.cap||5,1,1000);
        cap.disabled=!active.checked;active.addEventListener('change',()=>{cap.disabled=!active.checked;markDirty();});
        productControls.push({sku,qty,min,active,cap});
-       card.append(btn('Eliminar regalo',()=>{if(giftBusy||busy||!stillHere()||!confirm('¿Quitar este regalo de futuros sorteos? Los premios ya ganados se mantienen.'))return;productRows=values();productRows.splice(index,1);paint();markDirty();}));
+       card.append(btn('Eliminar regalo',()=>{if(giftBusy||busy||photoBusy||!stillHere()||!confirm('¿Quitar este regalo de futuros sorteos? Los premios ya ganados se mantienen.'))return;productRows=values();productRows.splice(index,1);paint();markDirty();}));
        list.append(card);
       }
      }
      const add=btn('Crear regalo de producto',()=>{
-      if(giftBusy||busy||!stillHere())return;
+      if(giftBusy||busy||photoBusy||!stillHere())return;
       productRows=values();const sku=Object.keys(options).find(k=>!productRows.some(x=>x.sku===k));
       if(!sku){editStatus.textContent='Ya están todos los productos disponibles.';return;}
       productRows.push({sku,quantity:1,min:15000,cap:0});paint();markDirty();
@@ -153,10 +168,10 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
     }
     const getDraft=()=>{const r={chance:value(chance),discount:value(discount)};for(const {k,active,amount,cap} of controls){r['min'+k]=value(amount);r['cap'+k]=active.checked?value(cap):0;}return r;};
     const save=btn('Guardar reglas de regalos',async()=>{
-     if(busy||giftBusy||!stillHere()||!loadedRules)return;
+     if(busy||giftBusy||photoBusy||!stillHere()||!loadedRules)return;
      const rules=getDraft(),products=draftProducts();if(!validDraft(rules)||!validProductDraft(products)){editStatus.textContent='Revisa los montos, la probabilidad, las cantidades y los cupos. No repitas el mismo producto.';return;}
      if(!confirm('¿Guardar estas reglas solo para '+select.options[select.selectedIndex].textContent+'? Se respetan los premios ya decididos.'))return;
-     giftBusy=true;select.disabled=true;save.disabled=true;loadRules.disabled=true;
+     giftBusy=true;lockForm();save.disabled=true;loadRules.disabled=true;
      try{
       editStatus.textContent='Guardando reglas…';
       const d=await requestRules('POST',{store,action:'giftRules',expected_version:loadedRules.version,rules,...(products===undefined?{}:{products})});
@@ -164,28 +179,28 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
       if(d.auditado!==true||d.version!==loadedRules.version+1||!validDraft(d.rules)||(products!==undefined&&(!validProductDraft(d.products)||JSON.stringify(d.products)!==JSON.stringify(products))))throw Error('No se confirmó el guardado. Consulta nuevamente.');
       loadedRules={...loadedRules,...d};giftDirty=false;drawRules(d.rules);editStatus.textContent='✓ Reglas guardadas para este local.'+(d.rules.chance===0||(fieldsInfo.every(([k])=>d.rules['cap'+k]===0)&&!(d.products||[]).some(x=>x.cap>0))?' Sorteo pausado.':'');
      }catch(e){if(stillHere())editStatus.textContent=e.message;}
-     finally{giftBusy=false;select.disabled=false;save.disabled=false;loadRules.disabled=false;}
+     finally{giftBusy=false;lockForm();save.disabled=false;loadRules.disabled=false;}
     });save.className='sm ok';edit.append(save);
     edit.append(btn('Restaurar condiciones originales',()=>{
-     if(giftBusy||busy||!stillHere()||!confirm('¿Preparar las reglas originales? Se aplicarán únicamente al guardar.'))return;
+     if(giftBusy||busy||photoBusy||!stillHere()||!confirm('¿Preparar las reglas originales? Se aplicarán únicamente al guardar.'))return;
      drawRules(original,draftProducts()?.map(x=>({...x,cap:0})));markDirty();
     }));
    }
    const loadRules=btn('Consultar y editar reglas',async()=>{
-    if(giftBusy||busy||!stillHere()||(giftDirty&&!confirm('¿Descartar los cambios de regalos sin guardar?')))return;
-    giftBusy=true;loadRules.disabled=true;select.disabled=true;editStatus.textContent='Consultando reglas guardadas…';
+    if(giftBusy||busy||photoBusy||!stillHere()||(giftDirty&&!confirm('¿Descartar los cambios de regalos sin guardar?')))return;
+    giftBusy=true;loadRules.disabled=true;lockForm();editStatus.textContent='Consultando reglas guardadas…';
     try{
      const d=await requestRules('GET');
      if(!stillHere())return;
      if(d.editorVersion!==1||!validDraft(d.rules,d.advanced===true)||((d.products!==undefined||d.productOptions!==undefined)&&(!Array.isArray(d.products)||!d.productOptions)))throw Error('No se pudo validar la configuración de regalos.');
      loadedRules=d;giftDirty=false;drawRules(d.rules);editStatus.textContent='Reglas actuales de este local.';
     }catch(e){if(stillHere())editStatus.textContent=e.message;}
-    finally{giftBusy=false;loadRules.disabled=false;select.disabled=false;}
+    finally{giftBusy=false;loadRules.disabled=false;lockForm();}
    });
    group.append(loadRules,editStatus,edit);
   }
   if(current.bannerEditorVersion===1){
-   const targetStore=current.store,version=current.version;
+   const targetStore=current.store,version=current.version,renderSerial=serial;
    const banner={...(current.banner||{visible:true,eyebrow:targetStore==='romo:serena'?'Diciembre en Romo':'Diciembre en Uki',title:'Navidad para compartir',subtitle:'Que no falte algo rico en tu mesa.',imageMode:'original'})};
    const group=el('details'),heading=el('summary','Banner de portada · '+(banner.visible?'Visible':'Oculto'));group.className='card';group.append(heading);form.append(group);
    group.append(el('p','Edita el anuncio de bienvenida de esta carta. No modifica las promociones ni los precios.'));
@@ -202,16 +217,16 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
    for(const input of [visible,eyebrow,title,subtitle,file])input.addEventListener('input',()=>{bannerDirty=true;});
    let preparing=false;
    const saveBanner=btn('Guardar banner',async()=>{
-    if(preparing||busy||!current||current.store!==targetStore||current.version!==version||!isCurrent())return;
+    if(preparing||busy||giftBusy||photoBusy||!current||current.store!==targetStore||current.version!==version||renderSerial!==serial||!isCurrent())return;
     if(title.value.trim().length<2){message.textContent='Escribe un título para el banner.';return;}
     if(dirty){message.textContent='Guarda primero los cambios de horarios y combinaciones.';return;}
     preparing=true;saveBanner.disabled=true;
     try{
      const next={visible:visible.checked,eyebrow:eyebrow.value.trim(),title:title.value.trim(),subtitle:subtitle.value.trim(),imageMode:mode.value};
      let photo=null;
-     if(next.imageMode==='custom'&&file.files?.length)photo=await resizePhoto(file.files[0]);
+     if(next.imageMode==='custom'&&file.files?.length)photo=await prepareImage(file.files[0],targetStore,renderSerial);
      else if(next.imageMode==='custom'&&!current.banner?.photoVersion){message.textContent='Selecciona una fotografía.';return;}
-     if(!current||current.version!==version)return;
+     if(!current||current.store!==targetStore||current.version!==version||renderSerial!==serial||!isCurrent())return;
      await write({action:'banner',expected_version:version,banner:next,...(photo?{photo}:{})},targetStore);
     }catch(e){message.textContent=e.message;}
     finally{preparing=false;saveBanner.disabled=false;}
@@ -233,11 +248,11 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
      const l=el('label',label),s=el('select');for(const x of choices){const o=el('option',x);o.value=x;s.append(o);}s.value=entry.rolls[i][j];s.onchange=()=>{entry.rolls[i][j]=s.value;dirty=true;};l.append(s);group.append(l);
     }
    }
-   const v=Number(current.photoVersions?.[size]||0),visible=!!current.photos[size],targetStore=current.store;
+   const v=Number(current.photoVersions?.[size]||0),visible=!!current.photos[size],targetStore=current.store,renderSerial=serial;
    if(visible){const img=el('img');img.alt='Foto actual';img.src=endpoint(current.store)+'&photo='+size+'&v='+v;img.style.cssText='width:132px;height:88px;object-fit:cover;border-radius:8px;display:block';group.append(img);}
    const file=el('input');file.type='file';file.accept='image/*';file.setAttribute('aria-label','Foto de '+size+' piezas');group.append(file);
-   group.append(btn(visible?'Cambiar foto':'Subir foto',async()=>{if(!file.files?.length){message.textContent='Selecciona una foto.';return;}try{const pic=await resizePhoto(file.files[0]);await write({action:'photo',size,expected_version:v,...pic},targetStore);}catch(e){message.textContent=e.message;}}));
-   if(visible)group.append(btn('Restaurar foto original',()=>{if(confirm('¿Restaurar la foto original de '+size+' piezas?'))void write({action:'resetPhoto',size,expected_version:v});}));
+   group.append(btn(visible?'Cambiar foto':'Subir foto',async()=>{if(!file.files?.length){message.textContent='Selecciona una foto.';return;}try{const pic=await prepareImage(file.files[0],targetStore,renderSerial);await write({action:'photo',size,expected_version:v,...pic},targetStore);}catch(e){message.textContent=e.message;}}));
+   if(visible)group.append(btn('Restaurar foto original',()=>{if(confirm('¿Restaurar la foto original de '+size+' piezas?'))void write({action:'resetPhoto',size,expected_version:v},targetStore);}));
   }
   // Nuevas fichas sin tocar los tres armados históricos.
   if(current.customEditorVersion===1&&Array.isArray(current.customSizes)&&Array.isArray(current.customOptions)){
@@ -245,7 +260,7 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
    const section=el('section');section.append(el('h3','Más sushis armados'),el('p','Crea tus propias combinaciones de sushi clásico. El precio se calcula con los valores y beneficios vigentes de esta carta.'));
    const list=el('div'),creation=el('div'),count=el('select');
    const sizes=current.customSizes,choices=current.customOptions;
-   const targetStore=current.store;
+   const targetStore=current.store,renderSerial=serial;
    for(const n of sizes){const o=el('option',n+' piezas');o.value=String(n);count.append(o);}
    if(sizes.includes(24))count.value='24';
    const label=el('label','Cantidad de piezas');label.append(count);creation.append(label);
@@ -285,7 +300,7 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
       const file=el('input');file.type='file';file.accept='image/*';file.setAttribute('aria-label','Foto de '+entry.name);group.append(file);
       group.append(btn(visible?'Cambiar foto':'Subir foto',async()=>{
        if(!file.files?.length){message.textContent='Selecciona una foto.';return;}
-       try{const pic=await resizePhoto(file.files[0]);await write({action:'customPhoto',presetId:entry.id,expected_version:version,...pic},targetStore);}catch(e){message.textContent=e.message;}
+       try{const pic=await prepareImage(file.files[0],targetStore,renderSerial);await write({action:'customPhoto',presetId:entry.id,expected_version:version,...pic},targetStore);}catch(e){message.textContent=e.message;}
       }));
       if(visible)group.append(btn('Quitar foto',()=>{if(confirm('¿Quitar esta foto? La combinación se conserva.'))void write({action:'resetCustomPhoto',presetId:entry.id,expected_version:version},targetStore);}));
      }else group.append(el('p','Guarda la combinación para poder subir su foto.'));
@@ -305,6 +320,6 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
    void write({action:'config',expected_version:current.version,config});
   });save.className='sm ok';form.append(save);
  }
- select.onchange=()=>{if(giftBusy||busy){select.value=previousStore;return;}if((dirty||bannerDirty||giftDirty)&&!confirm('¿Cambiar de carta sin guardar estos cambios?')){select.value=previousStore;return;}void read();};box.addEventListener('toggle',()=>{if(box.open&&!current&&!busy)void read();});
+ select.onchange=()=>{if(giftBusy||busy||photoBusy){select.value=previousStore;return;}if((dirty||bannerDirty||giftDirty)&&!confirm('¿Cambiar de carta sin guardar estos cambios?')){select.value=previousStore;return;}void read();};box.addEventListener('toggle',()=>{if(box.open&&!current&&!busy)void read();});
 };
 })();

@@ -213,8 +213,12 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
   white-space:pre-wrap;overflow-wrap:anywhere}
  #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
  #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
- #ukiReciboImpresion[data-formato="cocina"]{max-width:48mm;padding:2mm 0;font:600 17px/1.35 Arial,sans-serif!important}
- #ukiReciboImpresion[data-formato="cocina"] h1{font:800 20px/1.2 Arial,sans-serif!important}
+ /* Papel térmico 58 mm: área útil conservadora de 44 mm, sin altura fija ni recortes.
+    La cuenta del cliente conserva su formato. El driver controla el largo del papel. */
+ #ukiReciboImpresion[data-formato="cocina"]{max-width:44mm;width:100%;box-sizing:border-box;padding:2mm 1mm;font:700 15px/1.35 Arial,sans-serif!important;height:auto!important;max-height:none!important;overflow:visible!important;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;break-inside:auto}
+ #ukiReciboImpresion[data-formato="cocina"] h1{font:800 17px/1.2 Arial,sans-serif!important;overflow-wrap:anywhere}
+ #ukiReciboImpresion[data-formato="cocina"] pre{display:block;width:100%;max-width:100%;box-sizing:border-box;height:auto;max-height:none;overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;break-inside:auto;orphans:1;widows:1}
+ #ukiReciboImpresion[data-formato="cocina"] .uki-recibo-folio{overflow-wrap:anywhere;font-size:20px}
  #ukiReciboImpresion .uki-recibo-folio{margin:0 0 2mm;font:800 24px/1.1 Arial,sans-serif;break-after:avoid}
  @page{margin:5mm}
 }
@@ -3788,10 +3792,37 @@ function ukiTextoComandaCocina(p){
  const firma=(nombre,cantidad,detalle)=>JSON.stringify([String(nombre||'').trim(),Number(cantidad),String(detalle||'').trim()]);
  const coincide=original.lineasCocina.length>0&&original.items.length===items.length&&items.every((x,i)=>firma(x.nombre,x.cantidad,x.detalle)===firma(original.items[i].nombre,original.items[i].cant,original.items[i].det));
  const limpia=s=>String(s||'').replace(/\*/g,'').replace(/\s*\$\s*\d[\d.,]*/g,'').trim();
- const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap(x=>[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
+ // El resumen importado de la carta se limita a 1500 caracteres para la ficha.
+ // Si se añade un artículo pero el resumen original se conserva intacto, imprimir
+ // también todas sus líneas originales, no solo el resumen truncado de la ficha.
+ const originalIntacto=original.lineasCocina.length&&original.items.length===1?items.findIndex(x=>firma(x.nombre,x.cantidad,x.detalle)===firma(original.items[0].nombre,original.items[0].cant,original.items[0].det)):-1;
+ const lineas=coincide?original.lineasCocina.map(limpia):items.flatMap((x,i)=>i===originalIntacto?original.lineasCocina.map(limpia):[Number(x.cantidad)+' × '+limpia(x.nombre),limpia(x.detalle)].filter(Boolean));
  if(!lineas.length)return '';
+ // El beneficio de bienvenida va DESPUÉS de PAGO en la carta, no dentro de COCINA.
+ // La solicitud impresa no autoriza el regalo: caja debe verificarlo. No cambia productos ni totales.
+ const textoOriginal=String(p.textoOriginal||'');
+ const entrega=original.lineasCocina.length?textoOriginal.match(/^[ \t]*\*?ENTREGA\*?[ \t]*\r?$/im):null;
+ const desdeEntrega=entrega?textoOriginal.slice(entrega.index+entrega[0].length):'';
+ const pago=desdeEntrega.match(/^[ \t]*\*?PAGO\*?[ \t]*\r?$/im);
+ const pie=pago?desdeEntrega.slice(pago.index+pago[0].length):'';
+ const beneficios=[];
+ const bienvenida=/^\s*\*?BENEFICIO CLIENTE NUEVO\*?\s*\r?\n\s*Solicito\s+5\s+korokes\s+gratis\s+por\s+primera\s+compra\s*\(sujeto a verificaci[oó]n\)\.?\s*$/im.test(pie);
+ if(bienvenida)beneficios.push('BENEFICIO POR VERIFICAR · 5 korokes gratis por primera compra. Confirmar con caja antes de preparar; no duplicar.');
+ // El texto reenviado puede contener un premio físico aún no verificado en el panel.
+ // Solo se admiten las etiquetas que emite la carta; los descuentos no son una preparación.
+ // La proyección de un regalo confirmado prevalece y evita un segundo renglón de ese premio.
+ const confirmacion=window.UkiRegalosCocinaV1?.confirmado(p);
+ if(!confirmacion){
+  const lineasPremio=new Set();
+  for(const linea of pie.split(/\r?\n/)){
+   const m=linea.trim().match(/^🎁\s+((?:12 piezas de regalo(?:\s*·\s*Pollo con (?:palta|cebolla) en panko)?|2 korokes de regalo|1 koroke de regalo|[1-5]\s*×\s*(?:4 korokes|Gyozas de pollo|Gyozas de camarón|Alitas fritas con papas|Papitas fritas|Pollo furay con papas) de regalo))\s*·\s*\$\s*0$/i);
+   if(m)lineasPremio.add(m[1]);
+  }
+  for(const premio of lineasPremio)beneficios.push('BENEFICIO POR VERIFICAR · '+premio+'. Confirmar con caja antes de preparar; no duplicar.');
+ }
+
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p);
- return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'Código del panel: '+ukiCodigoPanel(p),'Secuencia de caja: '+ukiReferenciaCorta(p),...((p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)?['Código de carta: #'+(p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)]:[]),...(ukiCodigoClienteVisible(p)?['Código del cliente: '+ukiCodigoClienteVisible(p)]:[]),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return [cambio?'⚠ COMANDA MODIFICADA':'','MODALIDAD: '+modalidad,String(p.suc||''),'Código del panel: '+ukiCodigoPanel(p),'Secuencia de caja: '+ukiReferenciaCorta(p),...((p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)?['Código de carta: #'+(p.suc===ROMO_SUCURSAL_QA?ukiRomoFolioCartaVisibleQA(p):p.codigoCarta)]:[]),...(ukiCodigoClienteVisible(p)?['Código del cliente: '+ukiCodigoClienteVisible(p)]:[]),...ukiComandaHoras(p),p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',...lineas,...beneficios,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -13449,7 +13480,7 @@ el("ukiAutoCheck").addEventListener("change",()=>{
 <script src="/romo-panel-qa/romo-caja-acumulada-operativa.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="/romo-panel-qa/romo-movimientos-paridad-qa.js?v=20261115a" defer></script>
 <script src="/romo-panel-qa/romo-edicion-en-panel-qa.js?v=20261114c" defer></script>
-<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/uki-config-editor-v1.js?v=20261216-admin-compat-v2" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261216-admin-segura-v3" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=transferencia-continua-v7"></script><script type="module">
+<script src="/romo-panel-qa/romo-carta-editor-seguro-qa.js?v=20261121carta-orden-v7" defer></script><script src="/romo-panel-qa/uki-config-editor-v1.js?v=20261217-guardado-v22" defer></script><script src="/romo-panel-qa/romo-carta-gestion-completa-qa.js?v=20261216-admin-segura-v3" defer></script><script src="/romo-panel-qa/romo-banner-admin.js?v=20261114b" defer></script><script type="module" src="/romo-panel-qa/seguimiento-tres-sucursales-qa.mjs?v=transferencia-continua-v7"></script><script type="module">
 import {permiteCancelarTransferenciaDuplicadaRomoQA} from './uki-romo-quitar-pagado-qa.mjs';
 window.ukiRomoPermiteCancelarDuplicadoQA=permiteCancelarTransferenciaDuplicadaRomoQA;
 </script></body></html>
