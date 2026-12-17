@@ -100,12 +100,65 @@ const pricesPanel=[
 ].join('');
 window.ukiInventarioPanelHTML=()=>nav+prevPanel()+pricesPanel;
 function branch(){const active=$('invBranch')?.value||'';return ['arica','serena'].includes(active)?active:'';}
+// Existing Romo commercial editor, embedded only in the La Serena carta area.
+// The origin is exact; no credentials in URLs, storage, logs or browser messages to other origins.
+const ROMO_CARTA_ORIGIN='https://romos-sushi-panel.vercel.app';
+const ROMO_CARTA_FRAME=ROMO_CARTA_ORIGIN+'/romo-panel-qa/carta-en-la-serena.html';
+function estaEnSerenaCarta(){return branch()==='serena'&&state.branch==='serena'&&(typeof ukiMesaBranch!=='function'||ukiMesaBranch()==='serena');}
+function romoCartaActiva(frame){
+ return !!frame&&frame.isConnected&&frame===$('ukiRomoCartaFrame')&&estaEnSerenaCarta()&&state.tab==='precios'&&state.cartaArea==='romo';
+}
+async function mensajeCartaRomo(ev){
+ const frame=$('ukiRomoCartaFrame'),data=ev.data;
+ if(ev.origin!==ROMO_CARTA_ORIGIN||!romoCartaActiva(frame)||ev.source!==frame.contentWindow||data?.storeId!=='romo:serena')return;
+ if(data.type==='uki-romo-carta-height'&&Number.isFinite(data.height)){
+  frame.style.height=Math.max(480,Math.min(30000,Math.ceil(data.height)+24))+'px';return;
+ }
+ if(data.type!=='uki-romo-carta-token-request'||typeof data.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(data.requestId))return;
+ // The server in Romo still checks the original Google identity and the owner role.
+ // Never issue a token for an inactive, displaced or switched-away view.
+ let token=null;
+ try{token=await window.ukiInventarioToken?.()||null;}catch{}
+ if(!romoCartaActiva(frame)||ev.source!==frame.contentWindow)return;
+ frame.contentWindow.postMessage({type:'uki-romo-carta-token-response',storeId:'romo:serena',requestId:data.requestId,token},ROMO_CARTA_ORIGIN);
+}
+window.addEventListener?.('message',mensajeCartaRomo);
+function sincronizarMarcaCarta(){
+ const button=$('ukiCartaRomoTab'),frameHost=$('ukiRomoCartaHost');
+ if(!button||!frameHost)return;
+ const serena=estaEnSerenaCarta();
+ button.hidden=!serena;
+ if(!serena&&state.cartaArea==='romo'){
+  state.cartaArea='productos';
+  window.ukiCartaSeleccion?.('productos');
+ }
+ const active=serena&&state.cartaArea==='romo'&&state.tab==='precios';
+ frameHost.hidden=!active;
+ button.setAttribute('aria-pressed',String(active));
+ button.style.boxShadow=active?'inset 0 0 0 2px #b31830':'none';
+ const old=$('ukiRomoCartaFrame');
+ if(!active){old?.remove();return;}
+ if(old)return;
+ const frame=document.createElement('iframe');
+ frame.id='ukiRomoCartaFrame';frame.title='Administración de carta de Romo’s Sushi La Serena';
+ frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox');
+ frame.setAttribute('referrerpolicy','no-referrer');
+ frame.style.cssText='display:block;width:100%;height:700px;border:0;border-radius:12px;background:#fff';
+ frame.src=ROMO_CARTA_FRAME;frameHost.append(frame);
+}
+function puedeElegirAreaCarta(key,areas){
+ if(key==='romo')return estaEnSerenaCarta()&&state.tab==='precios'&&!state.busy;
+ if(!Object.hasOwn(areas,key))return false;
+ if(state.cartaArea==='romo'&&$('ukiRomoCartaFrame')?.isConnected&&
+    !window.confirm('¿Volver a Uki? Guarda primero cualquier cambio pendiente de Romo.'))return false;
+ return true;
+}
 function info(id,message){const el=$(id);if(el)el.textContent=message;}
 function catalogCardCurrent(chosen,node){
  return ['arica','serena'].includes(chosen)&&chosen===branch()&&chosen===state.branch&&node?.isConnected!==false;
 }
 function invalidateCatalog(chosen){
- state.catalogRead=(state.catalogRead||0)+1;state.branch=chosen;state.ready=false;state.items=[];state.photos={};state.categorias=[];
+ state.catalogRead=(state.catalogRead||0)+1;if(state.branch!==chosen&&state.cartaArea==='romo')state.cartaArea='productos';state.branch=chosen;state.ready=false;state.items=[];state.photos={};state.categorias=[];
  state.promocionesHabilitadas=state.categoriasDescuentosHabilitados=state.adicionalesHabilitados=false;
  state.categoriaAbierta='';state.categoryVisibleLimit=18;
  for(const id of ['ukiPriceList','ukiPromosListaResumen','ukiCategoriesList','ukiCategoriaAsignaciones']){
@@ -166,7 +219,8 @@ function showTab(){
   // El historial nace oculto; restaurar su visibilidad al elegir reportes.
   if(id==='ukiHistorial'||id==='ukiRecepcionPanel')element.hidden=!visible;
  }
- if(state.tab==='precios'&&!state.ready)void loadPrices();
+ sincronizarMarcaCarta();
+ if(state.tab==='precios'&&state.cartaArea!=='romo'&&!state.ready)void loadPrices();
  if(state.tab==='reportes')void loadReponer();
 }
 // Fotos optimizadas: el mismo menú de Uki, sin servicios adicionales.
@@ -1267,9 +1321,19 @@ function organizarCarta(){
   renderPrices();
  });
  const list=$('ukiPriceList');if(list)areas.productos.insertBefore(clean,list);
- root.append(nav,areas.productos,areas.categorias,areas.ingredientes,areas.promociones);
+ // Se conserva exactamente la navegación de Uki: las cuatro áreas originales.
+ // Se añade una única quinta sección, exclusivamente visible en La Serena.
+ const romoTab=document.createElement('button');romoTab.type='button';romoTab.id='ukiCartaRomoTab';
+ romoTab.hidden=true;romoTab.dataset.ukiCartaArea='romo';romoTab.className='sm';romoTab.textContent='Romo';
+ romoTab.style.cssText='grid-column:1/-1;min-width:0;width:100%;font-size:13px;font-weight:750;padding:11px 5px;line-height:1.35;border:1.5px solid #b31830;border-radius:12px;background:#fff0f0;color:#8f182a';
+ romoTab.setAttribute('aria-pressed','false');nav.append(romoTab);
+ const frameHost=document.createElement('section');frameHost.id='ukiRomoCartaHost';frameHost.hidden=true;
+ frameHost.style.cssText='border:1px solid #ead9cc;border-radius:14px;padding:8px;margin:10px 0;background:#fff';
+ const visibility=document.createElement('style');visibility.textContent='#ukiCartaRomoTab[hidden],#ukiRomoCartaHost[hidden]{display:none!important}';
+ root.append(visibility,nav,areas.productos,areas.categorias,areas.ingredientes,areas.promociones,frameHost);
  const choose=key=>{
-  if(!areas[key])return;
+  if(!puedeElegirAreaCarta(key,areas))return;
+  const regreso=state.cartaArea==='romo'&&key!=='romo'&&estaEnSerenaCarta();
   state.cartaArea=key;
   for(const [name,title,bg,border] of choices){
    areas[name].hidden=name!==key;
@@ -1281,10 +1345,12 @@ function organizarCarta(){
   if(key==='ingredientes'){
    const editor=$('ukiArmadoIngredientes');if(editor&&!editor.open)editor.open=true;
   }
+  sincronizarMarcaCarta();
+  if(regreso&&state.tab==='precios'&&!state.ready)void loadPrices();
  };
  nav.querySelectorAll('button').forEach(btn=>btn.onclick=()=>choose(btn.dataset.ukiCartaArea));
  window.ukiCartaSeleccion=choose;
- choose(state.cartaArea||'productos');
+ choose(state.cartaArea==='romo'&&!estaEnSerenaCarta()?'productos':state.cartaArea||'productos');
  renderCategoryAssignments();
 }
 function mount(){
@@ -1323,7 +1389,7 @@ function mount(){
  const invBranch=$('invBranch');
  if(invBranch&&!invBranch.dataset.ukiPrecioObservador){
   invBranch.dataset.ukiPrecioObservador='1';
-  invBranch.addEventListener('change',()=>{invalidateCatalog(branch());
+  invBranch.addEventListener('change',()=>{invalidateCatalog(branch());sincronizarMarcaCarta();
    if(state.tab==='precios')void loadPrices(true);
    if(state.tab==='reportes')void loadReponer();
   });
