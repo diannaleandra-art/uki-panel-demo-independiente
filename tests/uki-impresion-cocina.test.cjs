@@ -180,8 +180,8 @@ test('el recibo de cocina aumenta la letra tanto a mano como en automático, sin
  imprimir('COMANDA DE COCINA',nota);
  assert.deepEqual(copias,[['cocina','Pedido #02','COMANDA DE COCINA',cuerpo],['normal','CUENTA DEL CLIENTE',conFolio],
   ['normal','COMANDA DEL REPARTIDOR',conFolio],['cocina','COMANDA DE COCINA',cuerpo],['cocina','COMANDA DE COCINA',nota]]);
- assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\]\{max-width:48mm;[^}]+font:600 17px/);
- assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\] h1\{font:800 20px/);
+ assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\]\{max-width:44mm;[^}]+font:700 15px/);
+ assert.match(html,/#ukiReciboImpresion\[data-formato="cocina"\] h1\{font:800 17px/);
  assert.match(html,/\.uki-recibo-folio\{[^}]+font:800 24px/);
  assert.match(html,/ukiImprimirDocumentoPedido\('COMANDA DE COCINA',texto\)/);
  assert.match(html,/imprimir:ukiImprimirDocumentoPedido/);

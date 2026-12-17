@@ -23,7 +23,7 @@ const contexto={
  ukiRetiroSalsasComanda:()=>''
 };
 vm.createContext(contexto);
-vm.runInContext(file.slice(file.indexOf('function ukiCodigosDocumentoPedido('),file.indexOf('function ukiFolioBorrador(')),contexto);
+vm.runInContext(file.slice(file.indexOf('function ukiCodigoPanel('),file.indexOf('function ukiFolioBorrador(')),contexto);
 vm.runInContext(file.slice(inicio,fin),contexto);
 const comando=contexto.ukiTextoComandaCocina;
 
@@ -60,19 +60,19 @@ test('el descuento es un ajuste de caja, no un producto de cocina',()=>{
 test('los documentos identifican el pedido del panel con la secuencia del turno y no con el ID interno',()=>{
  const pedido={...p,id:227,numeroTurno:8,codigoCarta:'959',codigoCliente:'1319'};
  const texto=comando(pedido);
- const esperado=['Pedido del panel: #08','Código de carta: #959','Código del cliente: 1319'];
+ const esperado=['Código del panel: LS-000227','Secuencia de caja: #08','Código de carta: #959','Código del cliente: 1319'];
  assert.ok(texto.includes(esperado.join('\n')));
  assert.doesNotMatch(texto,/#227|Turno #08/);
  assert.equal(contexto.ukiCodigosDocumentoLineas(pedido).join('\n'),esperado.join('\n'));
  assert.doesNotMatch(comando({...pedido,codigoCarta:'',codigoCliente:''}),/Código de carta|Código del cliente/);
  assert.equal(contexto.ukiCodigosDocumentoLineas(pedido,true).join('\n'),
-  '*Pedido del panel:* #08\n*Código de carta:* #959\n*Código del cliente:* 1319');
+  '*Código del panel:* LS-000227\n*Secuencia de caja:* #08\n*Código de carta:* #959\n*Código del cliente:* 1319');
  assert.match(file,/\.\.\.ukiCodigosDocumentoLineas\(p,true\)/);
- assert.match(file,/DETALLE DE CUENTA",p\.suc,\.\.\.ukiCodigosDocumentoLineas\(p\)/);
+ assert.match(file,/\.\.\.ukiCodigosDocumentoLineas\(p\),fecha/);
 });
 
 test('los pedidos históricos sin secuencia no muestran un ID interno en su lugar',()=>{
  const pedido={...p,id:227,codigoCarta:'RS-00042',codigoCliente:'0039'};
- assert.equal(contexto.ukiCodigosDocumentoLineas(pedido).join('\n'),'Código de carta: #RS-00042\nCódigo del cliente: 0039');
+ assert.equal(contexto.ukiCodigosDocumentoLineas(pedido).join('\n'),'Código del panel: LS-000227\nCódigo de carta: #RS-00042\nCódigo del cliente: 0039');
  assert.doesNotMatch(comando(pedido),/#227|Pedido del panel/);
 });

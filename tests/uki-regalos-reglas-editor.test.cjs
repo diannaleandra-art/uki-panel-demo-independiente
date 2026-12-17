@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../firebase/uki-config-editor-v1.js'),'utf8');
+const source=fs.readFileSync(process.env.UKI_CONFIG_SOURCE||path.join(__dirname,'../firebase/uki-config-editor-v1.js'),'utf8');
 const {DEFAULTS}=require('../lib/uki-regalos-config-panel-v1.cjs');
 class Element{
  constructor(tag){this.tagName=tag;this.children=[];this.textContent='';this.value='';this.checked=false;this.style={};this.dataset={};this.isConnected=true;this.events={};}
@@ -18,7 +18,7 @@ const find=(n,tag,text)=>walk(n).find(x=>x.tagName===tag&&x.textContent===text);
 const flush=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
 function fixture(store='uki:serena',bannerEnabled=false,productsEnabled=false){
  const box=new Element('main'),writes=[];
- const configs={},banners={},gifts={};let conflict=false,allowConfirm=true;
+ const configs={},banners={},gifts={};let conflict=false,allowConfirm=true,holdPost=null;
  for(const k of ['uki:serena','romo:serena','uki:arica']){
   gifts[k]={version:0,rules:{...DEFAULTS},...(productsEnabled?{products:[],productOptions:{'dish:papitas':'Papitas fritas','dish:gyozas-pollo':'Gyozas de pollo'}}:{})};
   configs[k]={hours:{weekdayOpen:'12:00',weekdayClose:'23:00',weekendOpen:'12:00',weekendClose:'00:00',summer:true},armados:Object.fromEntries([24,36,60].map(n=>[n,{enabled:true,rolls:Array.from({length:n/12},()=>['Pollo','Palta','Panko'])}])),customArmados:[]};
@@ -26,10 +26,10 @@ function fixture(store='uki:serena',bannerEnabled=false,productsEnabled=false){
  let id=0;const versions=Object.fromEntries(Object.keys(configs).map(k=>[k,0]));
  const win={ukiInventarioToken:async()=> 'token-fixture'};
  vm.runInNewContext(source,{window:win,document:{createElement:tag=>new Element(tag)},crypto:{randomUUID:()=>String(++id).padStart(32,'0')},confirm:()=>allowConfirm,AbortSignal,
- fetch:async(url,opts)=>{if(opts?.method==='POST'){const d=JSON.parse(opts.body);writes.push(d);if(d.action==='giftRules'){const row=gifts[d.store];if(conflict||row.version!==d.expected_version)return {ok:false,json:async()=>({ok:false,error:'Otra persona cambió las reglas'})};row.version++;row.rules=d.rules;if(d.products!==undefined)row.products=d.products;return {ok:true,json:async()=>({ok:true,store:d.store,version:row.version,rules:row.rules,auditado:true,...(d.products!==undefined?{products:row.products}:{})})};}if(d.action==='banner')banners[d.store]=d.banner;else configs[d.store]=d.config;versions[d.store]++;return {ok:true,json:async()=>({ok:true})};}const params=new URL(url).searchParams,k=params.get('store');if(params.get('regalos')==='1')return {ok:true,json:async()=>({ok:true,store:k,editorVersion:1,advanced:true,...gifts[k]})};return {ok:true,json:async()=>({ok:true,store:k,config:configs[k],version:versions[k],photos:{},customPhotos:{},customPhotoVersions:{},bannerEditorVersion:bannerEnabled?1:0,banner:banners[k]||null,customEditorVersion:1,customSizes:[24,36,48,60,72,84,96],customOptions:[['Pollo','Kanicama'],['Palta','Pepino','Cebollín'],['Panko','Tempura']]})};}
+ fetch:async(url,opts)=>{if(opts?.method==='POST'){const d=JSON.parse(opts.body);writes.push(d);if(holdPost){const wait=holdPost;holdPost=null;await wait;}if(d.action==='giftRules'){const row=gifts[d.store];if(conflict||row.version!==d.expected_version)return {ok:false,json:async()=>({ok:false,error:'Otra persona cambió las reglas'})};row.version++;row.rules=d.rules;if(d.products!==undefined)row.products=d.products;return {ok:true,json:async()=>({ok:true,store:d.store,version:row.version,rules:row.rules,auditado:true,...(d.products!==undefined?{products:row.products}:{})})};}if(d.action==='banner')banners[d.store]=d.banner;else configs[d.store]=d.config;versions[d.store]++;return {ok:true,json:async()=>({ok:true})};}const params=new URL(url).searchParams,k=params.get('store');if(params.get('regalos')==='1')return {ok:true,json:async()=>({ok:true,store:k,editorVersion:1,advanced:true,...gifts[k]})};return {ok:true,json:async()=>({ok:true,store:k,config:configs[k],version:versions[k],photos:{},customPhotos:{},customPhotoVersions:{},bannerEditorVersion:bannerEnabled?1:0,banner:banners[k]||null,customEditorVersion:1,customSizes:[24,36,48,60,72,84,96],customOptions:[['Pollo','Kanicama'],['Palta','Pepino','Cebollín'],['Panko','Tempura']]})};}
  });
  win.ukiMontarConfigCartaV1({container:box,options:[[store,store],...[['uki:serena','Uki'],['romo:serena','Romo'],['uki:arica','Regimiento']].filter(x=>x[0]!==store)],isCurrent:()=>true});
- const editor=box.children[0];editor.open=true;editor.events.toggle();return {box,editor,configs,writes,banners,gifts,setConflict:x=>conflict=x,setConfirm:x=>allowConfirm=x};
+ const editor=box.children[0];editor.open=true;editor.events.toggle();return {box,editor,configs,writes,banners,gifts,setConflict:x=>conflict=x,setConfirm:x=>allowConfirm=x,holdPost:()=>{let release;holdPost=new Promise(r=>release=r);return release;}};
 }
 
 const control=(f,label)=>find(f.box,'label',label).children[0];
@@ -83,4 +83,23 @@ test('Crear producto queda pausado; editar y eliminar requieren guardar en el lo
  await button(f,'Guardar reglas de regalos').onclick();a.deepEqual(f.gifts['romo:serena'].products,[{sku:'dish:papitas',quantity:2,min:15000,cap:5}]);
  button(f,'Eliminar regalo').onclick();a.equal(f.gifts['romo:serena'].products.length,1);
  await button(f,'Guardar reglas de regalos').onclick();a.deepEqual(f.gifts['romo:serena'].products,[]);a.deepEqual(f.gifts['uki:serena'].products,[]);
+});
+
+test('Ambos editores bloquean otros cambios durante el guardado, conservan local y reactivan ante éxito y conflicto',async()=>{
+ for(const store of ['uki:arica','uki:serena','romo:serena']){
+  const f=fixture(store,true,true);await flush();
+  const form=f.editor.children[1].children[3],select=walk(f.box).find(x=>x.tagName==='select');
+  const weekday=control(f,'Domingo a jueves · abre');
+  weekday.value='13:00';weekday.onchange();
+  const release=f.holdPost();button(f,'Guardar cambios de la carta').onclick();await flush();
+  a.equal(form.inert,true);a.equal(select.disabled,true);
+  select.value=store==='uki:arica'?'uki:serena':'uki:arica';select.onchange();a.equal(select.value,store);
+  release();await flush();a.equal(form.inert,false);a.equal(select.disabled,false);
+  a.equal(f.configs[store].hours.weekdayOpen,'13:00');a.equal(f.writes[0].store,store);
+  await button(f,'Consultar y editar reglas').onclick();
+  const chance=control(f,'Probabilidad de ganar (%) · 0 pausa todos los sorteos');chance.value='27';chance.events.input();
+  f.setConflict(true);const done=f.holdPost();const saving=button(f,'Guardar reglas de regalos').onclick();await flush();
+  a.equal(form.inert,true);a.equal(select.disabled,true);done();await saving;
+  a.equal(form.inert,false);a.equal(select.disabled,false);a.equal(chance.value,'27');a.equal(f.gifts[store].rules.chance,20);
+ }
 });

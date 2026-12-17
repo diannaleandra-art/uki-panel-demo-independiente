@@ -73,7 +73,8 @@ test('El borrado de un producto del panel es atómico, por sucursal y no modific
  const sql=calls[0].sql;
  assert.match(sql,/DELETE FROM public\.uki_carta_productos_custom_v1/);
  assert.match(sql,/version=\$3/);
- assert.match(sql,/v\.visible=FALSE AND v\.version=\$4/);
+ assert.match(sql,/WITH vis_retirada AS MATERIALIZED \(\s*SELECT sku FROM public\.uki_carta_visibilidad_v1\s*WHERE branch=\$1 AND sku=\$2 AND visible=FALSE AND version=\$4 FOR UPDATE/);
+ assert.match(sql,/version=\$3 AND EXISTS \(SELECT 1 FROM vis_retirada\)/);
  for(const table of ['uki_carta_producto_categoria_v1','uki_carta_descuentos_v1',
     'uki_carta_fotos_v1','uki_carta_visibilidad_v1'])
   assert.match(sql,new RegExp('DELETE FROM public\\.'+table));

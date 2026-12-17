@@ -8,7 +8,7 @@ const BACKEND=QA_HOST.test(location.hostname)?location.origin:'https://uki-sushi
 const API=BACKEND+'/api/uki-carta-precios-live';
 const STOCK_API=BACKEND+'/api/inventario-turno-live';
 const PHOTO_API=BACKEND+'/api/uki-carta-fotos-live';
-const state={tab:'inventario',branch:'',items:[],photos:{},query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,adicionalesHabilitados:false,categorias:[]};
+const state={tab:'inventario',branch:'',items:[],photos:{},query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,adicionalesHabilitados:false,categorias:[],catalogRead:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const peso=n=>'$'+Number(n).toLocaleString('es-CL');
@@ -101,6 +101,20 @@ const pricesPanel=[
 window.ukiInventarioPanelHTML=()=>nav+prevPanel()+pricesPanel;
 function branch(){const active=$('invBranch')?.value||'';return ['arica','serena'].includes(active)?active:'';}
 function info(id,message){const el=$(id);if(el)el.textContent=message;}
+function catalogCardCurrent(chosen,node){
+ return ['arica','serena'].includes(chosen)&&chosen===branch()&&chosen===state.branch&&node?.isConnected!==false;
+}
+function invalidateCatalog(chosen){
+ state.catalogRead=(state.catalogRead||0)+1;state.branch=chosen;state.ready=false;state.items=[];state.photos={};state.categorias=[];
+ state.promocionesHabilitadas=state.categoriasDescuentosHabilitados=state.adicionalesHabilitados=false;
+ state.categoriaAbierta='';state.categoryVisibleLimit=18;
+ for(const id of ['ukiPriceList','ukiPromosListaResumen','ukiCategoriesList','ukiCategoriaAsignaciones']){
+  const el=$(id);if(el)el.replaceChildren();
+ }
+ const cfg=$('ukiCartaConfigLocal');if(cfg&&cfg.dataset.branch!==chosen)cfg.remove();
+ for(const id of ['ukiPriceCreate','ukiPromoCreate','ukiCategoryCreate']){const b=$(id);if(b)b.disabled=true;}
+ info('ukiPriceMessage','Actualiza precios para consultar la carta de esta sucursal.');
+}
 async function request(api,action,fields={},atBranch=state.branch){
  // Capturar la sucursal ANTES de esperar el token Google: nunca cruzar precios entre locales.
  if(!['arica','serena'].includes(atBranch))throw Error('Selecciona una sucursal válida.');
@@ -157,12 +171,12 @@ function showTab(){
 }
 // Fotos optimizadas: el mismo menú de Uki, sin servicios adicionales.
 function photoUrl(sku,chosen=state.branch){return PHOTO_API+'?branch='+encodeURIComponent(chosen)+'&sku='+encodeURIComponent(sku);}
-async function loadPhotos(chosen){
+async function loadPhotos(chosen,accept=()=>chosen===branch()&&chosen===state.branch){
  try{
   const response=await fetch(PHOTO_API+'?branch='+encodeURIComponent(chosen),{cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(10000)});
   if(!response.ok)return;
   const json=await response.json();if(!json.ok||json.branch!==chosen||!Array.isArray(json.items))return;
-  if(chosen===branch())state.photos=Object.fromEntries(json.items.map(x=>[x.sku,x]));
+  if(accept())state.photos=Object.fromEntries(json.items.map(x=>[x.sku,x]));
  }catch{/* Un servicio de fotos desconectado no bloquea precios, ingredientes ni ventas. */}
 }
 function reduceImage(file){
@@ -191,7 +205,7 @@ function reduceImage(file){
  });
 }
 function photoControls(price){
- const wrap=document.createElement('details');
+ const chosen=state.branch,wrap=document.createElement('details');
  wrap.style.cssText='width:100%;border:1px solid #ead6c4;border-radius:11px;padding:10px;margin-top:6px';
  const title=document.createElement('summary');title.textContent='📷 Foto · Ver o cambiar';wrap.append(title);
  const current=state.photos[price.sku];
@@ -203,13 +217,14 @@ function photoControls(price){
  file.style.cssText='margin:7px 0';file.setAttribute('aria-label','Elegir foto de '+price.name);
  const upload=document.createElement('button');upload.type='button';upload.className='sm ok';upload.textContent=current?'Cambiar foto':'Cargar foto';
  upload.onclick=async()=>{
-  if(state.busy)return;
+  if(state.busy||!catalogCardCurrent(chosen,wrap))return;
   if(!file.files?.length){info('ukiPriceMessage','Primero selecciona una fotografía desde tu iPhone.');return;}
-  const chosen=state.branch;state.busy=true;upload.disabled=true;info('ukiPriceMessage','Reduciendo y guardando foto de '+price.name+'…');
+  state.busy=true;upload.disabled=true;info('ukiPriceMessage','Reduciendo y guardando foto de '+price.name+'…');
   try{
    const pic=await reduceImage(file.files[0]);
+   if(!catalogCardCurrent(chosen,wrap))throw Error('Cambiaste de sucursal. Abre nuevamente el producto.');
    await request(PHOTO_API,'subir',{sku:price.sku,expected_version:Number(current?.version||0),...pic},chosen);
-   state.busy=false;await loadPhotos(chosen);renderPrices();
+   state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();
    if(chosen===branch())info('ukiPriceMessage','✓ Fotografía guardada para '+price.name+'.');
   }catch(e){info('ukiPriceMessage','La foto no se cambió: '+String(e.message));}
   finally{state.busy=false;upload.disabled=false;}
@@ -218,11 +233,11 @@ function photoControls(price){
  if(current){
   const remove=document.createElement('button');remove.type='button';remove.className='sm';remove.style.marginLeft='6px';remove.textContent='Quitar foto';
   remove.onclick=async()=>{
-   if(state.busy||!window.confirm('¿Quitar la foto de «'+price.name+'»? La promoción y sus ventas no se eliminan.'))return;
-   const chosen=state.branch;state.busy=true;remove.disabled=true;
+   if(state.busy||!catalogCardCurrent(chosen,wrap)||!window.confirm('¿Quitar la foto de «'+price.name+'»? La promoción y sus ventas no se eliminan.'))return;
+   state.busy=true;remove.disabled=true;
    try{
     await request(PHOTO_API,'quitar',{sku:price.sku,expected_version:Number(current.version)},chosen);
-    state.busy=false;await loadPhotos(chosen);renderPrices();info('ukiPriceMessage','✓ Foto quitada. La promoción sigue disponible.');
+    state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();info('ukiPriceMessage','✓ Foto quitada. La promoción sigue disponible.');
    }catch(e){info('ukiPriceMessage','No se quitó la foto: '+String(e.message));}
    finally{state.busy=false;remove.disabled=false;}
   };wrap.append(remove);
@@ -286,7 +301,7 @@ function actualizaPiezasPromo(){
   rolls+' rolls × '+pieces+' piezas = '+(rolls*pieces)+' piezas.':'Indica una cantidad de rolls entre 1 y 20.';
 }
 async function crearPromo(){
- if(state.busy)return;
+ if(state.busy||!state.ready||state.branch!==branch())return;
  const chosen=branch(),file=$('ukiPromoPhoto')?.files?.[0];
  const promoType=tipoPromoSeleccionado();
  const p={name:String($('ukiPromoName')?.value||'').trim(),promoType,customizable:promoType==='sushi',
@@ -308,11 +323,13 @@ async function crearPromo(){
  try{
   // Reducir antes de guardar en Neon. Si falla, no se crea producto alguno.
   const pic=await reduceImage(file);
+  if(chosen!==branch()||chosen!==state.branch||!button.isConnected)throw Error('Cambiaste de sucursal antes de crear la promoción.');
   const result=await request(API,'crear-promocion',{item:p},chosen);
   created=result.item;
   await request(PHOTO_API,'subir',{sku:created.sku,expected_version:0,...pic},chosen);
   await request(API,'publicar-promocion',{sku:created.sku,expected_version:Number(created.version)},chosen);
   notice='✓ Promoción publicada con foto para '+(chosen==='arica'?'Regimiento Arica':'La Serena')+'.';
+  if(chosen!==branch()||chosen!==state.branch||!button.isConnected)return;
   $('ukiPromoAddBox').open=false;
   for(const id of ['ukiPromoName','ukiPromoDescription','ukiPromoPrice'])$(id).value='';
   $('ukiPromoPhoto').value='';
@@ -320,7 +337,7 @@ async function crearPromo(){
   notice=(created?'La promoción quedó en borrador, NO aparece a clientes. ':'No se creó la promoción. ')+String(e.message||e);
  }finally{
   state.busy=false;button.disabled=false;
-  await loadPrices(true);info('ukiPriceMessage',notice);
+  if(chosen===branch()&&chosen===state.branch&&button.isConnected){await loadPrices(true);if(chosen===branch())info('ukiPriceMessage',notice);}
  }
 }
 function visibilityControl(price){
@@ -449,15 +466,15 @@ function armadoOriginalEditor(price){
  save.onclick=()=>void act('editar-armado-original');restore.onclick=()=>void act('restaurar-armado-original');form.append(save,restore);details.append(form);return details;
 }
 function extraProducto(precio){
- const box=document.createElement('details');box.style.cssText='width:100%;border:1px solid #ead6c4;padding:10px;border-radius:11px';
+ const chosen=state.branch,box=document.createElement('details');box.style.cssText='width:100%;border:1px solid #ead6c4;padding:10px;border-radius:11px';
  const title=document.createElement('summary');title.textContent='Categoría y descuento (%)';box.append(title);
  const label=document.createElement('label');label.textContent='Categoría';
  const selector=document.createElement('select');selector.add(new Option('Sin categoría',''));
  for(const c of state.categorias)selector.add(new Option(c.nombre,c.slug));
  selector.value=precio.categoriaSlug||'';label.append(selector);box.append(label);
  const categoryButton=document.createElement('button');categoryButton.type='button';categoryButton.className='sm';categoryButton.textContent='Guardar categoría';
- categoryButton.onclick=async()=>{if(state.busy)return;state.busy=true;categoryButton.disabled=true;
-  try{await request(API,'asignar-categoria',{sku:precio.sku,categoriaSlug:selector.value},state.branch);
+ categoryButton.onclick=async()=>{if(state.busy||!catalogCardCurrent(chosen,box))return;state.busy=true;categoryButton.disabled=true;
+  try{await request(API,'asignar-categoria',{sku:precio.sku,categoriaSlug:selector.value},chosen);
    const categoria=state.categorias.find(c=>c.slug===selector.value)?.nombre||'Sin categoría';
    state.busy=false;await loadPrices(true);
    const message='✓ «'+precio.name+'» guardado en «'+categoria+'».';
@@ -474,8 +491,8 @@ function extraProducto(precio){
  const discountButton=document.createElement('button');discountButton.type='button';discountButton.className='sm';discountButton.textContent='Guardar descuento';
  discountButton.onclick=async()=>{const n=Number(pct.value);
   if(pct.value.trim()===''||!Number.isSafeInteger(n)||n<0||n>99){info('ukiPriceMessage','Ingresa un descuento entero de 0 a 99%.');return;}
-  if(state.busy)return;state.busy=true;discountButton.disabled=true;
-  try{await request(API,'guardar-descuento',{sku:precio.sku,porcentaje:n,expected_discount_version:Number(precio.descuentoVersion||0)},state.branch);
+  if(state.busy||!catalogCardCurrent(chosen,box))return;state.busy=true;discountButton.disabled=true;
+  try{await request(API,'guardar-descuento',{sku:precio.sku,porcentaje:n,expected_discount_version:Number(precio.descuentoVersion||0)},chosen);
    state.busy=false;await loadPrices(true);
    const original=Number(precio.precioOriginal??precio.price);
    const final=Math.max(1,Math.round(original*(100-n)/100));
@@ -504,7 +521,7 @@ function renderCategoryAssignments(){
  list.append(count);
  if(!items.length){const none=document.createElement('p');none.className='muted';none.textContent='No hay productos con ese nombre.';list.append(none);return;}
  for(const item of items.slice(0,limit)){
-  const row=document.createElement('div');row.className='uki-category-assignment';
+  const chosen=state.branch,row=document.createElement('div');row.className='uki-category-assignment';
   row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid #ead9cc';
   const name=document.createElement('strong');name.textContent=item.name;name.style.cssText='font-size:13px;line-height:1.3;grid-column:1/-1';
   const selector=document.createElement('select');selector.setAttribute('aria-label','Categoría para '+item.name);
@@ -516,8 +533,7 @@ function renderCategoryAssignments(){
   save.textContent='Guardar';save.disabled=true;
   selector.onchange=()=>save.disabled=state.busy||selector.value===(item.categoriaSlug||'');
   save.onclick=async()=>{
-   if(state.busy)return;
-   const chosen=state.branch;
+   if(state.busy||!catalogCardCurrent(chosen,row))return;
    state.busy=true;save.disabled=true;
    try{
     await request(API,'asignar-categoria',{sku:item.sku,categoriaSlug:selector.value},chosen);
@@ -542,9 +558,8 @@ function renderCategoryAssignments(){
 }
 // Todas las acciones trabajan sobre la sucursal de la sesión actual.
 // Una asignación o una categoría nunca elimina el producto de la base.
-async function actualizarOrganizacion(action,fields,mensaje){
- if(state.busy)return;
- const selected=state.branch;
+async function actualizarOrganizacion(action,fields,mensaje,selected=state.branch){
+ if(state.busy||!catalogCardCurrent(selected))return;
  let guardado=false;
  state.busy=true;
  try{
@@ -582,7 +597,7 @@ function renderCategories(){
    list.append(empty);
   }
   for(const category of state.categorias){
-   const members=state.items.filter(item=>item.categoriaSlug===category.slug)
+   const chosen=state.branch,members=state.items.filter(item=>item.categoriaSlug===category.slug)
     .sort((a,b)=>a.name.localeCompare(b.name,'es-CL'));
    const details=document.createElement('details');
    details.className='uki-admin-categoria-ficha';
@@ -609,6 +624,7 @@ function renderCategories(){
    const save=document.createElement('button');
    save.type='button';save.className='sm';save.textContent='Guardar nombre';
    save.onclick=async()=>{
+    if(!catalogCardCurrent(chosen,details))return;
     const nuevo=input.value.trim();
     if(nuevo.length<2||nuevo.length>45){info('ukiCategoriesEstado','El nombre debe tener entre 2 y 45 caracteres.');return;}
     if(nuevo===category.nombre){info('ukiCategoriesEstado','El nombre no ha cambiado.');return;}
@@ -644,6 +660,7 @@ function renderCategories(){
     move.textContent='Guardar cambio';move.disabled=true;
     selector.onchange=()=>move.disabled=selector.value===category.slug;
     move.onclick=async()=>{
+    if(!catalogCardCurrent(chosen,details))return;
      const target=selector.value;
      state.categoriaAbierta=category.slug;
      await actualizarOrganizacion('asignar-categoria',{sku:member.sku,categoriaSlug:target},
@@ -653,6 +670,7 @@ function renderCategories(){
     remove.textContent='Quitar de esta categoría';
     remove.style.cssText='border:1px solid #b8755d;color:#903e20';
     remove.onclick=async()=>{
+    if(!catalogCardCurrent(chosen,details))return;
      state.categoriaAbierta=category.slug;
      await actualizarOrganizacion('asignar-categoria',{sku:member.sku,categoriaSlug:''},
       '«'+member.name+'» quitado de «'+category.nombre+'». El producto sigue en la carta.');
@@ -693,6 +711,7 @@ function renderCategories(){
      label.textContent=item.name+(owner?' · ahora en '+owner:'');
      const add=document.createElement('button');add.type='button';add.className='sm';add.textContent='＋ Agregar';
      add.onclick=async()=>{
+    if(!catalogCardCurrent(chosen,details))return;
       if(owner&&!window.confirm('¿Mover «'+item.name+'» desde «'+owner+'» a «'+category.nombre+'»?'))return;
       state.categoriaAbierta=category.slug;
       await actualizarOrganizacion('asignar-categoria',{sku:item.sku,categoriaSlug:category.slug},
@@ -707,6 +726,7 @@ function renderCategories(){
    del.textContent='🗑 Eliminar categoría';
    del.style.cssText='border:1.5px solid #bb685e;color:#9d3d36;background:#fff4f1;margin-top:10px';
    del.onclick=async()=>{
+    if(!catalogCardCurrent(chosen,details))return;
     const location=state.branch==='arica'?'Regimiento Arica':'La Serena';
     if(!window.confirm('¿Eliminar la categoría «'+category.nombre+'» de '+location+'?\n\n'+members.length+
      ' producto(s) quedarán SIN esta categoría, pero NO se borrarán de la carta, del carrito ni del historial de ventas.'))return;
@@ -742,6 +762,7 @@ function renderCategories(){
  renderCategoryAssignments();
 }
 async function crearCategoria(){
+ if(!state.ready||state.branch!==branch())return;
  const nombre=$('ukiCategoryNewName').value.trim(),chosen=state.branch;
  const local=chosen==='arica'?'Regimiento Arica':'La Serena';
  if(nombre.length<2||nombre.length>45){info('ukiCategoriesEstado','Escribe un nombre de 2 a 45 caracteres.');return;}
@@ -751,6 +772,7 @@ async function crearCategoria(){
  info('ukiCategoriesEstado','Guardando «'+nombre+'»…');
  try{
   const result=await request(API,'crear-categoria',{nombre},chosen);
+  if(chosen!==branch()||chosen!==state.branch)return;
   $('ukiCategoryNewName').value='';state.busy=false;await loadPrices(true);
   if(chosen!==branch())return;
   const saved=state.categorias.find(c=>c.slug===result.item?.slug);
@@ -817,7 +839,7 @@ function textoOriginalControl(price){
  details.append(name);if(price.kind!=='topping')details.append(desc);details.append(save,restore);return details;
 }
 function line(price,ocultarRetiro=false){
- const wrap=document.createElement('article');wrap.className='uki-producto-edicion-card';
+ const chosen=state.branch,wrap=document.createElement('article');wrap.className='uki-producto-edicion-card';
  wrap.style.cssText='display:flex;flex-direction:column;gap:12px;padding:17px 15px;margin:16px 0 20px;background:#fffdfa;border:1.5px solid #e0b58e;border-left:5px solid #e88434;border-radius:16px;box-shadow:0 5px 15px #70432314;min-width:0;overflow-wrap:anywhere';
  const summary=document.createElement('header');summary.style.cssText='padding-bottom:10px;border-bottom:1px solid #f0dfd1';
  const name=document.createElement('b');name.textContent=price.name;name.style.cssText='display:block;font-size:17px;line-height:1.35;color:#41271a';
@@ -845,8 +867,8 @@ function line(price,ocultarRetiro=false){
   const amount=Number(input.value);
   if(!Number.isSafeInteger(amount)||amount<1||amount>1000000){info('ukiPriceMessage','Ingresa un precio válido en pesos.');return;}
   if(amount===Number(price.price)){info('ukiPriceMessage','El precio no ha cambiado.');return;}
-  if(state.busy)return;
-  const selectedBranch=state.branch;
+  if(state.busy||!catalogCardCurrent(chosen,wrap))return;
+  const selectedBranch=chosen;
   state.busy=true;save.disabled=true;info('ukiPriceMessage','Guardando '+price.name+'…');
   try{
    await request(API,'editar-precio',{sku:price.sku,expected_version:price.version,price:amount},selectedBranch);
@@ -896,10 +918,10 @@ function line(price,ocultarRetiro=false){
    if(next.length<2||!Number.isSafeInteger(amount)||amount<1||amount>1000000){
     info('ukiPriceMessage','Revisa nombre y precio.');return;
    }
-   if(state.busy)return;state.busy=true;button.disabled=true;
+   if(state.busy||!catalogCardCurrent(chosen,wrap))return;state.busy=true;button.disabled=true;
    try{
     await request(API,'editar-producto',{sku:price.sku,expected_version:price.version,
-     name:next,description:description.value.trim(),price:amount},state.branch);
+     name:next,description:description.value.trim(),price:amount},chosen);
     state.busy=false;await loadPrices(true);
     info('ukiPriceMessage','✓ «'+next+'»: nombre, descripción y precio '+peso(amount)+' guardados.');
    }catch(e){info('ukiPriceMessage','No se guardó: '+String(e.message));}
@@ -921,8 +943,8 @@ function line(price,ocultarRetiro=false){
   const retire=document.createElement('button');retire.type='button';retire.className='sm';
   retire.textContent=price.available?'🗑 Quitar producto de la carta':'↩ Volver a mostrar producto';
   retire.onclick=async()=>{
-   if(state.busy)return;
-   const chosen=state.branch,action=price.available?'retirar-producto':'restaurar-producto';
+   if(state.busy||!catalogCardCurrent(chosen,wrap))return;
+   const action=price.available?'retirar-producto':'restaurar-producto';
    if(price.available&&!window.confirm('¿Quitar «'+price.name+'» de la carta de esta sucursal? El historial se conserva.'))return;
    state.busy=true;retire.disabled=true;
    try{await request(API,action,{sku:price.sku,expected_version:price.version},chosen);
@@ -1025,25 +1047,33 @@ function renderPrices(){
  }
 }
 async function loadPrices(force=false){
- if(state.busy)return;
- state.branch=branch();const selected=state.branch;
+ const selected=branch();if(state.branch!==selected)invalidateCatalog(selected);
+ if(state.busy||!['arica','serena'].includes(selected))return;
+ const seq=(state.catalogRead||0)+1;state.catalogRead=seq;
+ const root=$('ukiPreciosPanel'),selector=$('invBranch');
+ const current=()=>seq===state.catalogRead&&selected===branch()&&selected===state.branch&&root===$('ukiPreciosPanel')&&selector===$('invBranch');
  info('ukiPriceMessage','Cargando carta de '+(selected==='arica'?'Regimiento Arica':'La Serena')+'…');
  try{
   const data=await request(API,'listar',{},selected);
-  if(selected!==branch())return;
-  state.items=Array.isArray(data.items)?data.items:[];
+  if(!current())return;
+  if(data.branch!==selected||!Array.isArray(data.items))throw Error('No se confirmó la sucursal solicitada.');
+  await loadPhotos(selected,current);
+  if(!current())return;
+  state.items=data.items;
   state.promocionesHabilitadas=data.promocionesHabilitadas===true;
   state.categoriasDescuentosHabilitados=data.categoriasDescuentosHabilitados===true;
   state.adicionalesHabilitados=data.adicionalesHabilitados===true;
   state.categorias=Array.isArray(data.categorias)?data.categorias:[];
-  renderCategories();
+  state.ready=true;renderCategories();
   const promoBox=$('ukiPromoAddBox');if(promoBox){promoBox.hidden=!state.promocionesHabilitadas;
    if(!state.promocionesHabilitadas)promoBox.open=false;}
-  state.ready=true;await loadPhotos(selected);renderPrices();renderPromoResumen();
+  for(const id of ['ukiPriceCreate','ukiPromoCreate','ukiCategoryCreate']){const b=$(id);if(b)b.disabled=false;}
+  renderPrices();renderPromoResumen();
   info('ukiPriceMessage','✓ '+state.items.length+' productos y precios de esta sucursal.'+
    (state.promocionesHabilitadas?' Promociones dinámicas disponibles.':' Las promociones nuevas estarán disponibles tras la publicación conjunta.'));
- }catch(e){state.ready=false;state.items=[];
-  info('ukiPriceMessage','No se pudo consultar: '+String(e.message));}
+ }catch(e){if(!current())return;invalidateCatalog(selected);
+  info('ukiPriceMessage','No se pudo consultar: '+String(e.message));return;}
+ if(!current())return;
  const pizza=$('ukiPriceNewKind');
  if(pizza){const option=pizza.querySelector('option[value="pizza"]');if(option)option.disabled=selected!=='arica';
   if(selected!=='arica'&&pizza.value==='pizza')pizza.value='dish';
@@ -1051,7 +1081,7 @@ async function loadPrices(force=false){
   if(!state.adicionalesHabilitados&&['extra','topping'].includes(pizza.value))pizza.value='dish';}
 }
 async function create(){
- const selectedBranch=branch();
+ const selectedBranch=branch();if(!state.ready||state.branch!==selectedBranch)return;
  const kind=$('ukiPriceNewKind').value;
  const categoriaSlug=state.categoriasDescuentosHabilitados?String($('ukiPriceNewCategory')?.value||''):'';
  const name=$('ukiPriceNewName').value.trim(),description=$('ukiPriceNewDesc').value.trim(),price=Number($('ukiPriceNewAmount').value);
@@ -1071,6 +1101,7 @@ async function create(){
    try{await request(API,'asignar-categoria',{sku:result.item.sku,categoriaSlug},selectedBranch);}
    catch(e){categoryError=String(e.message||e);}
   }
+  if(selectedBranch!==branch()||selectedBranch!==state.branch)return;
   $('ukiPriceNewName').value='';$('ukiPriceNewDesc').value='';$('ukiPriceNewAmount').value='';
   if($('ukiPriceNewCategory'))$('ukiPriceNewCategory').value='';
   state.busy=false;await loadPrices(true);
@@ -1084,7 +1115,7 @@ async function create(){
  finally{state.busy=false;$('ukiPriceCreate').disabled=false;}
 }
 async function loadReponer(){
- const selected=branch();state.branch=selected;
+ const selected=branch();
  info('ukiReponerEstado','Consultando faltantes…');
  try{
   const data=await request(STOCK_API,'articulos',{},selected);
@@ -1260,7 +1291,7 @@ function mount(){
  prevMount();if(!$('ukiInvTabs'))return;
  organizarCarta();
  const selectedBranch=branch();
- if(state.branch!==selectedBranch){state.items=[];state.photos={};state.ready=false;state.query='';state.group='all';state.categoryVisibleLimit=18;state.categoriaAbierta='';state.tab='inventario';}
+ if(state.branch!==selectedBranch){invalidateCatalog(selectedBranch);state.query='';state.group='all';state.tab='inventario';}
  state.branch=selectedBranch;
  const cartaOpciones=$('ukiInvCartaOpciones');
  if(cartaOpciones&&['precios','disponibilidad'].includes(state.tab))cartaOpciones.open=true;
@@ -1292,7 +1323,7 @@ function mount(){
  const invBranch=$('invBranch');
  if(invBranch&&!invBranch.dataset.ukiPrecioObservador){
   invBranch.dataset.ukiPrecioObservador='1';
-  invBranch.addEventListener('change',()=>{state.branch=branch();state.ready=false;state.items=[];state.categoriaAbierta='';
+  invBranch.addEventListener('change',()=>{invalidateCatalog(branch());
    if(state.tab==='precios')void loadPrices(true);
    if(state.tab==='reportes')void loadReponer();
   });
