@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16</title>
+<title>Uki Sushi · Panel de locales v8.16.28</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.28 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -3018,8 +3018,14 @@ function ukiPlanDeliverySinAbonoQA(p,d){
  }else{
   // Recuperación de un cambio guardado por cobrar en una versión anterior:
   // el mensaje original debe ser retiro y el delivery local el mismo solicitado.
-  const original=typeof extraerMensajeCartaUki==='function'?extraerMensajeCartaUki(p.textoOriginal||''):null;
-  if(original?.modalidad!=='Retiro'||original.productos!==sub||original.total!==sub||
+  const texto=String(p.textoOriginal||'');
+  // La carta de Romo/Uki puede escribir RETIRO con una aclaración. El
+  // servidor verifica modo, subtotal, entrega original y vínculo antes de
+  // emitir la constancia: no exigir un total extraído de texto opcional.
+  const original=typeof extraerMensajeCartaUki==='function'?extraerMensajeCartaUki(texto):null;
+  if(!/(?:^|\n)[ \t]*\*?ENTREGA\*?[ \t]*\r?\n[ \t]*Retiro\b/i.test(texto)||
+     (original?.productos!=null&&original.productos!==sub)||
+     (original?.total!=null&&original.total!==sub)||
      Number(p.envio)!==delivery||Number(p.total)!==sub+delivery)return null;
  }
  const antes=ukiSeguimientoImportesCajaQA(p);
@@ -8816,7 +8822,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-remotas-panel.js?v=20261216-impresion-nuevo-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261217-delivery-pendiente-v27"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261217-transferencia-romo-v28"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>
@@ -8828,7 +8834,7 @@ import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransact
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
-import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261217-delivery-pendiente-v27";
+import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261217-transferencia-romo-v28";
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261215-sesion-segura-v1";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
