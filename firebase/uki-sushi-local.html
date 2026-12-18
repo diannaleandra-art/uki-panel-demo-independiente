@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.28</title>
+<title>Uki Sushi · Panel de locales v8.16.29</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.28 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.29 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -415,7 +415,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <div id="ukiNubeEstado" role="status">Google sin iniciar.</div>
 <div id="ukiCopiaConflicto" hidden>
  <button type="button" class="sm" id="ukiCopiaConflictoBoton">Descargar copia cifrada de este equipo</button>
- <p class="muted">Guarda una copia antes de reemplazar los registros locales. La copia se protege con la clave de nube de la sucursal y no confirma pagos.</p>
+ <p class="muted">Guarda una copia antes de reemplazar los registros locales. Escribe la clave de nube de la sucursal abajo; la copia se cifra en este equipo y no guarda cambios en la nube ni confirma pagos.</p>
  <p id="ukiCopiaConflictoEstado" role="status"></p>
 </div>
 <button id="ukiLoginQA" type="button">Entrar con Google</button>
@@ -1122,6 +1122,7 @@ function render(){
   window.ukiContinuidadOperativa?.restaurar($("app"));
   ukiRestaurarVistaTrasRender(ukiVistaAnterior);
   ukiUltimaVistaRender=S.vista;ukiUltimaSucursalRender=S.suc;
+  window.ukiMostrarRespaldoAntesDeNube?.(S.suc);
   void guardarEnLocalStorage({pasivo:true});
   }catch(error){
     console.error("Error en pantalla Uki",error);
@@ -9117,9 +9118,25 @@ window.ukiQASessionLeft=()=>{
  dejarDeVigilar();auto.desactivar();revision=null;sucursalCargada=null;
  el("ukiAutoCheck").checked=false;
 };
+// Este control ya cifraba copias en conflicto. También puede proteger la
+// copia abierta ANTES de cargar nube, sin desbloquear la operación.
+function ukiPuedeDescargarCopiaPrevia(estado=auto.resumen(),ctx=window.ukiQAGet?.()){
+ return !!ctx&&["Uki Regimiento Arica","Uki La Serena"].includes(ctx.suc)&&
+  ukiPermiteSucursalEnVista(ctx.suc)&&(!estado.activo||(estado.estado==="conflicto"&&estado.bloqueado));
+}
+var ukiSucursalRespaldoPrevio=null;
+function ukiMostrarRespaldoAntesDeNube(sucursal=window.ukiQAGet?.()?.suc){
+ const suc=sucursal||null,ctx=suc?{suc}:null,estado=auto.resumen();
+ if(ukiSucursalRespaldoPrevio!==suc){
+  el("ukiCopiaConflictoEstado").textContent="";
+  ukiSucursalRespaldoPrevio=suc;
+ }
+ el("ukiCopiaConflicto").hidden=!ukiPuedeDescargarCopiaPrevia(estado,ctx);
+}
+window.ukiMostrarRespaldoAntesDeNube=ukiMostrarRespaldoAntesDeNube;
 function actualizarPresentacionNube(){
  const estado=auto.resumen();
- const haySucursal=!!window.ukiQAGet?.()?.suc;
+ const sucursal=window.ukiQAGet?.()?.suc,haySucursal=!!sucursal;
  const errorMensaje=/error|atenci[oó]n|no se pudo|cancelad/i.test(el("ukiNubeEstado").textContent||"");
  const conexionActiva=haySucursal&&estado.activo&&(!estado.bloqueado||recargaRemotaEnCurso)&&!errorMensaje;
  const esAlerta=estado.bloqueado||["error","conflicto","pendiente","guardando"].includes(estado.estado)||errorMensaje;
@@ -9127,7 +9144,7 @@ function actualizarPresentacionNube(){
  const conflicto=estado.estado==="conflicto"&&estado.bloqueado;
  const conservarFormulario=conflicto&&window.ukiEnLiquidacion?.();
  el("ukiRevisarConflictoPanel").hidden=!conservarFormulario;
- el("ukiCopiaConflicto").hidden=!conflicto;
+ ukiMostrarRespaldoAntesDeNube(sucursal||null);
  el("ukiNubeSeccion").hidden=(conexionActiva||conservarFormulario)&&!nubeConfigAbiertaPorUsuario;
  el("ukiMostrarConfig").hidden=!conexionActiva;
  el("ukiMostrarConfig").textContent=nubeConfigAbiertaPorUsuario?"Ocultar configuración de nube":"⚙️ Configuración de nube";
@@ -9152,15 +9169,31 @@ el("ukiRevisarConflicto").addEventListener("click",()=>{
 });
 el("ukiCopiaConflictoBoton").addEventListener("click",async()=>{
  const anterior=window.ukiQAGet?.(),boton=el("ukiCopiaConflictoBoton"),salida=el("ukiCopiaConflictoEstado");
- if(!anterior||!auto.resumen().bloqueado)return;
- boton.disabled=true;
+ if(ocupado||recargaRemotaEnCurso||boton.disabled||!ukiPuedeDescargarCopiaPrevia(auto.resumen(),anterior))return;
+ const esConflicto=auto.resumen().estado==="conflicto";
+ return accion(async()=>{
+ // No se utiliza la sesión Google ni hay llamadas de guardado o carga remota.
+ // La huella excluye la vista y los filtros, no los datos operativos.
+ const huella=ukiHuellaCopiaLocal(anterior.estado);
+ boton.disabled=true;salida.textContent="Cifrando copia local…";
  try{
-  const paquete=await ukiCifrarRespaldo(anterior.estado,anterior.suc,claveNube());
-  if(window.ukiQAGet?.()?.suc!==anterior.suc)return;
-  guardarArchivoJson(paquete,"uki-conflicto-cifrado-"+(anterior.suc==="Uki Regimiento Arica"?"regimiento":"la-serena")+"-"+hoyLocal()+".json");
-  salida.textContent="Copia descargada. Esto no registra un pago.";
- }catch{salida.textContent="No se pudo descargar la copia. Conserva esta sesión abierta.";}
+  const clave=claveNube();
+  const paquete=await ukiCifrarRespaldo(anterior.estado,anterior.suc,clave);
+  // Comprobar que puede recuperarse con la misma clave antes de descargar.
+  const recuperado=await ukiDescifrarRespaldo(paquete,anterior.suc,clave);
+  if(JSON.stringify(recuperado)!==JSON.stringify(anterior.estado))throw Error("La copia cifrada no coincide con el registro original");
+  const actual=window.ukiQAGet?.();
+  if(actual?.suc!==anterior.suc)return;
+  if(!ukiPuedeDescargarCopiaPrevia(auto.resumen(),actual)||ukiHuellaCopiaLocal(actual.estado)!==huella){
+   salida.textContent="Cambió el registro local. Vuelve a descargar la copia actual antes de cargar la nube.";return;
+  }
+  guardarArchivoJson(paquete,(esConflicto?"uki-conflicto-cifrado-":"uki-previo-nube-cifrado-")+(anterior.suc==="Uki Regimiento Arica"?"regimiento":"la-serena")+"-"+hoyLocal()+".json");
+  salida.textContent="Descarga iniciada y cifrado comprobado. Verifica que el archivo exista antes de cargar la nube. Esto no modifica pedidos ni caja.";
+ }catch(e){
+  if(window.ukiQAGet?.()?.suc===anterior.suc)salida.textContent="No se pudo proteger la copia. Revisa que la clave de nube tenga al menos 12 caracteres y conserva la sesión abierta.";
+ }
  finally{boton.disabled=false;}
+ });
 });
 const msg=s=>{el("ukiNubeEstado").textContent=s;actualizarPresentacionNube()};
 function actualizarBloqueo(){
