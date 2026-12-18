@@ -109,7 +109,7 @@
  }
  async function saveBasePromo(p,patch,percent){
   if(state.busy||!canWrite())return;
-  state.busy=true;
+  state.busy=true;let saved=false;
   try{
    const fresh=await commercialRequest('GET');
    if(fresh.edicionHabilitada!==true||fresh.revision!==state.admin.revisionComercial)throw Error('La carta cambió; actualiza antes de guardar');
@@ -119,20 +119,20 @@
    if(!Number.isSafeInteger(patch.price)||patch.price<1)throw Error('Precio inválido');
    const result=await commercialRequest('POST',{sku:p.sku,patch,expectedRevision:fresh.revision,baseSha256:fresh.baseSha256,motivo:'Editar producto vigente de Romo'});
    if(result.guardado!==true||result.auditado!==true)throw Error('Cambio comercial no confirmado');
-   state.base=await commercialRequest('GET');await load();status('✓ Producto vigente actualizado en la carta.');
-  }catch(e){status('No se confirmó el cambio comercial. '+String(e.message||e));}
+   saved=true;state.base=await commercialRequest('GET');if(state.base.revision!==result.revision)throw Error('La revisión consultada no coincide con la guardada.');if(!await refrescarRomoGuardado(()=>state.admin?.revisionComercial===result.revision))return;status('✓ Producto vigente actualizado en la carta.');
+  }catch(e){status((saved?'Cambio confirmado por el servidor, pero no se pudo actualizar la lista. No repitas el guardado; vuelve a cargar. ':'No se confirmó el cambio comercial. Actualiza antes de repetir. ')+String(e.message||e));}
   finally{state.busy=false;}
  }
  async function saveCommercial(action,fields,description,confirmation){
   if(state.busy||!canWrite()||(confirmation&&!window.confirm(confirmation)))return;
-  state.busy=true;
+  state.busy=true;let saved=false;
   try{
    const fresh=await commercialRequest('GET');
    if(!fresh.edicionHabilitada||fresh.revision!==state.admin.revisionComercial||fresh.revision<1)throw Error('Actualiza la carta antes de guardar');
    const result=await commercialRequest('POST',{action,fields,expectedRevision:fresh.revision,baseSha256:fresh.baseSha256,motivo:description});
    if(!result.guardado||!result.auditado||result.revision!==fresh.revision+1)throw Error('Guardado no confirmado');
-   state.base=await commercialRequest('GET');await load();status('✓ '+description+' · Guardado en carta de Romo.');
-  }catch(e){status('No se confirmó el cambio. '+String(e.message||e));}finally{state.busy=false;}
+   saved=true;state.base=await commercialRequest('GET');if(state.base.revision!==result.revision)throw Error('La revisión consultada no coincide con la guardada.');if(!await refrescarRomoGuardado(()=>state.admin?.revisionComercial===result.revision))return;status('✓ '+description+' · Guardado en carta de Romo.');
+  }catch(e){status((saved?'Cambio confirmado por el servidor, pero no se pudo actualizar la lista. No repitas el guardado; vuelve a cargar. ':'No se confirmó el cambio. Actualiza antes de repetir. ')+String(e.message||e));}finally{state.busy=false;}
  }
  const commercialCategoryOptions=()=> (state.base?.categories||[]).filter(c=>!(state.base?.archivedCategories||[]).includes(c.slug)&&(c.slug==='entradas'||c.slug.startsWith('romoq-'))).map(c=>[c.slug,c.nombre]);
  async function load(){
@@ -146,6 +146,7 @@
     throw Error('No se confirmó el aislamiento de Romo');
    state.admin=data;render();
    status(canWrite()?'Puedes guardar cambios en Romo. Cada operación confirma si se publicó en la carta o quedó en administración.':'Gestión disponible para consultar. El permiso de guardado de administración de Romo está desactivado en el servidor.');
+   return true;
   }catch(e){
    if(id!==state.requestId)return;
    state.admin=null;
@@ -153,6 +154,18 @@
    for(const area of ['productos','categorias','ingredientes','promociones']){const target=host(area);if(target){clear(target);const card=cardNote();card.append(info('No se logró verificar la gestión de Romo: '+String(e.message||e)));const retry=button('Volver a cargar',()=>void load(),true);retry.disabled=false;card.append(retry);target.append(card);}}
    status('La gestión avanzada no está disponible: '+String(e.message||e));
   }
+ }
+ // El servidor ya confirmó la escritura; la consulta posterior es otra operación.
+ async function refrescarRomoGuardado(verificar=()=>true){
+  const root=state.root;
+  if(!root?.isConnected)return false;
+  const refreshed=await load();
+  if(root!==state.root||!root.isConnected)return false;
+  if(refreshed!==true||!verificar()){
+   status('El servidor confirmó el cambio, pero no se pudo actualizar la lista. Vuelve a cargar antes de repetirlo.');
+   return false;
+  }
+  return true;
  }
  async function publicarPromocion(sku,retirar=false,expectedAdmin=null){
   const current=await request('GET');
@@ -190,7 +203,7 @@
    savedDraft=true;
    if(syncPromo)await publicarPromocion(fields.id,action==='promotion-edit'&&fields.item.available===false,done.revision);
     if(syncIngredient&&done.ingredientesPublicados!==true)await publicarIngredientes(done.revision);
-   state.busy=false;await load();
+   state.busy=false;if(!await refrescarRomoGuardado())return;
    status('✓ '+description+((syncPromo||syncIngredient)?'. Cambio publicado en la carta de Romo.':'. Guardado en administración; no se modificó la carta pública.'));
   }catch(e){
    if(savedDraft){state.busy=false;await load();}
@@ -312,7 +325,7 @@
     const result=await photoRequest('POST',{action:activePromo?'replace-published':'save',sku,base64,expectedVersion:version,...(activePromo?{expectedCommercialRevision:state.admin.revisionComercial}:{})},sku);
     if(result.guardado!==true||result.auditado!==true||(activePromo?result.publicada!==true:result.draftOnly!==true))
      throw Error('No se confirmó auditoría de fotografía');
-    if(activePromo){await load();status('✓ Fotografía actualizada en la promoción publicada.');}
+    if(activePromo){if(await refrescarRomoGuardado())status('✓ Fotografía actualizada en la promoción publicada.');}
     else{await loadPhoto();statusP.textContent='✓ Fotografía guardada; pendiente de publicación.';}
    }catch(e){statusP.textContent='No se confirmó la foto. '+String(e.message||e);}
    finally{state.busy=false;upload.disabled=!canWrite();}
@@ -1046,7 +1059,7 @@
   const container=E('div');target.append(container);
   const draw=()=>{
    clear(container);
-   const items=products().filter(p=>norm(p.name+' '+p.sku).includes(norm(search.input.value))&&(!group.input.value||(group.input.value==='__uncategorized'?!p.categoriaSlug:p.categoriaSlug===group.input.value)));
+   const items=products().filter(p=>norm(p.name+' '+p.sku).includes(norm(search.input.value))&&(!group.input.value||(group.input.value==='__uncategorized'?!p.categoriaSlug:(p.categoriaSlug===group.input.value||state.base?.originalCategoryAssignments?.[p.sku]===group.input.value))));
    container.append(info(items.length+' productos disponibles en administración ('+(state.base?.products?.length||0)+' aprobados).'));
    for(const p of items.slice(0,state.limit)){
     const percent=p._base?(p.originalPrice?Math.round(100*(1-p.price/p.originalPrice)):0):Number(state.admin.data.discounts?.[p.sku]||0);
@@ -1110,12 +1123,14 @@
   f.append(n.wrap,button('Guardar categoría',()=>void saveCommercial('category-create',{nombre:n.input.value.trim()},'Crear categoría '+n.input.value.trim())));
   create.append(f);
   const items=products(),cats=categories();
+  const ownCategories=()=>[['','Conservar solo categoría original'],...cats.filter(c=>c.original&&c.slug.startsWith('romoq-')).map(c=>[c.slug,c.nombre])];
+  const assigned=p=>p._base&&!p.custom?(state.base?.originalCategoryAssignments?.[p.sku]||p.categoriaSlug):p.categoriaSlug;
   const find=field('Buscar categoría o producto');find.input.type='search';target.append(find.wrap);
   const list=E('div');target.append(E('h4','Categorías guardadas ('+cats.length+')'),list,create);
   const draw=()=>{clear(list);
    const query=norm(find.input.value);
    for(const c of cats){
-    const members=items.filter(p=>p.categoriaSlug===c.slug);
+    const members=items.filter(p=>p.categoriaSlug===c.slug||assigned(p)===c.slug);
     if(query&&!norm(c.nombre).includes(query)&&!members.some(p=>norm(p.name).includes(query)))continue;
     const card=panel(c.nombre+' · '+members.length+' productos'+(c.original?'':' · Borrador')),area=stack();
     if(c.original&&c.slug.startsWith('romoq-')){
@@ -1132,15 +1147,18 @@
      if(p._base&&p.custom&&!['extra','topping'].includes(p.kind)){
       const pick=select('Mover a',commercialCategoryOptions(),p.categoriaSlug);
       entry.append(pick.wrap,button('Guardar',()=>void saveBasePromo(p,{price:p.price,categoriaSlug:pick.input.value},null),true));
+     }else if(p._base&&!p.custom){
+      const pick=select('Categoría propia',ownCategories(),state.base?.originalCategoryAssignments?.[p.sku]||'');
+      entry.append(pick.wrap,button('Guardar categoría',()=>void saveCommercial('original-category-assign',{sku:p.sku,slug:pick.input.value},'Organizar '+p.name),true));
      }else if(!p._base){
       const pick=select('Mover borrador a',categoryOptions(),p.categoriaSlug);
       entry.append(pick.wrap,button('Guardar borrador',()=>void save('category-assign',{id:p.sku,category:pick.input.value},'Mover '+p.name),true));
      }
      area.append(entry);
     }
-    if(c.original&&c.slug.startsWith('romoq-'))area.append(button('Eliminar categoría',()=>void saveCommercial('category-delete',{slug:c.slug},'Eliminar categoría '+c.nombre,'¿Eliminar categoría? Sus productos pasarán a Entradas.'),true));
+    if(c.original&&c.slug.startsWith('romoq-'))area.append(button('Eliminar categoría',()=>void saveCommercial('category-delete',{slug:c.slug},'Eliminar categoría '+c.nombre,'¿Eliminar categoría? Los productos nuevos pasarán a Entradas y los originales conservarán su sección habitual.'),true));
     else if(!c.original)area.append(button('Eliminar borrador',()=>void save('category-delete',{id:c.slug},'Eliminar categoría '+c.nombre,'¿Eliminar esta categoría de administración?'),true));
-    else if(c.original){const remove=button('Eliminar categoría',()=>void saveCommercial('original-category-archive',{slug:c.slug},'Retirar categoría '+c.nombre,'¿Retirar esta categoría vacía? No se borran productos ni ventas.'),true);remove.disabled=!canWrite()||members.length>0;area.append(remove);if(members.length)area.append(info('Retira o mueve sus productos primero.'));}
+    else if(c.original){const remove=button('Eliminar categoría',()=>void saveCommercial('original-category-archive',{slug:c.slug},'Retirar categoría '+c.nombre,'¿Retirar esta categoría vacía? No se borran productos ni ventas.'),true);const originMembers=items.filter(p=>p.categoriaSlug===c.slug);remove.disabled=!canWrite()||originMembers.length>0;area.append(remove);if(originMembers.length)area.append(info('Retira o mueve sus productos primero.'));}
     card.append(area);list.append(card);
    }
   };
@@ -1369,7 +1387,7 @@
    const final=await request('GET');
    if(final.data?.promotions?.some(x=>x.sku===p.sku)||(final.publishedPromotions||[]).some(x=>x.sku===publicSku))
     throw Error('La eliminación todavía no se confirmó');
-   state.busy=false;await load();status('✓ Promoción eliminada de la carta y administración.');
+   state.busy=false;if(await refrescarRomoGuardado())status('✓ Promoción eliminada de la carta y administración.');
   }catch(e){
    state.busy=false;await load();
    status((retirada?'La promoción se retiró de la carta; revisa su ficha antes de completar la eliminación. ':'No se confirmó la eliminación; actualiza antes de repetir. ')+String(e.message||e));
