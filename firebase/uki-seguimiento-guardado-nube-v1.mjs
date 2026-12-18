@@ -92,6 +92,36 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
     (!constancia||['pedidoInterno','totalAnterior','totalNuevo','delivery','montoTransferencia'].every(k=>c[k]===constancia[k]));
    if(!retiroVerificado)fail('No se confirmó el cambio a retiro en la solicitud original.');
   }
+  // Aumentar el total de un retiro pendiente exige la constancia del mismo
+  // servidor. No sustituye la confirmación del abono si después se paga.
+  const entrega=p.cambioDeliverySinAbonoQA??null;
+  const nuevaEntrega=JSON.stringify(prev?.cambioDeliverySinAbonoQA??null)!==JSON.stringify(entrega);
+  const cambiaADelivery=prev?.pagado===false&&prev.estado==='Pendiente'&&prev.modalidad==='Retiro'&&p.modalidad==='Delivery'&&
+   ref&&oldRef===ref&&transfer&&!prev.cambioRetiroSinAbonoQA&&Number(prev.subtotal)===Number(p.subtotal)&&
+   Number(prev.propina||0)===0&&Number(p.propina||0)===0&&!prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&
+   !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&!(prev.qrSolicitudes||[]).length&&!(p.qrSolicitudes||[]).length;
+  if(cambiaADelivery&&!nuevaEntrega)fail('El cambio a delivery requiere confirmar el total de la solicitud original.');
+  if(nuevaEntrega){
+   const originalRetiro=prev?.modalidad==='Retiro'&&Number(prev.envio||0)===0&&Number(prev.total)===Number(prev.subtotal);
+   const recuperacion=prev?.modalidad==='Delivery'&&Number(prev.envio)===Number(p.envio)&&Number(prev.total)===Number(p.total);
+   const valida=prev?.pagado===false&&prev.estado==='Pendiente'&&(originalRetiro||recuperacion)&&p.modalidad==='Delivery'&&
+    p.estado!=='Cancelado'&&ref&&oldRef===ref&&UUID.test(ref)&&!prev.cambioDeliverySinAbonoQA&&
+    !!entrega&&entrega.pedidoInterno===pedidoInterno&&
+    Number(prev.subtotal)===Number(p.subtotal)&&
+    Number.isSafeInteger(Number(p.envio))&&Number(p.envio)>0&&Number(p.envio)<=100000&&
+    Number(p.total)===Number(p.subtotal)+Number(p.envio)&&Number(prev.propina||0)===0&&Number(p.propina||0)===0&&
+    !prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&!p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
+    transfer&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto>0&&
+    (!oldTransfer||!Number.isSafeInteger(anteriorMonto)||nuevoMonto>=anteriorMonto)&&
+    entrega.totalAnterior===Number(prev.subtotal)&&entrega.delivery===Number(p.envio)&&
+    entrega.totalNuevo===Number(p.total)&&entrega.montoTransferencia===nuevoMonto;
+   if(!valida)fail('El cambio a delivery no coincide con el pedido original.');
+   const proof=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:true});
+   const c=proof?.cambioDelivery;
+   if(proof?.ok!==true||proof.storeId!==storeId||proof.orderId!==ref||proof.pedidoInterno!==pedidoInterno||
+      !c||['pedidoInterno','totalAnterior','delivery','totalNuevo','montoTransferencia'].some(k=>c[k]!==entrega[k]))
+    fail('No se confirmó el cambio a delivery en la solicitud original.');
+  }
   const medioPrevisto=pendienteManualSinCobro(prev,p);
   if(!retiroVerificado&&!medioPrevisto&&oldTransfer&&transfer&&Number.isSafeInteger(anteriorMonto)&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto<anteriorMonto)
    fail('Reducir una transferencia registrada requiere una corrección autorizada');

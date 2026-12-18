@@ -2996,6 +2996,36 @@ function ukiPuedeRectificarPago(p,d){
  return !!(p&&Number(p.id)===Number(d.editando)&&p.suc===S.suc&&p.estado!=='Cancelado'&&!p.esPremio&&
   ukiPagoTransferenciaMonto(p,ukiPagoAnteriorRectificacion)>0);
 }
+// Cambio inverso de entrega para pedidos de carta pendientes: no es rectificación de abono.
+function ukiPlanDeliverySinAbonoQA(p,d){
+ if(!p||!d||p.pagado!==false||p.estado!=='Pendiente'||p.esPremio||p.suc!==S.suc||
+    Number(p.id)!==Number(d.editando)||!['Retiro','Delivery'].includes(p.modalidad)||d.modalidad!=='Delivery'||
+    p.ajusteCobroPendiente||p.cambioRetiroSinAbonoQA||p.cambioDeliverySinAbonoQA||
+    Number(p.propina||0)!==0||ukiMontoPropina(d,Number(p.subtotal))!==0||
+    p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||d.productosPagadosOtroLocal||d.envioPagadoOtroLocal||
+    (p.qrSolicitudes||[]).length||(d.qrSolicitudes||[]).length||
+    !ukiSeguimientoHayTransferenciaQA(d))return null;
+ const id=String(p.cartaSolicitudRemotaId||p.seguimientoSolicitudId||'');
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)||
+    id!==String(d.cartaSolicitudRemotaId||d.seguimientoSolicitudId||''))return null;
+ const sub=(d.items||[]).reduce((n,i)=>n+(i.nombre?(Number(i.cant)||0)*(Number(i.precio)||0):0),0);
+ const delivery=Number(d.envio),importe=ukiSeguimientoImportesCajaQA(d);
+ if(!Number.isSafeInteger(sub)||sub<=0||sub!==Number(p.subtotal)||
+    !Number.isSafeInteger(delivery)||delivery<=0||delivery>100000||
+    !importe||importe.total!==sub+delivery||importe.montoTransferencia<=0)return null;
+ if(p.modalidad==='Retiro'){
+  if(Number(p.envio||0)!==0||Number(p.total)!==sub)return null;
+ }else{
+  // Recuperación de un cambio guardado por cobrar en una versión anterior:
+  // el mensaje original debe ser retiro y el delivery local el mismo solicitado.
+  const original=typeof extraerMensajeCartaUki==='function'?extraerMensajeCartaUki(p.textoOriginal||''):null;
+  if(original?.modalidad!=='Retiro'||original.productos!==sub||original.total!==sub||
+     Number(p.envio)!==delivery||Number(p.total)!==sub+delivery)return null;
+ }
+ const antes=ukiSeguimientoImportesCajaQA(p);
+ if(antes?.montoTransferencia>importe.montoTransferencia)return null;
+ return {id,subtotal:sub,delivery,montoTransferencia:importe.montoTransferencia};
+}
 function ukiPlanRetiroSinAbonoQA(p,d){
  if(!p||!d||p.pagado!==false||p.estado!=='Pendiente'||p.esPremio||p.suc!==S.suc||
     Number(p.id)!==Number(d.editando)||!['Delivery','Retiro'].includes(p.modalidad)||d.modalidad!=='Retiro'||
@@ -3062,6 +3092,7 @@ function ukiRectificacionPagoEdicionUI(p,d){
  if(ukiPendienteManualSinCobroQA(p,d))return '<p class="muted">'+
   (d.pagado?'Confirma el pago recibido y, si corresponde, la transferencia real.':'Pedido por cobrar: puedes cambiar la forma de pago y guardarlo sin confirmar un abono.')+'</p>';
  if(ukiCambioRetiroSinAbonoQA(p,d))return '<p class="muted">El valor del delivery se elimina al guardar. El abono del nuevo total se verifica únicamente si marcas el pedido pagado.</p>';
+ if(ukiPlanDeliverySinAbonoQA(p,d))return '<p class="muted">El delivery se suma al pedido por cobrar. Comprueba el abono del nuevo importe únicamente si marcas el pedido pagado.</p>';
  const estado='<p id="ukiEstadoRectificacionEdicion" role="status" tabindex="-1" style="'+
   (d.rectificacionError?'color:#9a3412;font-weight:700;':'')+'margin:8px 0">'+esc(d.rectificacionMensaje||'')+'</p>';
  const lineas=(tipo,monto)=>{
@@ -7113,6 +7144,20 @@ async function ndGuardar(){
   }
   ukiRomoLimpiarPagoExternoBorrador(D,originalQR);
   if(D.editando&&!ukiValidarResponsableEdicion(D))return;
+  const planDelivery=ukiPlanDeliverySinAbonoQA(originalQR,D);
+  if(planDelivery&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
+   const d=D,sucursal=S.suc;
+   if(!esDelPeriodo(originalQR)||ukiCierreConfirmadoPedido(originalQR)||!window.ukiCancelacionNubeLista?.()){
+    aviso('Conecta la caja abierta de esta sucursal antes de cambiar la entrega.');return;}
+   if(d.pagado&&!ukiRevisionBancoBorradorValidaQA(d,originalQR)){aviso('Confirma el abono real del nuevo importe antes de guardar como pagado.');return;}
+   if(!ukiValidarTimbreAntesGuardar(d,originalQR))return;
+   const firma=JSON.stringify(d);
+   try{
+    const proof=await window.ukiQACambiarDeliverySinAbono(originalQR,d,planDelivery);
+    if(S.suc!==sucursal||D!==d||!S.pedidos.includes(originalQR)||JSON.stringify(d)!==firma){aviso('El pedido cambió. Reabre la edición antes de guardar.');return;}
+    d.cambioDeliverySinAbonoQA=proof;
+   }catch(e){aviso(String(e?.message||e));return;}
+  }
   if(ukiCambioRetiroSinAbonoQA(originalQR,D)&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
    const d=D,sucursal=S.suc;
    if(!esDelPeriodo(originalQR)||ukiCierreConfirmadoPedido(originalQR)){aviso('Este cobro no pertenece a la caja abierta. Revísalo en Historial.');return;}
@@ -7316,6 +7361,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       p.fechaISO=D.fecha; p.cliente=D.cliente; p.telefono=D.telefono||"";p.codigoCarta=D.codigoCarta||"";p.codigoCliente=D.codigoCliente||"";p.qrSolicitudes=Array.isArray(D.qrSolicitudes)?[...new Set(D.qrSolicitudes)]:[];p.sucursalCarta=D.sucursalCarta||""; p.mesaReferencia=D.modalidad==="Consumo en local"?String(D.mesaReferencia||"").trim():""; p.modalidad=D.modalidad; p.envio=envio; p.kmRecorrido=kmRecorrido; p.medio=D.medio; p.medioEnvio=D.medioEnvio; Object.assign(p,datosPago); p.estado=ukiEstadoTrasRetirarPago(snapshot,D.pagado);p.pagado=D.pagado; p.productos=D.items.filter(x=>x.nombre).map(x=>({nombre:x.nombre,cantidad:x.cant,precioUnit:x.precio,detalle:x.det,...ukiDatosCatalogoItem(x)})); p.total=total; p.subtotal=sub; p.propina=propina;p.propinaModo=D.propinaModo;p.medioPropina=D.medioPropina;p.textoOriginal=D.texto;
       // Un cierre confirmado mantiene intactos sus movimientos de propina y fidelidad.
       if(D.cambioRetiroSinAbonoQA&&!cierreHistorico)p.cambioRetiroSinAbonoQA=D.cambioRetiroSinAbonoQA;
+      if(D.cambioDeliverySinAbonoQA&&!cierreHistorico)p.cambioDeliverySinAbonoQA=D.cambioDeliverySinAbonoQA;
       if(!cierreHistorico)ukiSincronizarPropinaPedido(p);
       if(!cierreHistorico){
         if(requiereAjuste&&(snapshot.pagado||ukiCobroPendiente(snapshot)))
@@ -7360,8 +7406,16 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       if(!confirmaPago)S.msg=`Pedido #${p.id} actualizado por ${fmt(total)}${ukiCobroPendiente(p)?" · Diferencia pendiente "+fmt(Math.abs(p.ajusteCobroPendiente.saldo)):""}${ukiCuentaAbierta(p)?" · Cuenta abierta, pendiente de pago":""}`;
     }
     const huellaPago=confirmaPago&&p?.pagado?JSON.stringify(p):null;
+    const confirmaEntrega=!!(D.cambioDeliverySinAbonoQA&&p?.cambioDeliverySinAbonoQA&&!p.pagado);
+    const huellaEntrega=confirmaEntrega?JSON.stringify(p):null;
     ukiQuitarBorradorActivo();nuevoDraft();
     S.vista="pedidos"; render();
+    if(confirmaEntrega){
+     let confirmado=false;
+     try{confirmado=await guardarEnLocalStorage()&&await window.ukiConfirmarEntregaNube?.(p.suc,p.id,huellaEntrega)===true;}catch{}
+     if(S.suc===p.suc)aviso(confirmado?'Pedido #'+p.id+' actualizado · Delivery agregado, sigue por cobrar.':
+      'No se confirmó el respaldo del cambio de entrega. Conserva el pedido y revisa la nube antes de repetir.');
+    }
     if((confirmaPago||cobroRectificado||p?.cambioRetiroSinAbonoQA)&&p?.pagado){
       const sucursal=p.suc,guardadoUI=window.ukiEstadoGuardadoPedido;
       let confirmado=false;
@@ -8762,7 +8816,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-remotas-panel.js?v=20261216-impresion-nuevo-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=regalos-caja-20261207"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261217-delivery-pendiente-v27"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>
@@ -8774,7 +8828,7 @@ import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransact
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
-import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=transferencia-continua-v7";
+import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261217-delivery-pendiente-v27";
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261215-sesion-segura-v1";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
@@ -9303,6 +9357,8 @@ window.ukiRegistrarRectificacionDelivery=async datos=>{
  if(!r.ok||result?.ok!==true)throw Error(result?.error||'No se confirmó la rectificación autorizada.');
  return result;
 };
+window.ukiConfirmarEntregaNube=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>
+ estado?.suc===sucursal&&estado.pedidos?.some(p=>p.suc===sucursal&&p.id===id&&JSON.stringify(p)===huella));
 window.ukiConfirmarRetiroNube=(sucursal,id,valida)=>auto.confirmar(sucursal,estado=>
  estado?.suc===sucursal&&valida((estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id)));
 window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella,idParcial)=>auto.confirmar(sucursal,estado=>{

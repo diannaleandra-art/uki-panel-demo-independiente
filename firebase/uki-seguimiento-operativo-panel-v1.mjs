@@ -281,6 +281,31 @@ window.ukiQACambiarRetiroSinAbono=async function(original,draft,plan){
   throw Error('No se confirmó el cambio de entrega. No se registró otro cobro.');
  return {pedidoInterno:proof.pedidoInterno,totalAnterior:proof.totalAnterior,totalNuevo:proof.totalNuevo,delivery:proof.delivery,montoTransferencia};
 };
+// Suma el delivery pendiente sin confirmar el abono. El nuevo total debe
+// coincidir con la misma solicitud y con el mismo número de pedido interno.
+window.ukiQACambiarDeliverySinAbono=async function(original,draft,plan){
+ if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!store()||
+    original?.pagado!==false||original?.estado!=='Pendiente'||!['Retiro','Delivery'].includes(original.modalidad)||draft?.modalidad!=='Delivery'||
+    Number(original.id)!==Number(draft.editando))throw Error('El cambio no corresponde a un retiro pendiente de cobro.');
+ const id=String(original.cartaSolicitudRemotaId||original.seguimientoSolicitudId||'');
+ if(!UUID.test(id)||id!==plan?.id||id!==String(draft.cartaSolicitudRemotaId||draft.seguimientoSolicitudId||''))throw Error('No se encontró la solicitud original.');
+ const distribution=seguimientoDistribucionRealQA(draft);
+ const {subtotal,delivery,montoTransferencia}=plan;
+ if(!distribution||!Number.isSafeInteger(subtotal)||subtotal<=0||subtotal!==Number(original.subtotal)||
+    (original.modalidad==='Retiro'?Number(original.total)!==subtotal:Number(original.total)!==subtotal+delivery||Number(original.envio)!==delivery)||!Number.isSafeInteger(delivery)||delivery<=0||delivery>100000||
+    Number(draft.envio)!==delivery||distribution.totalValidado!==subtotal+delivery||
+    distribution.montoOtroLocal||distribution.propinaTransferencia||
+    distribution.pagos.filter(x=>x.medio==='transferencia').reduce((n,x)=>n+x.monto,0)!==montoTransferencia)
+  throw Error('Revisa el importe y la forma de pago antes de agregar delivery.');
+ const response=await query('POST',{action:'cambiar_a_delivery_sin_abono',id,pedidoInterno:String(original.id),
+    totalAnterior:subtotal,delivery,...distribution,montoOtroLocal:0,propinaTransferencia:0});
+ const proof=response.cambioDelivery;
+ if(response?.ok!==true||response.storeId!==store()||response.orderId!==id||
+    proof?.pedidoInterno!==String(original.id)||proof.totalAnterior!==subtotal||proof.delivery!==delivery||
+    proof.totalNuevo!==subtotal+delivery||proof.montoTransferencia!==montoTransferencia)
+  throw Error('No se confirmó el cambio de entrega. No se registró otro cobro.');
+ return {pedidoInterno:proof.pedidoInterno,totalAnterior:proof.totalAnterior,delivery:proof.delivery,totalNuevo:proof.totalNuevo,montoTransferencia:proof.montoTransferencia};
+};
 window.ukiQASyncDistributionBeforePayment=async function(pedido){
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!store()||
   !Number.isSafeInteger(Number(pedido?.id??pedido?.editando))||Number(pedido.id??pedido.editando)<1)return false;
