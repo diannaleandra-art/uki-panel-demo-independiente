@@ -54,7 +54,27 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "/romo-panel-qa/index.html",
+      "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+      "permanent": false
+    },
+    {
+      "source": "/romo-panel-qa",
+      "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+      "permanent": false
+    },
+    {
+      "source": "/romo-panel-qa/",
+      "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+      "permanent": false
+    },
+    {
+      "source": "/romo-panel-qa/index",
+      "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+      "permanent": false
+    },
+    {
+      "source": "/romo-panel-qa/index.html",
+      "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
       "permanent": false
     }
   ],
