@@ -137,7 +137,15 @@ function sincronizarMarcaCarta(){
  button.setAttribute('aria-pressed',String(active));
  button.style.boxShadow=active?'inset 0 0 0 2px #b31830':'none';
  const old=$('ukiRomoCartaFrame');
- if(!active){old?.remove();return;}
+ if(!active){old?.remove();$('ukiRomoConfigLocal')?.remove();return;}
+ // La configuración ya se gestionaba aquí con autorización de Uki. Conserva
+ // ese mismo acceso, pero exclusivamente dentro de Romo y sin otro selector.
+ // El editor comercial embebido mantiene su propia validación de dueños.
+ if(!$('ukiRomoConfigLocal')){
+  let configBox=null;
+  window.ukiMontarConfigCartaV1?.({container:frameHost,id:'ukiRomoConfigLocal',options:[['romo:serena','Romo’s Sushi La Serena']],isCurrent:()=>!!configBox&&configBox===$('ukiRomoConfigLocal')&&configBox.isConnected&&estaEnSerenaCarta()&&state.cartaArea==='romo'&&state.tab==='precios'&&frameHost===$('ukiRomoCartaHost')&&frameHost.isConnected});
+  configBox=$('ukiRomoConfigLocal');
+ }
  if(old)return;
  const frame=document.createElement('iframe');
  frame.id='ukiRomoCartaFrame';frame.title='Administración de carta de Romo’s Sushi La Serena';
@@ -1076,7 +1084,7 @@ function mountCartaConfig(){
  const list=$('ukiPriceList');if(!list?.parentElement)return;
  const chosen=branch();if(!['arica','serena'].includes(chosen))return;
  const old=$('ukiCartaConfigLocal');if(old&&old.dataset.branch!==chosen)old.remove();
- window.ukiMontarConfigCartaV1?.({container:list.parentElement,options:chosen==='arica'?[['uki:arica','Uki Regimiento Arica']]:[['uki:serena','Uki La Serena'],['romo:serena','Romo’s Sushi La Serena']],isCurrent:()=>branch()===chosen});
+ window.ukiMontarConfigCartaV1?.({container:list.parentElement,options:chosen==='arica'?[['uki:arica','Uki Regimiento Arica']]:[['uki:serena','Uki La Serena']],isCurrent:()=>branch()===chosen&&state.branch===chosen&&state.tab==='precios'&&state.cartaArea==='productos'});
  const box=$('ukiCartaConfigLocal');if(box)box.dataset.branch=chosen;
 }
 function renderPrices(){
