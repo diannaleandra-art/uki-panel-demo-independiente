@@ -4,7 +4,7 @@
  * La carta correcta consultará aquí en la publicación conjunta, no ahora.
  * Solo Preview de Romo y bandera APAGADA por defecto; NO es endpoint Uki.
  */
-const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
+const {entornoPanelRomoLecturaCatalogo}=require('../lib/romo-entorno-panel.cjs');
 const STORE='romo:serena';
 const fail=(r,s,e)=>r.status(s).json({ok:false,storeId:STORE,error:e});
 const validOrigin=x=>/^https:\/\/[a-z0-9.-]+$/i.test(x)&&!String(x).includes('..');
@@ -16,17 +16,21 @@ function leerPreciosActuales(conf){
   return sql.query(QUERY,[STORE]);
 }
 function config(env){
-  if(!entornoPanelRomoAutorizado(env)||
+  if(!entornoPanelRomoLecturaCatalogo(env)||
      env.ROMO_CARTA_CAMBIOS_PUBLICOS_QA_ENABLED!=='true')return null;
   const panel=String(env.ROMO_PANEL_ALLOWED_ORIGIN||'');
-  const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||'');
+  // La variable de origen comercial estable ya existe en el proyecto.
+  // Si no está la variante antigua, sólo aceptar el dominio público exacto.
+  const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||
+    (env.VERCEL_ENV==='production'&&env.ROMO_CARTA_ALLOWED_ORIGIN==='https://romos-sushi-serena.vercel.app'?env.ROMO_CARTA_ALLOWED_ORIGIN:''));
+  const previewOnly=env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='preview/romo-panel-catalogo-v51-20261219'&&env.ROMO_LECTURA_CATALOGO_PREVIEW_ENABLED==='true';
   const cajaUnica=env.VERCEL_ENV==='production'&&env.ROMO_CAJA_UNICA_UKI==='true'&&
    /^\d{13}$/.test(env.ROMO_CAJA_UNICA_UKI_DESDE_MS||'')&&Date.now()>=Number(env.ROMO_CAJA_UNICA_UKI_DESDE_MS);
   const usarFirebase=!cajaUnica&&env.ROMO_EN_UKI_PRECIOS==='true'&&env.VERCEL_ENV==='production'&&
    panel==='https://romos-sushi-panel.vercel.app'&&carta==='https://romos-sushi-serena.vercel.app';
   const host=String(env.ROMO_PRIVATE_DATABASE_HOST||'').toLowerCase();
   if(!validOrigin(panel)||!validOrigin(carta)||panel===carta)return null;
-  const sinFuente=()=>usarFirebase?{panel,carta,database:null,usarFirebase}:null;
+  const sinFuente=()=>usarFirebase?{panel,carta,database:null,usarFirebase,previewOnly}:null;
   if(!/^[a-z0-9.-]+$/.test(host))return sinFuente();
   let url;
   try{url=new URL(String(env.ROMO_PRIVATE_DATABASE_URL||''));}
@@ -40,7 +44,7 @@ function config(env){
     try{if(new URL(String(env[k]||'')).hostname.toLowerCase()===host)return null}
     catch{}
   }
-  return {panel,carta,database:url.toString(),usarFirebase};
+  return {panel,carta,database:url.toString(),usarFirebase,previewOnly};
 }
 module.exports=async function romoCartaCambiosPublicosQA(req,res){
   res.setHeader('Cache-Control','no-store, max-age=0');

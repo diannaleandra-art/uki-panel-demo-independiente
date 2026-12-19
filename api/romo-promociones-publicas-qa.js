@@ -91,9 +91,9 @@ module.exports=async function promocionesPublicasRomo(req,res){
  const cfg=config(process.env);
  if(!cfg)return result(res,503,'Consulta pública de Romo deshabilitada');
  const origin=String(req.headers?.origin||'');
- const allowed=origin===cfg.carta||ORIGENES_ADICIONALES.includes(origin);
+ const allowed=origin===cfg.carta||ORIGENES_ADICIONALES.includes(origin)||(!origin&&cfg.previewOnly===true);
  if(!allowed)return result(res,403,'La carta de origen no está autorizada');
- res.setHeader('Access-Control-Allow-Origin',origin);
+ if(origin)res.setHeader('Access-Control-Allow-Origin',origin);
  res.setHeader('Access-Control-Allow-Methods','GET,OPTIONS');
  res.setHeader('Access-Control-Allow-Headers','Accept');
  if(req.method==='OPTIONS')return res.status(204).end();
