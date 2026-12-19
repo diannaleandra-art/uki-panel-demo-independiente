@@ -5,14 +5,20 @@
  * No toca la tabla incompleta romo_catalogo_v1 ni los precios de Uki.
  */
 const {entornoPanelRomoAutorizado}=require('../lib/romo-entorno-panel.cjs');
+const {entornoGestionRomoAutorizado,escrituraGestionRomoAutorizada}=require('../lib/romo-entorno-gestion.cjs');
 const STORE='romo:serena';
 const fail=(r,s,e)=>r.status(s).json({ok:false,storeId:STORE,error:e});
 const originOK=x=>/^https:\/\/[a-z0-9.-]+$/i.test(x)&&!String(x).includes('..');
 function config(env){
-  if(!entornoPanelRomoAutorizado(env)||
-    env.ROMO_CARTA_EDICIONES_QA_ENABLED!=='true')return null;
+  // En producción sólo la puerta administrativa específica de Romo; las
+  // demás funciones operativas conservan su autorización existente.
+  const gestion=entornoGestionRomoAutorizado(env);
+  const entorno=env.VERCEL_ENV==='production'?gestion:gestion||entornoPanelRomoAutorizado(env);
+  if(!entorno||env.ROMO_CARTA_EDICIONES_QA_ENABLED!=='true')return null;
   const panel=String(env.ROMO_PANEL_ALLOWED_ORIGIN||'');
-  const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||'');
+  const carta=String(env.ROMO_CARTA_CATALOGO_QA_ORIGIN||
+    (env.VERCEL_ENV==='production'&&env.ROMO_CARTA_ALLOWED_ORIGIN==='https://romos-sushi-serena.vercel.app'?env.ROMO_CARTA_ALLOWED_ORIGIN:''));
+  if(env.VERCEL_ENV==='production'&&carta!=='https://romos-sushi-serena.vercel.app')return null;
   const host=String(env.ROMO_PRIVATE_DATABASE_HOST||'').toLowerCase();
   if(!originOK(panel)||!originOK(carta)||panel===carta||
      !/^[a-z0-9.-]+$/.test(host))return null;
@@ -29,7 +35,8 @@ function config(env){
     catch{}
   }
   return {panel,carta,database:db.toString(),
-    write:env.ROMO_CARTA_EDICIONES_ESCRITURA_QA_ENABLED==='true',
+    write:env.ROMO_CARTA_EDICIONES_ESCRITURA_QA_ENABLED==='true'&&
+      (env.VERCEL_ENV==='production'||env.VERCEL_GIT_COMMIT_REF==='preview/romo-gestion-catalogo-v52-20261219'?escrituraGestionRomoAutorizada(env):true),
     adicionales:env.ROMO_ADICIONALES_PRODUCTOS_ENABLED==='true',
     sharedRead:require('../lib/romo-origen-seguro-qa.cjs').origenUnificadoLecturaRomoQA(env)};
 }
@@ -134,3 +141,4 @@ module.exports=async function romoCartaEdicionesSegurasQA(req,res){
   }
 };
 module.exports._internalQA={config};
+
