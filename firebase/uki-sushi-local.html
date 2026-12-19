@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.29</title>
+<title>Uki Sushi · Panel de locales v8.16.30</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -320,7 +320,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-regalos-cocina-v1.js?v=20261216-productos-regalo-v3"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
-<script src="./uki-cotizar-delivery.js?v=20261215-ubicacion-v3"></script>
+<script src="./uki-cotizar-delivery.js?v=20261218-tarifa-unificada-v1"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261214-adelanto-v5"></script>
 <style id="uki-continuidad-movil">
 @media (max-width:699px){
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.29 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.30 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2809,7 +2809,7 @@ function ukiRomoManualSecciones(f){
  const i=f.usarCarta?f.productosCarta.map(p=>({nombre:p.nombre,cant:p.cantidad,precio:p.precio,det:p.nota})):f.itemsManuales;
  const datos='ukiRomoFormularioSerena.borrador';
  const cliente=ukiNuevoTipoEntrega(d.modalidad,true)+
-  (d.modalidad==='Delivery'?`<label for="ukiRomoEnvio">💰 Valor delivery (se suma)</label><button type="button" class="sm" onclick="ukiAbrirCotizadorDelivery('romo')">Buscar dirección y calcular delivery</button><input id="ukiRomoEnvio" type="number" min="1" max="4000" inputmode="numeric" value="${esc(d.envio||'')}" placeholder="Ej: 2000" oninput="${datos}.envio=Number(this.value);ukiRomoTotalesFormulario()">`:'')+
+  (d.modalidad==='Delivery'?`<label for="ukiRomoEnvio">💰 Valor delivery (se suma)</label><button type="button" class="sm" onclick="ukiAbrirCotizadorDelivery('romo')">Buscar dirección y calcular delivery</button><input id="ukiRomoEnvio" type="number" min="1" max="4200" inputmode="numeric" value="${esc(d.envio||'')}" placeholder="Ej: 2000" oninput="${datos}.envio=Number(this.value);ukiRomoTotalesFormulario()">`:'')+
   '<div class="mini-help"><b>🔢 Número visible</b><p class="muted" style="margin:6px 0 0">El sistema asignará el número correlativo definitivo al guardar. No tienes que escribir un código.</p></div>'+
   `<label for="ukiRomoCliente">Cliente</label><input id="ukiRomoCliente" maxlength="80" value="${esc(d.cliente)}" placeholder="Ej: Camila Rojas" oninput="${datos}.cliente=this.value">
   <label for="ukiRomoTelefono">📱 WhatsApp / Teléfono</label><input id="ukiRomoTelefono" maxlength="30" inputmode="tel" value="${esc(d.telefono)}" placeholder="+56 9 1234 5678" oninput="${datos}.telefono=this.value">`;
@@ -8820,7 +8820,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261216-impresion-nuevo-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261218-tarifa-unificada-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261217-transferencia-romo-v28"></script>

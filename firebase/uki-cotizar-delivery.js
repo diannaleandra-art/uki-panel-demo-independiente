@@ -6,7 +6,7 @@ const origins={arica:{lat:-29.9495625,lng:-71.269984375},serena:{lat:-29.9154375
 const routePath=marca=>'https://uki-sushi-inventario.vercel.app/api/uki-tarifa-'+(marca==='romo'?'romo':'uki');
 const cartaURL=marca=>marca==='romo'?'https://romos-sushi-serena.vercel.app/':'https://uki-sushi-pedidos.vercel.app/';
 const permiteMarca=(branch,eleccion)=>branch==='serena'&&eleccion===true;
-const limite=marca=>marca==='romo'?8:9;
+const limite=()=>9;
 
 // Acepta el enlace de ubicación compartido y coordenadas en un mensaje de WhatsApp.
 function locationURL(value){

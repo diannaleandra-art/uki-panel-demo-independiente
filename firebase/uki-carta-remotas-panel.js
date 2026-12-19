@@ -2075,7 +2075,7 @@ async function ukiRomoGuardarFormulario(continuarCobro=false,imprimirCocina=fals
  if(tipo==='aceptar'||tipo==='manual'||tipo==='editar'){
   if(!borrador.cliente.trim()||!borrador.comanda.trim()||!Number.isSafeInteger(borrador.subtotal)||
       borrador.subtotal<1||borrador.subtotal+borrador.envio>3000000||
-      (borrador.modalidad==='Delivery'&&(!Number.isSafeInteger(borrador.envio)||borrador.envio<1||borrador.envio>4000)))
+      (borrador.modalidad==='Delivery'&&(!Number.isSafeInteger(borrador.envio)||borrador.envio<1||borrador.envio>4200)))
    return error('Revisa cliente, productos y montos antes de guardar.');
   if(tipo==='aceptar'||tipo==='manual'){
    action=tipo==='manual'?'romo-manual':'romo-aceptar';extra={turnoId:data.turnoId,minutos};
