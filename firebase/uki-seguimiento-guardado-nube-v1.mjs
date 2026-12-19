@@ -46,6 +46,26 @@ function index(estado,suc){
  }
  return map;
 }
+// Contingencia de una transferencia MANUAL de un pedido de carta ya guardado.
+// No autoriza cambiar totales, identidad, sucursal, modalidad, QR o reparto externo.
+export function transferenciaManualMismoPedido(prev,p,importes){
+ if(!prev||!p||typeof importes!=='function'||p.pagado!==true||prev.esPremio||p.esPremio||
+    !['Pendiente','Entregado'].includes(prev.estado)||p.estado==='Cancelado'||
+    !STORES[prev.suc]||(p.suc&&p.suc!==prev.suc)||
+    !/^[1-9][0-9]{0,11}$/.test(String(prev.id))||String(p.id??p.editando??'')!==String(prev.id)||
+    !UUID.test(refOf(prev))||refOf(prev)!==refOf(p)||prev.modalidad!==p.modalidad||
+    prev.productosPagadosOtroLocal||prev.envioPagadoOtroLocal||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||
+    prev.ajusteCobroPendiente?.estado==='pendiente'||p.ajusteCobroPendiente?.estado==='pendiente'||
+    (prev.qrSolicitudes||[]).length||(p.qrSolicitudes||[]).length||
+    String(prev.localPagoExterno||'')!==String(p.localPagoExterno||''))return false;
+ try{
+  const a=importes(prev),b=importes(p);
+  return !!(a&&b&&Number.isSafeInteger(b.total)&&b.total>0&&Number.isSafeInteger(b.montoTransferencia)&&
+   b.montoTransferencia>0&&a.total===b.total&&a.montoTransferencia===b.montoTransferencia&&
+   Number(a.propinaTransferencia||0)===Number(b.propinaTransferencia||0));
+ }catch{return false;}
+}
+
 export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hayTransferencia,manualValido,consultar,leerLineasPago,leerLineasPagoAnterior,verificarRectificacion}={}){
  const storeId=STORES[sucursal];
  if(!storeId||[importes,hayTransferencia,manualValido,consultar].some(x=>typeof x!=='function'))
@@ -157,6 +177,14 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
    checked++;continue;
   }
   if(!UUID.test(ref))fail('Solicitud de carta sin identificación válida');
+  // Una constatación reciente del MISMO abono, registrada desde el control
+  // de caja autenticado, evita repetir la consulta remota en cada respaldo.
+  // Los cambios de importe, identidad y rectificaciones conservan sus controles.
+  const comprobada=p.transferenciaManualQA;
+  if(transfer&&['contingencia','servidor'].includes(comprobada?.modo)&&
+     transferenciaManualMismoPedido(prev,p,importes)&&manualValido(p,monto,ref)===true){
+   checked++;continue;
+  }
   const r=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:transfer});
   if(!r||r.ok!==true||r.storeId!==storeId||r.orderId!==ref||r.pedidoInterno!==pedidoInterno)
    fail('No se pudo verificar el pedido original en el servidor');

@@ -384,6 +384,16 @@ window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
    const firma=JSON.stringify([payload.total,monto,p.estado,p.pagado]);
    if(estadosPublicados.get(key)===firma)continue;
    try{
+    // Una contingencia de caja solo confirma el seguimiento DESPUÉS de la
+    // revisión de Firebase. La API sigue exigiendo su misma identidad e importes.
+    const proof=p.transferenciaManualQA;
+    if(p.pagado&&monto>0&&proof?.modo==='contingencia'){
+     if(proof.firma?.suc!==p.suc||String(proof.firma?.pedidoId)!==pedidoInterno||
+        proof.firma?.solicitudId!==id||proof.firma?.total!==d.totalValidado||proof.firma?.monto!==monto||
+        !proof.por||!Number.isFinite(Date.parse(proof.en))){ok=false;continue;}
+     const confirmado=await window.ukiQAConfirmTransferBeforePayment({storeId:shop,id,total:d.totalValidado,monto,revisionBancoMarcada:true});
+     if(confirmado!=='confirmada'||store()!==shop){ok=false;continue;}
+    }
     const result=await doAction('publicar_estado_guardado',id,{
      revision:payload.revision,generacion,pedidoInterno,total:payload.total,montoTransferencia:monto,estado:p.estado,pagado:p.pagado
     });

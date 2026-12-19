@@ -2181,9 +2181,9 @@ function ukiRevisionBancoBorradorUIQA(d,original){
  const firma=ukiRevisionBancoFirmaQA(d),valid=ukiRevisionBancoBorradorValidaQA(d,original);
  return '<div class="card" style="border:1px solid var(--accent);padding:10px"><b>Verificación bancaria obligatoria</b>'+
  '<label class="check"><input type="checkbox" '+(valid?'checked ':'')+(!firma?'disabled ':'')+
- 'onchange="ukiRevisionBancoMarcarBorradorQA(this)"> He revisado en Santander que ingresó la transferencia'+
+ 'onchange="ukiRevisionBancoMarcarBorradorQA(this)"> Confirmo que recibimos la transferencia en Santander'+
  (firma?' · '+fmt(ukiSeguimientoImportesCajaQA(d).montoTransferencia):'')+'</label>'+
- '<small class="muted">'+(valid?'Revisión marcada. Se validará al guardar.':'Revisa el abono real y marca la casilla antes de guardar como pagado.')+'</small></div>';
+ '<small class="muted">'+(valid?'Transferencia revisada. Guarda el pedido.':'Comprueba el abono real y marca la casilla para guardar como pagado.')+'</small></div>';
 }
 function ukiPasoTimbreAntesDeGuardar(pedidoEdicion){
  if(ukiTimbreYaEnviadoPedido(pedidoEdicion)||ukiTimbreBorradorConfirmado(D))
@@ -6023,8 +6023,25 @@ function seguimientoMontoPropinaQA(order,subtotal){
     'No se pudo vincular el pedido con su solicitud de carta. Actualiza antes de cerrar.');
    return false;
   }
+  const sucursalConsulta=S.suc;
+  const importes=requiresTransfer?(importePropuesto||ukiSeguimientoImportesCajaQA(p)):null;
+  const contingencia=()=>{
+   if(!requiresTransfer||!importes||S.suc!==sucursalConsulta||
+      window.ukiCancelacionNubeLista?.()!==true||typeof window.ukiTransferenciaManualMismoPedido!=='function')return false;
+   const pedidoInterno=Number(p?.id??p?.editando);
+   const anterior=(S.pedidos||[]).find(x=>x.suc===S.suc&&Number(x.id)===pedidoInterno);
+   if(!window.ukiTransferenciaManualMismoPedido(anterior,p,ukiSeguimientoImportesCajaQA))return false;
+   // Para una entrega posterior se reutiliza exclusivamente la constancia
+   // exacta ya guardada; nunca se marca un abono por la sola caída de la API.
+   if(!revisionBancoMarcada&&!ukiSeguimientoManualValidaQA(p,importes,id))return false;
+   const firma=ukiSeguimientoFirmaManualQA(p,importes,id),por=String(ukiTimbreResponsableActual()||'').trim();
+   if(!firma||!por)return false;
+   p.transferenciaManualQA={firma,por,en:new Date().toISOString(),modo:'contingencia'};
+   return true;
+  };
+  // Una entrega de un pago ya confirmado manualmente no vuelve a bloquear caja.
+  if(p?.transferenciaManualQA?.modo==='contingencia'&&contingencia())return true;
   try{
-   const importes=requiresTransfer?(importePropuesto||ukiSeguimientoImportesCajaQA(p)):null;
    if(requiresTransfer&&(!importes||!Number.isSafeInteger(importes.total)||importes.total<1||
       !Number.isSafeInteger(importes.montoTransferencia)||importes.montoTransferencia<1||
       importes.montoTransferencia>importes.total+Number(importes.propinaTransferencia||0))){
@@ -6048,6 +6065,7 @@ function seguimientoMontoPropinaQA(order,subtotal){
    });
    let response=await consultar();
    let data=await response.json().catch(()=>null);
+   if(response.status>=500&&contingencia())return true;
    const respuestaPropia=()=>response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id;
    if(respuestaPropia()&&data.codigo==='VINCULO_PENDIENTE'&&String(p?.cartaSolicitudRemotaId||'')===id){
     // La caja ya tiene el pedido. Terminar el enlace antes de cualquier
@@ -6110,12 +6128,13 @@ function seguimientoMontoPropinaQA(order,subtotal){
    // El permiso de cobro de una carta sigue dependiendo del servidor.
    if(requiresTransfer&&importes&&revisionBancoMarcada){
     const firma=ukiSeguimientoFirmaManualQA(p,importes,id);
-    if(firma&&!ukiSeguimientoManualValidaQA(p,importes,id))
-     p.transferenciaManualQA={firma,por:String(ukiTimbreResponsableActual()).trim(),en:new Date().toISOString()};
+    const por=String(ukiTimbreResponsableActual()||'').trim();
+    if(firma&&por)p.transferenciaManualQA={firma,por,en:new Date().toISOString(),modo:'servidor'};
    }
    return true;
   }catch{
-   aviso('No se pudo consultar la verificación bancaria. El pedido sigue pendiente; no intentes cobrar nuevamente.');
+   if(contingencia())return true;
+   aviso('No se pudo consultar el seguimiento bancario. Si confirmaste el abono y sigue fallando, guarda el pedido por cobrar; no cobres nuevamente.');
    return false;
   }
  }
@@ -8819,7 +8838,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-remotas-panel.js?v=20261218-tarifa-unificada-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261217-transferencia-romo-v28"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261219-confirmacion-manual-v1"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>
@@ -8831,7 +8850,8 @@ import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransact
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
-import {verificarGuardadoUki} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261217-transferencia-romo-v28";
+import {verificarGuardadoUki,transferenciaManualMismoPedido} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261219-confirmacion-manual-v1";
+window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261215-sesion-segura-v1";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
