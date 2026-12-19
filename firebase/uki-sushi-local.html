@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.30</title>
+<title>Uki Sushi · Panel de locales v8.16.31</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.30 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.31 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -5658,13 +5658,9 @@ function ukiCobrosExternosTurno(t){
 
 // Detalle del turno: usa exactamente las mismas fuentes que el resumen, sin tocar registros ni montos.
 function ukiDeliveryParaRepartidor(p){
- const envio=Number(p?.envio)||0;
- if(p?.suc!=='Uki La Serena'||p.modalidad!=='Delivery'||envio<1300)return envio;
- if(p.marcaCarta==='romo'&&p.tarifaCartaConRecargo===envio)return envio-300;
- const texto=String(p.textoOriginal||'');
- if(!esMensajeCartaUki(texto))return envio;
- const cargo=texto.match(/^Delivery:[ 	]*\$([0-9][0-9.]*)[ 	]*\r?\nAjuste de tarifa de La Serena incluido: \$300[ 	]*\r?\nTotal con delivery:/m);
- return cargo&&Number(cargo[1].replace(/\./g,''))===envio?envio-300:envio;
+ // Entregar al repartidor el valor íntegro del envío en los tres locales.
+ // Los cierres ya guardados conservan sus importes históricos.
+ return Number(p?.envio)||0;
 }
 function ukiDesgloseDeliverysTurno(t){
  const pedidos=t.dels||[];
