@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.31</title>
+<title>Uki Sushi · Panel de locales v8.16.32</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.31 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.32 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -6025,8 +6025,9 @@ function seguimientoMontoPropinaQA(order,subtotal){
   }
   const sucursalConsulta=S.suc;
   const importes=requiresTransfer?(importePropuesto||ukiSeguimientoImportesCajaQA(p)):null;
+  let respuestaRemotaConcluyente=false;
   const contingencia=()=>{
-   if(!requiresTransfer||!importes||S.suc!==sucursalConsulta||
+   if(respuestaRemotaConcluyente||!requiresTransfer||!importes||S.suc!==sucursalConsulta||
       window.ukiCancelacionNubeLista?.()!==true||typeof window.ukiTransferenciaManualMismoPedido!=='function')return false;
    const pedidoInterno=Number(p?.id??p?.editando);
    const anterior=(S.pedidos||[]).find(x=>x.suc===S.suc&&Number(x.id)===pedidoInterno);
@@ -6061,11 +6062,13 @@ function seguimientoMontoPropinaQA(order,subtotal){
    const consultar=()=>fetch('https://uki-sushi-pedidos.vercel.app/api/seguimiento-verificar-cierre-live?'+query.toString(),{
     method:'GET',cache:'no-store',credentials:'omit',
     headers:{Authorization:'Bearer '+token,Accept:'application/json'},
-    signal:AbortSignal.timeout(14000)
+    signal:AbortSignal.timeout(8000)
    });
    let response=await consultar();
    let data=await response.json().catch(()=>null);
    if(response.status>=500&&contingencia())return true;
+   // Una respuesta explícita, incluso de vínculo o importe pendiente, no se ignora si falla una segunda consulta.
+   respuestaRemotaConcluyente=true;
    const respuestaPropia=()=>response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id;
    if(respuestaPropia()&&data.codigo==='VINCULO_PENDIENTE'&&String(p?.cartaSolicitudRemotaId||'')===id){
     // La caja ya tiene el pedido. Terminar el enlace antes de cualquier
@@ -8838,7 +8841,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-remotas-panel.js?v=20261218-tarifa-unificada-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261219-confirmacion-manual-v1"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261219-confirmacion-manual-v2"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>
@@ -8850,7 +8853,7 @@ import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransact
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
-import {verificarGuardadoUki,transferenciaManualMismoPedido} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261219-confirmacion-manual-v1";
+import {verificarGuardadoUki,transferenciaManualMismoPedido} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261219-confirmacion-manual-v2";
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261215-sesion-segura-v1";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";

@@ -55,3 +55,17 @@ for(const suc of ['Uki Regimiento Arica','Uki La Serena']){
   assert.equal(u.calls(),1);
  });
 }
+
+test('Un vínculo pendiente o un importe contradictorio no se omiten por caída posterior',async()=>{
+ const suc='Uki Regimiento Arica',shop='uki:arica';
+ let count=0;
+ const u=setup(suc,async()=>{if(count++)throw Error('caída posterior');return {ok:true,status:200,json:async()=>({ok:true,storeId:shop,orderId:id,codigo:'VINCULO_PENDIENTE',permitido:false})}});
+ u.ctx.ukiCartaVincularDesdeCaja=async()=>true;
+ assert.equal(await u.ctx.ukiSeguimientoPermitirCerrarQA(u.d,{revisionBancoMarcada:true}),false);
+ assert.equal(u.d.transferenciaManualQA,undefined);
+ count=0;
+ const v=setup(suc,async()=>{if(count++)throw Error('caída posterior');return {ok:true,status:200,json:async()=>({ok:true,storeId:shop,orderId:id,permitido:true,total:13000,montoTransferencia:13000})}});
+ v.ctx.window.ukiQASyncDistributionBeforePayment=async()=>true;
+ assert.equal(await v.ctx.ukiSeguimientoPermitirCerrarQA(v.d,{revisionBancoMarcada:true}),false);
+ assert.equal(v.d.transferenciaManualQA,undefined);
+});
