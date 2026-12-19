@@ -43,6 +43,15 @@ function validPicture(mime,text){
    mime==='image/png'?binary.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
    binary.toString('ascii',0,4)==='RIFF'&&binary.toString('ascii',8,12)==='WEBP';
 }
+const CATEGORY_KEYS=['armados','classic','handroll','gohan','pizza','premium','burger','entradas','fusion'];
+const validCategory=(store,key)=>STORES.has(store)&&CATEGORY_KEYS.includes(key)&&(key!=='pizza'||store==='uki:arica');
+const validCategoryPhoto=p=>Number.isSafeInteger(p?.revision)&&p.revision>0&&validPicture(p.mime,p.data_base64);
+function categoryPhotos(store,raw){
+ return Object.fromEntries(CATEGORY_KEYS.filter(k=>validCategory(store,k)&&validCategoryPhoto(raw?.[k])).map(k=>[k,raw[k]]));
+}
+function categoryVersions(store,raw){
+ return Object.fromEntries(Object.entries(categoryPhotos(store,raw)).map(([k,p])=>[k,p.revision]));
+}
 // La portada es informativa. No interviene en catálogo, precios, promociones o cobros.
 function validBanner(x){
  const text=(v,max,required=false)=>typeof v==='string'&&v.length<=max&&(!required||v.trim().length>=2)&&!/[\u0000-\u001f\u007f]/.test(v);
@@ -103,6 +112,13 @@ module.exports=async(req,res)=>{
    return res.status(200).json({...await gifts.read(sql,store,gifts.productsEnabled(env)),advanced:gifts.advanced(env)});
   }
   if(req.method==='GET'){
+   if(req.query?.categoryPhoto!==undefined){
+    const key=req.query.categoryPhoto;if(!validCategory(store,key))return fail(res,400,'Categoría no válida');
+    const rows=await sql.query("SELECT config->'categoryPhotos'->$2::text AS photo FROM public.uki_carta_config_v1 WHERE store=$1",[store,key]);
+    const p=rows[0]?.photo;
+    if(!validCategoryPhoto(p)||String(p.revision)!==String(req.query?.v))return fail(res,404,'Foto no encontrada');
+    res.setHeader('Content-Type',p.mime);res.setHeader('Cache-Control','public,max-age=60');return res.status(200).end(Buffer.from(p.data_base64,'base64'));
+   }
    if(req.query?.bannerPhoto==='1'){
     const rows=await sql.query("SELECT config->'portadaPhoto' AS photo,version FROM public.uki_carta_config_v1 WHERE store=$1",[store]);
     const photo=rows[0]?.photo;
@@ -137,7 +153,7 @@ module.exports=async(req,res)=>{
     }catch{/* La carta original sigue disponible; el extra usa la foto original y se pausa su editor. */}
    }
    if(req.query?.manage!=='1'&&req.query?.fresh!=='1')res.setHeader('Cache-Control','public,max-age=10,s-maxage=30,stale-while-revalidate=20');
-   return res.status(200).json({ok:true,store,config,banner:bannerPublic(row?.config,row?.version),bannerEditorVersion:env.UKI_PORTADA_EDITOR_ENABLED==='true'?1:0,customEditorVersion:customReady?1:0,customSizes:CUSTOM_SIZES[store],customOptions:CUSTOM_OPTIONS,customPhotos:Object.fromEntries(customPhotos.filter(x=>x.visible).map(x=>[x.preset_id,Number(x.version)])),customPhotoVersions:Object.fromEntries(customPhotos.map(x=>[x.preset_id,Number(x.version)])),version:Number(row?.version||0),photos:Object.fromEntries(photos.filter(x=>x.visible).map(x=>[x.size,Number(x.version)])),photoVersions:Object.fromEntries(photos.map(x=>[x.size,Number(x.version)]))});
+   return res.status(200).json({ok:true,store,config,banner:bannerPublic(row?.config,row?.version),categoryEditorVersion:1,categoryPhotoVersions:categoryVersions(store,row?.config?.categoryPhotos),bannerEditorVersion:env.UKI_PORTADA_EDITOR_ENABLED==='true'?1:0,customEditorVersion:customReady?1:0,customSizes:CUSTOM_SIZES[store],customOptions:CUSTOM_OPTIONS,customPhotos:Object.fromEntries(customPhotos.filter(x=>x.visible).map(x=>[x.preset_id,Number(x.version)])),customPhotoVersions:Object.fromEntries(customPhotos.map(x=>[x.preset_id,Number(x.version)])),version:Number(row?.version||0),photos:Object.fromEntries(photos.filter(x=>x.visible).map(x=>[x.size,Number(x.version)])),photoVersions:Object.fromEntries(photos.map(x=>[x.size,Number(x.version)]))});
   }
   if(!(origin==='https://diannaleandra-art.github.io'||origin==='https://romos-sushi-panel.vercel.app'&&store==='romo:serena')||!String(req.headers?.['content-type']||'').startsWith('application/json'))return fail(res,403,'Solo administración');
   if(!req.body||JSON.stringify(req.body).length>355000)return fail(res,400,'Solicitud demasiado grande');
@@ -174,6 +190,16 @@ module.exports=async(req,res)=>{
    }
    if(v===0)result=await sql.query('INSERT INTO public.uki_carta_config_v1(store,config,version,updated_by) VALUES($1,$2::jsonb,1,$3) ON CONFLICT DO NOTHING RETURNING version',[store,JSON.stringify(patch),uid]);
    else result=await sql.query('UPDATE public.uki_carta_config_v1 SET config=config || $2::jsonb,version=version+1,updated_by=$3,updated_at=now() WHERE store=$1 AND version=$4 RETURNING version',[store,JSON.stringify(patch),uid,v]);
+  }else if(action==='categoryPhoto'||action==='resetCategoryPhoto'){
+   const key=req.body.categoryKey;
+   if(!validCategory(store,key)||action==='categoryPhoto'&&!validPicture(mime,data_base64)||action==='resetCategoryPhoto'&&v===0)return fail(res,400,'Foto o categoría inválida');
+   const rows=v>0?await sql.query("SELECT config->'categoryPhotos' AS photos,version FROM public.uki_carta_config_v1 WHERE store=$1",[store]):[];
+   if(v>0&&Number(rows[0]?.version)!==v)return fail(res,409,'La configuración cambió. Actualiza antes de guardar.');
+   const photos=categoryPhotos(store,rows[0]?.photos);
+   if(action==='categoryPhoto')photos[key]={mime,data_base64,revision:v+1};else delete photos[key];
+   const patch={categoryPhotos:photos};
+   if(v===0)result=await sql.query('INSERT INTO public.uki_carta_config_v1(store,config,version,updated_by) VALUES($1,$2::jsonb,1,$3) ON CONFLICT DO NOTHING RETURNING version',[store,JSON.stringify({...sanitize(defaults()),...patch}),uid]);
+   else result=await sql.query('UPDATE public.uki_carta_config_v1 SET config=config || $2::jsonb,version=version+1,updated_by=$3,updated_at=now() WHERE store=$1 AND version=$4 RETURNING version',[store,JSON.stringify(patch),uid,v]);
   }else if(action==='banner'){
    if(env.UKI_PORTADA_EDITOR_ENABLED!=='true')return fail(res,503,'Editor de portada no habilitado');
    // CAS usa la misma versión de la configuración y mantiene toda edición de horarios y armados.
@@ -200,5 +226,5 @@ module.exports=async(req,res)=>{
   return res.status(200).json({ok:true,version:Number(result[0].version)});
  }catch(e){console.error('Carta configuración',String(e?.code||e?.name||'error').slice(0,50));return fail(res,503,'No se pudo guardar o consultar.');}
 };
-module.exports._test={defaults,validConfig,sanitize,validBanner,bannerPublic,bannerPatch,validCustom,CUSTOM_SIZES,CUSTOM_OPTIONS};
+module.exports._test={validCategory,categoryVersions,categoryPhotos,defaults,validConfig,sanitize,validBanner,bannerPublic,bannerPatch,validCustom,CUSTOM_SIZES,CUSTOM_OPTIONS};
 

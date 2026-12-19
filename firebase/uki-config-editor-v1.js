@@ -15,7 +15,7 @@ async function resizePhoto(file){
  }finally{URL.revokeObjectURL(url);}
 }
 
-window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id='ukiCartaConfigLocal'}={}){
+window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id='ukiCartaConfigLocal',categoryImageSource=null}={}){
  if(!container||!Array.isArray(options)||!options.length)return;
  let box=container.querySelector('#'+id);if(box)return;
  box=document.createElement('details');box.id=id;box.className='card';box.style.cssText='margin:10px 0;padding:14px';
@@ -198,6 +198,25 @@ window.ukiMontarConfigCartaV1=function({container,options,isCurrent=()=>true,id=
     finally{giftBusy=false;loadRules.disabled=false;lockForm();}
    });
    group.append(loadRules,editStatus,edit);
+  }
+  if(current.categoryEditorVersion===1){
+   const store=current.store,seq=serial,version=current.version;
+   const group=el('details'),summary=el('summary','Fotos de categorías');group.className='card';group.append(summary,el('p','Elige la categoría de esta sucursal. Solo cambia su foto, no sus productos ni precios.'));
+   const labels=[['armados','Sushis armados'],['classic','Arma tu sushi'],['handroll','Handrolls'],['gohan','Gohan'],['pizza','Pizzas'],['premium','Sushi premium'],['burger','Sushi Burger'],['entradas','Entradas'],['fusion','Sushi Fusión']].filter(([key])=>key!=='pizza'||store==='uki:arica');
+   const category=el('select'),selector=el('label','Categoría');category.setAttribute('aria-label','Categoría de la foto');
+   for(const [key,label] of labels){const opt=el('option',label);opt.value=key;category.append(opt)}selector.append(category);group.append(selector);
+   const img=el('img');img.style.cssText='display:block;width:150px;height:150px;object-fit:cover;border-radius:12px;margin:10px 0';img.alt='Foto actual de la categoría';
+   const caption=el('p'),file=el('input');file.type='file';file.accept='image/*';file.setAttribute('aria-label','Subir foto de categoría');const fileLabel=el('label','Elegir foto nueva');fileLabel.append(file);
+   const defaultPhoto=(key)=>{if(categoryImageSource)return categoryImageSource(store,key,0);const brand=store==='romo:serena'?'romo':'uki';const root=brand==='romo'?'https://romos-sushi-serena.vercel.app':'https://uki-sushi-pedidos.vercel.app';return root+'/candidata/assets/'+brand+'-ref-real-v43-'+key+'.webp';};
+   const stillHere=()=>current?.store===store&&seq===serial&&isCurrent()&&group.isConnected;
+   const reset=btn('Restaurar foto original',async()=>{if(!stillHere()||!confirm('¿Restaurar la foto original de esta categoría?'))return;await write({action:'resetCategoryPhoto',categoryKey:category.value,expected_version:version},store);});
+   const refresh=()=>{const key=category.value,v=current.categoryPhotoVersions?.[key];file.value='';img.hidden=false;const original=defaultPhoto(key);
+    img.onerror=()=>{if(img.getAttribute('src')!==original)img.src=original;else img.hidden=true;};
+    img.src=Number.isSafeInteger(v)&&v>0?(categoryImageSource?categoryImageSource(store,key,v):endpoint(store)+'&categoryPhoto='+encodeURIComponent(key)+'&v='+v):original;
+    caption.textContent=v?'Foto personalizada':'Foto de referencia original';reset.hidden=!v;};
+   category.onchange=refresh;
+   const save=btn('Guardar foto',async()=>{if(!stillHere())return;const key=category.value,selected=file.files?.[0];if(!selected){message.textContent='Elige primero una fotografía.';return;}try{const pic=await prepareImage(selected,store,seq);if(!stillHere()||category.value!==key)return;await write({action:'categoryPhoto',categoryKey:key,expected_version:version,...pic},store);}catch(err){message.textContent=err.message;}});
+   save.className='sm ok';group.append(img,caption,fileLabel,save,reset);form.append(group);refresh();
   }
   if(current.bannerEditorVersion===1){
    const targetStore=current.store,version=current.version,renderSerial=serial;
