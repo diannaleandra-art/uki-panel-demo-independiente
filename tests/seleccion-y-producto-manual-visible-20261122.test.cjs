@@ -10,7 +10,7 @@ const cut=(start,end)=>{
  return html.slice(a,b);
 };
 test('El inventario de productos se confirma en pantalla sin crear venta ni cobro',()=>{
- const code=cut('function ukiProductoManualUI(){','function ukiCatalogoManualUI(){');
+ const code=cut('function ukiProductoManualUI(romo=false){','function ukiCatalogoManualUI(){');
  const state={ultimoAgregado:null},one={nombre:'36 piezas clásicas',cant:1,precio:11800,skuCarta:'classic:36'},D={items:[one]};
  let rendered=0,scrolled=0;
  const ctx={ukiCatalogoManual:state,D,S:{vista:'nuevo'},render:()=>rendered++,
@@ -33,7 +33,7 @@ test('Formulario manual aparece encima de carta y confirmación arriba del lista
  assert.match(html,/ukiResumenPiezasSeleccionManual\(\)\+ukiProductoManualUI\(\)\+ukiCatalogoManualUI\(\)/);
  assert.match(html,/id="ukiResumenProductosPedido"/);
  assert.match(html,/ukiProductoAgregadoMensaje\(\)/);
- assert.match(html,/ukiCatalogoManual\.seleccion=-1;ukiConfirmarProductoAgregado/);
+ assert.match(html,/estado\.seleccion=-1;agregar\(p,cant,note\.value\.trim\(\)\)/);
  assert.match(html,/function addItem\(\)/);
  assert.match(html,/ukiConfirmarProductoAgregado\(D\.items\[D\.items\.length-1\]\)/);
  assert.match(html,/ultimoAgregado=null/);
@@ -41,6 +41,6 @@ test('Formulario manual aparece encima de carta y confirmación arriba del lista
 test('El código principal conserva sintaxis válida',()=>{
  const main=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(m=>!m[1].includes('src=')).map(m=>m[2])
-  .find(s=>s.includes('function ukiProductoManualUI(){'));
+  .find(s=>s.includes('function ukiProductoManualUI(romo=false){'));
  assert.ok(main);assert.doesNotThrow(()=>new vm.Script(main));
 });

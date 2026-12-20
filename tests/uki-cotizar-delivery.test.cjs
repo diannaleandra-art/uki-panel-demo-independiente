@@ -16,7 +16,7 @@ test('busca direcciones de Chile, en la zona de servicio, sin datos ajenos',()=>
 });
 
 test('Regimiento no puede elegir otras marcas; Serena compartida sí',()=>{a.equal(permiteMarca('arica',true),false);a.equal(permiteMarca('serena',true),true);a.equal(permiteMarca('serena',false),false);a.equal(cartaURL('romo'),'https://romos-sushi-serena.vercel.app/');a.equal(cartaURL('uki'),'https://uki-sushi-pedidos.vercel.app/');});
-test('Romo consulta sobre 8 km, Uki consulta sobre 9',()=>{a.equal(resultOf({status:'outside',km:8.5},'romo').status,'outside');a.equal(resultOf({status:'priced',km:8.5,fee:3000},'romo').status,'error');a.equal(resultOf({status:'priced',km:8.5,fee:3900},'uki').status,'priced');});
+test('Romo y Uki consultan solo sobre 9 km',()=>{for(const marca of ['romo','uki']){a.equal(resultOf({status:'outside',km:9.5,fee:null},marca).status,'outside');a.equal(resultOf({status:'outside',km:8.5,fee:null},marca).status,'error');a.equal(resultOf({status:'priced',km:8.5,fee:4100},marca).status,'priced');a.equal(resultOf({status:'priced',km:9.5,fee:4100},marca).status,'error');}});
 
 test('ubicaciones compartidas y coordenadas, sin requerir dirección escrita',()=>{
  const p={lat:-29.948,lng:-71.269};

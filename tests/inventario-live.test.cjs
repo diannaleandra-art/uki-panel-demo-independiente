@@ -248,7 +248,8 @@ test('acceso Google iPhone por redirección con helper en el mismo dominio',()=>
    source:'/__/auth/:path*',
    destination:'https://uki-panel-f4909.firebaseapp.com/__/auth/:path*'
  });
- assert.ok(routing.rewrites.every(x=>x.destination.startsWith('https://uki-panel-f4909.firebaseapp.com/__/')));
+ assert.equal(routing.rewrites.filter(x=>x.source.startsWith('/__/')).length,2);
+ assert.ok(routing.rewrites.filter(x=>x.source.startsWith('/__/')).every(x=>x.destination.startsWith('https://uki-panel-f4909.firebaseapp.com/__/')));
 });
 
 test('flujo de cierre consulta el último informe de su bodega y conteos posteriores, sin mutaciones',async()=>{
