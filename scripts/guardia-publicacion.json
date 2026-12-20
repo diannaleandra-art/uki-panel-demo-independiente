@@ -174,13 +174,19 @@
     "tests/uki-cotizar-delivery.test.cjs": "601c2249bbf8b96463dc5be9ee741f4ac4f1d359",
     "tests/uki-dia-fecha-caja-acumulada-20261122.test.cjs": "e690927ff2eb09b19b4b7c1b9391ce331fe84a3d",
     "tests/uki-estado-guardado-pedido.test.cjs": "0afe3b2b683dc733ee7c920e90f99e5959b7a504",
-    "tests/uki-facturas-ambos-paneles.test.cjs": "3ce09955baa1e9d56fb26c20272fd1ff2d884475",
+    "tests/uki-facturas-ambos-paneles.test.cjs": "00dcd4e24298c401a15eeccdaf7d0e52145c33d4",
     "tests/uki-impresion-cocina.test.cjs": "43975a825ad9ca7a286e22590f6bad787b078e68",
     "tests/uki-inventario-informe-ordenado.test.cjs": "1c7ea34d2190c33c2384b9588301bc801dba6943",
     "tests/uki-recepcion-manual-panel.test.cjs": "2f3cc9a156b833af33a9a78314be373b3778f312",
-    "tests/uki-retiro-sin-abono-20261126.test.cjs": "795cb08638f6e0d228981b06abe9f2a2be5afeb6",
+    "tests/uki-retiro-sin-abono-20261126.test.cjs": "028b5b8792c674093ffa73f9c7bfbad58b39d577",
     "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
-    "tests/uki-transferencia-contingencia.test.mjs": "433bf51372a6be6d37f73facc397850bd3e422f0"
+    "tests/uki-transferencia-contingencia.test.mjs": "433bf51372a6be6d37f73facc397850bd3e422f0",
+    "firebase/rectificacion-pago-edicion-v2.mjs": "fbf0bd07cbca1292a917edaa88bffb8bde618784",
+    "firebase/uki-rectificar-transferencia-v1.mjs": "a3be58f51dfdce25d16390df5bb3a28ddf5c4c38",
+    "api/inventario-turno-live.js": "ebd22c9a9ab82cf4880a7ef658488f23645ee3b4",
+    "public/uki-factura-interfaz-live.mjs": "050707f52af56f05778258d4beee07722964ef3d",
+    "public/uki-factura-lectura-live.mjs": "3e3a9a9c61901a3e6779b134dc65b0f2d8470889",
+    "public/uki-factura-foto-v2.mjs": "e6aa2bc7d91f2ffb282ebd8207db1b5604b8f6df"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",

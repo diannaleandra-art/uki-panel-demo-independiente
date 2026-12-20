@@ -61,7 +61,12 @@ test('ambos paneles usan la misma interfaz y API, con sucursal fija',()=>{
  assert.equal((panel.match(/uki-factura-inventario-admin-panel\.js\?v=/g)||[]).length,1);
 });
 test('módulos públicos tienen CORS limitado al origen propio sin alterar rutas',()=>{
- assert.equal(config.rewrites.length,2);
+ assert.deepEqual(config.rewrites.map(({source,destination})=>[source,destination]),[
+  ['/api/uki-tarifa-uki','https://uki-sushi-pedidos.vercel.app/api/route'],
+  ['/api/uki-tarifa-romo','https://romos-sushi-serena.vercel.app/api/route'],
+  ['/__/auth/:path*','https://uki-panel-f4909.firebaseapp.com/__/auth/:path*'],
+  ['/__/firebase/init.json','https://uki-panel-f4909.firebaseapp.com/__/firebase/init.json']
+ ]);
  for(const name of ['uki-factura-interfaz-live.mjs','uki-factura-lectura-live.mjs','uki-factura-foto-v2.mjs']){
   const entry=config.headers.find(h=>h.source==='/'+name);
   assert.ok(entry);

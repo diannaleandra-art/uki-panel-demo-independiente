@@ -8,7 +8,7 @@ const old={id:688,suc,pagado:false,estado:'Pendiente',modalidad:'Delivery',envio
 const pendiente={...old,modalidad:'Retiro',envio:0,total:21700};
 const draft={editando:688,modalidad:'Retiro',envio:0,items:[{nombre:'Roll',cant:1,precio:21700}],medio:'Transferencia',cartaSolicitudRemotaId:id,responsableEdicion:'Prueba'};
 const ctx={S:{suc},ukiMontoPropina:()=>0,ukiLineasPago:(p,t,m)=>m?[{medio:t==='productos'?p.medio:p.medioEnvio,monto:m}]:[]};
-vm.createContext(ctx);vm.runInContext(extract('function extraerMensajeCartaUki','function leerTextoD')+extract('function ukiValidarResponsableEdicion(d){','function ukiRevisionBancoBorradorValidaQA(')+
+vm.createContext(ctx);vm.runInContext(extract('function ukiNormalizarModalidadCarta','function leerTextoD')+extract('function ukiValidarResponsableEdicion(d){','function ukiRevisionBancoBorradorValidaQA(')+
   extract('function ukiPlanRetiroSinAbonoQA','function ukiPideRectificacionPago'),ctx);
 test('cambio de entrega conserva productos y pedido, incluso si se confirma el pago nuevo',()=>{assert.equal(ctx.ukiCambioRetiroSinAbonoQA(old,draft),true);assert.equal(ctx.ukiCambioRetiroSinAbonoQA(old,{...draft,pagado:true}),true);});
 test('recupera el delivery original de un retiro ya guardado como por cobrar en cada Uki',()=>{
@@ -41,7 +41,7 @@ test('un solo guardado, incluso desde Retiro por cobrar, y no se intenta guardar
  let trace=[];
  const S={suc,vista:'nuevo',pedidos:[pendiente]};
  const D={...draft,pagado:true};
- const caja={S,D,ukiGuardadoSolicitudEnCurso:false,ukiQRComprobandoCobro:false,esDelPeriodo:()=>true,
+ const caja={S,D,ukiMarcaPedidoRomo:()=>false,ukiGuardadoSolicitudEnCurso:false,ukiQRComprobandoCobro:false,esDelPeriodo:()=>true,
   ukiCierreConfirmadoPedido:()=>false,ukiMontoPropina:()=>0,aviso:m=>trace.push(m),
   ukiRevisionBancoBorradorValidaQA:()=>false,ukiPideRectificacionPago:()=>false,
   ukiGuardarFormularioQA:async p=>{assert.equal(p.id,688);trace.push('guardar el mismo pedido');},
@@ -49,9 +49,10 @@ test('un solo guardado, incluso desde Retiro por cobrar, y no se intenta guardar
    assert.equal(p.id,688);assert.equal(plan.delivery,1400);trace.push('sincronizar retiro');return {pedidoInterno:'688'};
   }}};
  vm.createContext(caja);
- vm.runInContext(extract('function extraerMensajeCartaUki','function leerTextoD')+
+ vm.runInContext(extract('function ukiNormalizarModalidadCarta','function leerTextoD')+
   extract('function ukiValidarResponsableEdicion(d){','function ukiRevisionBancoBorradorValidaQA(')+
-  extract('function ukiPlanRetiroSinAbonoQA','function ukiPideRectificacionPago')+
+  extract('function ukiPlanDeliverySinAbonoQA','function ukiPideRectificacionPago')+
+  extract('function ukiRomoPagoNormal','function ukiRomoExisteEnCajaAnterior')+
   extract('async function ndGuardar(){','async function ukiGuardarFormularioQA'),caja);
  await caja.ndGuardar();assert.match(trace[0],/abono real/);assert.equal(trace.length,1);
  trace=[];caja.ukiRevisionBancoBorradorValidaQA=()=>true;
