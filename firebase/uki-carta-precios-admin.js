@@ -8,7 +8,7 @@ const BACKEND=QA_HOST.test(location.hostname)?location.origin:'https://uki-sushi
 const API=BACKEND+'/api/uki-carta-precios-live';
 const STOCK_API=BACKEND+'/api/inventario-turno-live';
 const PHOTO_API=BACKEND+'/api/uki-carta-fotos-live';
-const state={tab:'inventario',branch:'',items:[],photos:{},query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,adicionalesHabilitados:false,categorias:[],catalogRead:0};
+const state={tab:'inventario',branch:'',items:[],photos:{},photosReady:false,query:'',group:'all',busy:false,ready:false,promocionesHabilitadas:false,categoriasDescuentosHabilitados:false,adicionalesHabilitados:false,categorias:[],catalogRead:0};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const peso=n=>'$'+Number(n).toLocaleString('es-CL');
@@ -166,7 +166,7 @@ function catalogCardCurrent(chosen,node){
  return ['arica','serena'].includes(chosen)&&chosen===branch()&&chosen===state.branch&&node?.isConnected!==false;
 }
 function invalidateCatalog(chosen){
- state.catalogRead=(state.catalogRead||0)+1;if(state.branch!==chosen&&state.cartaArea==='romo')state.cartaArea='productos';state.branch=chosen;state.ready=false;state.items=[];state.photos={};state.categorias=[];
+ state.catalogRead=(state.catalogRead||0)+1;if(state.branch!==chosen&&state.cartaArea==='romo')state.cartaArea='productos';state.branch=chosen;state.ready=false;state.items=[];state.photos={};state.photosReady=false;state.categorias=[];
  state.promocionesHabilitadas=state.categoriasDescuentosHabilitados=state.adicionalesHabilitados=false;
  state.categoriaAbierta='';state.categoryVisibleLimit=18;
  for(const id of ['ukiPriceList','ukiPromosListaResumen','ukiCategoriesList','ukiCategoriaAsignaciones']){
@@ -234,12 +234,16 @@ function showTab(){
 // Fotos optimizadas: el mismo menú de Uki, sin servicios adicionales.
 function photoUrl(sku,chosen=state.branch){return PHOTO_API+'?branch='+encodeURIComponent(chosen)+'&sku='+encodeURIComponent(sku);}
 async function loadPhotos(chosen,accept=()=>chosen===branch()&&chosen===state.branch){
+ if(!accept())return false;
+ state.photosReady=false;
  try{
   const response=await fetch(PHOTO_API+'?branch='+encodeURIComponent(chosen),{cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(10000)});
-  if(!response.ok)return;
-  const json=await response.json();if(!json.ok||json.branch!==chosen||!Array.isArray(json.items))return;
-  if(accept())state.photos=Object.fromEntries(json.items.map(x=>[x.sku,x]));
- }catch{/* Un servicio de fotos desconectado no bloquea precios, ingredientes ni ventas. */}
+  if(!response.ok)return false;
+  const json=await response.json();if(!json.ok||json.branch!==chosen||!Array.isArray(json.items))return false;
+  if(!accept())return false;
+  state.photos=Object.fromEntries(json.items.map(x=>[x.sku,x]));
+  state.photosReady=true;return true;
+ }catch{return false;/* No borrar la lista confirmada ni bloquear precios o ventas. */}
 }
 function reduceImage(file){
  if(!file||!/^image\//.test(file.type)||file.size>15*1024*1024)return Promise.reject(Error('Elige una fotografía de hasta 15 MB.'));
@@ -271,6 +275,7 @@ function photoControls(price){
  wrap.style.cssText='width:100%;border:1px solid #ead6c4;border-radius:11px;padding:10px;margin-top:6px';
  const title=document.createElement('summary');title.textContent='📷 Foto · Ver o cambiar';wrap.append(title);
  const current=state.photos[price.sku];
+ if(!state.photosReady){const note=document.createElement('p');note.className='mini-help';note.textContent='No pudimos confirmar las fotos de esta sucursal. Esta consulta no elimina fotos. Actualiza precios antes de cargar o quitar una foto.';wrap.append(note);return wrap;}
  if(current){
   const img=document.createElement('img');img.src=photoUrl(price.sku)+'&v='+Number(current.version);img.alt='Foto de '+price.name;
   img.style.cssText='display:block;width:125px;height:90px;object-fit:cover;border-radius:10px;margin:8px 0';wrap.append(img);
@@ -279,15 +284,15 @@ function photoControls(price){
  file.style.cssText='margin:7px 0';file.setAttribute('aria-label','Elegir foto de '+price.name);
  const upload=document.createElement('button');upload.type='button';upload.className='sm ok';upload.textContent=current?'Cambiar foto':'Cargar foto';
  upload.onclick=async()=>{
-  if(state.busy||!catalogCardCurrent(chosen,wrap))return;
+  if(state.busy||!state.photosReady||!catalogCardCurrent(chosen,wrap))return;
   if(!file.files?.length){info('ukiPriceMessage','Primero selecciona una fotografía desde tu iPhone.');return;}
   state.busy=true;upload.disabled=true;info('ukiPriceMessage','Reduciendo y guardando foto de '+price.name+'…');
   try{
    const pic=await reduceImage(file.files[0]);
    if(!catalogCardCurrent(chosen,wrap))throw Error('Cambiaste de sucursal. Abre nuevamente el producto.');
    await request(PHOTO_API,'subir',{sku:price.sku,expected_version:Number(current?.version||0),...pic},chosen);
-   state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();
-   if(chosen===branch())info('ukiPriceMessage','✓ Fotografía guardada para '+price.name+'.');
+   state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;const confirmed=await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();
+   if(chosen===branch())info('ukiPriceMessage',confirmed?'✓ Fotografía guardada para '+price.name+'.':'El servidor guardó la foto; no se pudo actualizar la lista. Pulsa Actualizar precios antes de repetir.');
   }catch(e){info('ukiPriceMessage','La foto no se cambió: '+String(e.message));}
   finally{state.busy=false;upload.disabled=false;}
  };
@@ -295,11 +300,11 @@ function photoControls(price){
  if(current){
   const remove=document.createElement('button');remove.type='button';remove.className='sm';remove.style.marginLeft='6px';remove.textContent='Quitar foto';
   remove.onclick=async()=>{
-   if(state.busy||!catalogCardCurrent(chosen,wrap)||!window.confirm('¿Quitar la foto de «'+price.name+'»? La promoción y sus ventas no se eliminan.'))return;
+   if(state.busy||!state.photosReady||!catalogCardCurrent(chosen,wrap)||!window.confirm('¿Quitar la foto de «'+price.name+'»? La promoción y sus ventas no se eliminan.'))return;
    state.busy=true;remove.disabled=true;
    try{
     await request(PHOTO_API,'quitar',{sku:price.sku,expected_version:Number(current.version)},chosen);
-    state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();info('ukiPriceMessage','✓ Foto quitada. La promoción sigue disponible.');
+    state.busy=false;if(!catalogCardCurrent(chosen,wrap))return;const confirmed=await loadPhotos(chosen);if(chosen!==branch()||chosen!==state.branch)return;renderPrices();info('ukiPriceMessage',confirmed?'✓ Foto quitada. La promoción sigue disponible.':'El servidor confirmó el cambio; no se pudo actualizar la lista. Pulsa Actualizar precios.');
    }catch(e){info('ukiPriceMessage','No se quitó la foto: '+String(e.message));}
    finally{state.busy=false;remove.disabled=false;}
   };wrap.append(remove);
@@ -1111,7 +1116,7 @@ async function loadPrices(force=false){
   const data=await request(API,'listar',{},selected);
   if(!current())return;
   if(data.branch!==selected||!Array.isArray(data.items))throw Error('No se confirmó la sucursal solicitada.');
-  await loadPhotos(selected,current);
+  const photosConfirmed=await loadPhotos(selected,current);
   if(!current())return;
   state.items=data.items;
   state.promocionesHabilitadas=data.promocionesHabilitadas===true;
@@ -1124,7 +1129,7 @@ async function loadPrices(force=false){
   for(const id of ['ukiPriceCreate','ukiPromoCreate','ukiCategoryCreate']){const b=$(id);if(b)b.disabled=false;}
   renderPrices();renderPromoResumen();
   info('ukiPriceMessage','✓ '+state.items.length+' productos y precios de esta sucursal.'+
-   (state.promocionesHabilitadas?' Promociones dinámicas disponibles.':' Las promociones nuevas estarán disponibles tras la publicación conjunta.'));
+   (state.promocionesHabilitadas?' Promociones dinámicas disponibles.':' Las promociones nuevas estarán disponibles tras la publicación conjunta.')+(photosConfirmed?'':' No se pudo confirmar las fotos; actualiza precios antes de editarlas.'));
  }catch(e){if(!current())return;invalidateCatalog(selected);
   info('ukiPriceMessage','No se pudo consultar: '+String(e.message));return;}
  if(!current())return;
