@@ -1,0 +1,22 @@
+name: Guardia de publicación
+on:
+  push:
+    branches: ['main', 'release/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  estabilidad:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar dependencias sin secretos
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verificar archivos y pruebas
+        run: node scripts/guardia-publicacion.cjs

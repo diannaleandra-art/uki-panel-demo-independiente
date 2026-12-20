@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "component": "paneluki",
+  "referenceCommit": "fa0cbee9d760382429dfca39898c410e278fc05c",
+  "vercel": {
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "rewrites": [
+      {
+        "source": "/api/uki-tarifa-uki",
+        "destination": "https://uki-sushi-pedidos.vercel.app/api/route"
+      },
+      {
+        "source": "/api/uki-tarifa-romo",
+        "destination": "https://romos-sushi-serena.vercel.app/api/route"
+      },
+      {
+        "source": "/__/auth/:path*",
+        "destination": "https://uki-panel-f4909.firebaseapp.com/__/auth/:path*"
+      },
+      {
+        "source": "/__/firebase/init.json",
+        "destination": "https://uki-panel-f4909.firebaseapp.com/__/firebase/init.json"
+      }
+    ],
+    "headers": [
+      {
+        "source": "/api/uki-resolver-ubicacion",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          },
+          {
+            "key": "Vary",
+            "value": "Origin"
+          }
+        ]
+      },
+      {
+        "source": "/api/uki-tarifa-uki",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          },
+          {
+            "key": "Vary",
+            "value": "Origin"
+          }
+        ]
+      },
+      {
+        "source": "/api/uki-tarifa-romo",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          },
+          {
+            "key": "Vary",
+            "value": "Origin"
+          }
+        ]
+      },
+      {
+        "source": "/uki-factura-interfaz-live.mjs",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          }
+        ]
+      },
+      {
+        "source": "/uki-factura-lectura-live.mjs",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          }
+        ]
+      },
+      {
+        "source": "/uki-factura-foto-v2.mjs",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          }
+        ]
+      }
+    ],
+    "git": {
+      "deploymentEnabled": {
+        "qa/avisos-duenos-uki-20261129": false,
+        "preparacion/romo-firebase-en-uki-20261202": false,
+        "preparacion/romo-gestion-en-uki-20261202": false,
+        "preparacion/romo-medios-aviso-20261202": false,
+        "preparacion/regalos-cocina-y-liquidacion-20261207": false
+      }
+    }
+  },
+  "protected": {
+    "api/mi-administracion-live.js": "5a1390a74ea3856b90f148908bb265f567773fe4",
+    "api/uki-carta-fotos-live.js": "eb9fa2e53414a47c9dd3311843827c80a377cd66",
+    "api/uki-carta-precios-live.js": "1f296c1258e8916ec1d801ae584ef3d54bc1b7c2",
+    "api/uki-duenos-cierres-live.js": "866050cd67b7f23876c06f2db8d3eeaeeb1edeea",
+    "api/uki-ingredientes-armado-live.js": "21a3f8560e68e036ce1beb5fedbc3614a816651d",
+    "api/uki-resolver-ubicacion.js": "469b119cd9d27b4c63fd17a5e5d2f2340f059d78",
+    "api/ventas-fondo-aparte.js": "ec4b2e24bbd6334dbe0d8af96011a155bb966067",
+    "firebase/uki-archivo-agenda.js": "674c23d33a66147ec312f80a6798f637a8df8454",
+    "firebase/uki-archivo-mensual-core.js": "d9d24fd6e9f7c609ba8970b06530ed366770b99e",
+    "firebase/uki-archivo-mensual-panel.js": "01c0352fe70db5bfa581276c12cd167fdf600a22",
+    "firebase/uki-armado-ingredientes-admin.js": "47a0610c29083136690a5fe40080fd2c85d05f60",
+    "firebase/uki-caja-acumulada-admin.js": "e07b28f89cacb352efee63742373b55bcd9194f1",
+    "firebase/uki-caja-acumulada-exportar.js": "fe8673f489ce2dd3ffa0b7d98b418445206fb7b0",
+    "firebase/uki-carta-precios-admin.js": "f6105eb65c6199af21eb0aaf4b3d15bc73ef0c1e",
+    "firebase/uki-carta-refresco-silencioso.js": "58f8f9cea2d0d7b08084529bb014839f33515416",
+    "firebase/uki-carta-remotas-panel.js": "8bba9cd0acbe1b6043360247535451869d1da166",
+    "firebase/uki-cierre-detallado.js": "af16d1bcae185309572496333b3de4ae6728b6b8",
+    "firebase/uki-cierre-nube-v1.mjs": "9c0116770467efe246b6c6eff9d9a8bc2cde26d3",
+    "firebase/uki-cifrado-bloques.js": "6f72e956bbbba961e027b530ec99bc6716e22658",
+    "firebase/uki-cocina-delivery.js": "11a37a4b52aacfe652b19534227abf82792813d8",
+    "firebase/uki-config-editor-v1.js": "ecefcbe3e0851bf808a04be980d0a5187a0fd9a4",
+    "firebase/uki-continuidad-operativa.js": "bd542093f5475501fc916b473e4ea7f55626f5a6",
+    "firebase/uki-control-turnos.js": "b8079d97dc18e5d54e3877b8226b1f6ac10c24a3",
+    "firebase/uki-cotizar-delivery.js": "a279dbee02055c29c07c13a0ca45290ce64dbf13",
+    "firebase/uki-disponibilidad-admin.js": "0d9dafd7cb1c18ebe44f5503ed816fea1cef2921",
+    "firebase/uki-duenos-cierre-publicador-live.mjs": "0c7f0370882f05bc64fd41348fb302e72d0be06f",
+    "firebase/uki-estado-guardado-pedido.js": "52739df0a940fc8f26ee34c244a2fe7accb3bbee",
+    "firebase/uki-factura-inventario-admin-panel.js": "3873a2c3647a353efb84971d4143cea239775b32",
+    "firebase/uki-impresion-cocina.js": "3da6310e2ecdad6d9a534cc3e4974b01a793eb5d",
+    "firebase/uki-inventario-admin-embebido.js": "a53ae4ea3c46720c1654bf091d84dbd5432a88c9",
+    "firebase/uki-inventario-exportar.js": "92719eab209c6cd8754851790f5b513c0f3dd231",
+    "firebase/uki-inventario-historial-admin.js": "8b2ad0dead7e678bfc4d847938921cf947e5aac0",
+    "firebase/uki-la-serena-bandeja.js": "2afc77e19161e6cfe6d6778e993afe95daeb9a1f",
+    "firebase/uki-la-serena-contexto.js": "3fe3d557674bb303c396232019519ab372632771",
+    "firebase/uki-la-serena-google.mjs": "9372096e29c46054346f168fbdf4885e7bec3163",
+    "firebase/uki-liquidacion-repartidor.js": "4a77bd0b765f62bca61e186abe38e3875cae8660",
+    "firebase/uki-mesas-dispositivo-live.js": "f9023168057e4ffed1a27f038de1704d5c743ca4",
+    "firebase/uki-metricas-carta-v1.js": "7699f55f148ca79687bc03743925262e26533a45",
+    "firebase/uki-particion-local.js": "d341c769fb03ec5f721a8f9cfe806106b317c5a3",
+    "firebase/uki-recepcion-manual-panel.js": "34b98947c5d099e3b29e91510fcf6308fe1ada9d",
+    "firebase/uki-regalos-cocina-v1.js": "f1d9ab2247bbbee8b1e24dcf63c0e3dbb05906a5",
+    "firebase/uki-regalos-consumo-v1.js": "23203e25cde4a483c6c6f32515b4257431c23e9c",
+    "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
+    "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
+    "firebase/uki-retiro-rapido.js": "2acd806bab5893048767ef8c5763f7f0d1d7ccaf",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "04310f57aeb87b77f1defb9db1cdafaf41f77982",
+    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "eba17bee0b45ff826e03072ef3598afaa0edf324",
+    "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
+    "firebase/uki-sushi-local.html": "66fcb0cbe62695cd0a96d6e003f8aa005991e950",
+    "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
+    "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
+    "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
+    "lib/uki-categorias-descuentos-v1.cjs": "a6c15901245156b69009511391c5ee9573333d85",
+    "lib/uki-inventario-db-live.cjs": "8e83163074f6b656b0fa4b8e048ac50df3f31fba",
+    "lib/uki-promo-armado-original-v1.cjs": "1057f1aeb2fa62602dc430e772cc8ea1026bbb85",
+    "tests/avisos-duenos-v1.test.cjs": "905511ffc33d9863da8a791839f95f20a1147ee8",
+    "tests/costeo-regresion-v1.test.cjs": "0fd8e8d9777018a455608f3f8b086d30e68f5d3c",
+    "tests/inventario-bodegas-compartidas-v1.test.cjs": "e0552acb2d5e7e8a364d7fd45e42d122daed544c",
+    "tests/inventario-conciliacion-diaria-v1.test.cjs": "6f769dfa9a368c5807acb40635978bfe7d590ef3",
+    "tests/inventario-live.test.cjs": "cab546f89db18e115fb5cdd3038c984656d86ba4",
+    "tests/inventario-periodo-fisico-v1.test.cjs": "c993373e46c08375d23b62cc7c09897bd4d00028",
+    "tests/inventario-sync-concurrencia-v1.test.cjs": "5f14b72b0bb06ebba583b2c0289b31ceba8084cd",
+    "tests/mi-administracion-actividad-v1.test.cjs": "f15c4d76ad4a9091018fd6cf190e0263b4ea3629",
+    "tests/mi-administracion-informes.test.cjs": "0c4a28abfb7fb0ad2bd6dbeebf5d3ba013cddead",
+    "tests/mi-administracion-operacion-v1.test.cjs": "022b85a89573c2e1e59667940ae4ddc62109c69d",
+    "tests/mi-administracion-pasos-v1.test.cjs": "cb4c00595cdc07035817b3f117dc59eb0d057c93",
+    "tests/mi-administracion-planilla.test.cjs": "89f27cf1557db25851c77b6543c829d8d24f196e",
+    "tests/mi-administracion-recepciones-turno-v1.test.cjs": "7f60420a1512dce833c4650ee65bef5d281a09e2",
+    "tests/resumen-turno-proyeccion-v1.test.cjs": "34229e457d619e2d8fece4a1c7e56e94c7c43f97",
+    "tests/seleccion-y-producto-manual-visible-20261122.test.cjs": "029c05d4b3d5de6434c51d9c75a817d156d9ad64",
+    "tests/uki-cotizar-delivery.test.cjs": "601c2249bbf8b96463dc5be9ee741f4ac4f1d359",
+    "tests/uki-dia-fecha-caja-acumulada-20261122.test.cjs": "e690927ff2eb09b19b4b7c1b9391ce331fe84a3d",
+    "tests/uki-estado-guardado-pedido.test.cjs": "0afe3b2b683dc733ee7c920e90f99e5959b7a504",
+    "tests/uki-facturas-ambos-paneles.test.cjs": "3ce09955baa1e9d56fb26c20272fd1ff2d884475",
+    "tests/uki-impresion-cocina.test.cjs": "43975a825ad9ca7a286e22590f6bad787b078e68",
+    "tests/uki-inventario-informe-ordenado.test.cjs": "1c7ea34d2190c33c2384b9588301bc801dba6943",
+    "tests/uki-recepcion-manual-panel.test.cjs": "2f3cc9a156b833af33a9a78314be373b3778f312",
+    "tests/uki-retiro-sin-abono-20261126.test.cjs": "795cb08638f6e0d228981b06abe9f2a2be5afeb6",
+    "tests/uki-seleccion-visible-historial-20261122.test.cjs": "bcb86821346eda6ee00e790cc2223db4c1026cbe",
+    "tests/uki-transferencia-contingencia.test.mjs": "433bf51372a6be6d37f73facc397850bd3e422f0"
+  },
+  "tests": [
+    "tests/resumen-turno-proyeccion-v1.test.cjs",
+    "tests/uki-estado-guardado-pedido.test.cjs",
+    "tests/uki-recepcion-manual-panel.test.cjs",
+    "tests/inventario-live.test.cjs",
+    "tests/mi-administracion-informes.test.cjs",
+    "tests/mi-administracion-planilla.test.cjs",
+    "tests/mi-administracion-operacion-v1.test.cjs",
+    "tests/mi-administracion-actividad-v1.test.cjs",
+    "tests/mi-administracion-recepciones-turno-v1.test.cjs",
+    "tests/mi-administracion-pasos-v1.test.cjs",
+    "tests/uki-facturas-ambos-paneles.test.cjs",
+    "tests/uki-inventario-informe-ordenado.test.cjs",
+    "tests/costeo-regresion-v1.test.cjs",
+    "tests/seleccion-y-producto-manual-visible-20261122.test.cjs",
+    "tests/uki-seleccion-visible-historial-20261122.test.cjs",
+    "tests/uki-dia-fecha-caja-acumulada-20261122.test.cjs",
+    "tests/inventario-conciliacion-diaria-v1.test.cjs",
+    "tests/inventario-periodo-fisico-v1.test.cjs",
+    "tests/inventario-sync-concurrencia-v1.test.cjs",
+    "tests/inventario-bodegas-compartidas-v1.test.cjs",
+    "tests/uki-retiro-sin-abono-20261126.test.cjs",
+    "tests/avisos-duenos-v1.test.cjs",
+    "tests/uki-transferencia-contingencia.test.mjs",
+    "tests/uki-cotizar-delivery.test.cjs",
+    "tests/uki-impresion-cocina.test.cjs"
+  ]
+}

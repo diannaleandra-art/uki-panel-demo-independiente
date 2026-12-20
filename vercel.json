@@ -94,5 +94,6 @@
       "preparacion/romo-medios-aviso-20261202": false,
       "preparacion/regalos-cocina-y-liquidacion-20261207": false
     }
-  }
+  },
+  "buildCommand": "node scripts/guardia-publicacion.cjs"
 }
