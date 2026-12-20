@@ -6,7 +6,7 @@ test('usa el endpoint de la marca y solo una respuesta con tarifa confirmada',()
  a.deepEqual(resultOf({status:'priced',km:4.5,fee:3050}),{status:'priced',km:4.5,fee:3050});
  a.equal(resultOf({status:'unavailable',fee:1000}).status,'error');
  a.equal(resultOf({status:'priced',km:10,fee:1000}).status,'error');
- a.equal(resultOf({status:'outside',km:10,fee:null}).status,'outside');
+ a.deepEqual(resultOf({status:'outside',km:10,fee:null}),{status:'priced',km:10,fee:4400});
  a.equal(resultOf({status:'priced',km:1,fee:null}).status,'error');
 });
 test('busca direcciones de Chile, en la zona de servicio, sin datos ajenos',()=>{
@@ -16,7 +16,7 @@ test('busca direcciones de Chile, en la zona de servicio, sin datos ajenos',()=>
 });
 
 test('Regimiento no puede elegir otras marcas; Serena compartida sí',()=>{a.equal(permiteMarca('arica',true),false);a.equal(permiteMarca('serena',true),true);a.equal(permiteMarca('serena',false),false);a.equal(cartaURL('romo'),'https://romos-sushi-serena.vercel.app/');a.equal(cartaURL('uki'),'https://uki-sushi-pedidos.vercel.app/');});
-test('Romo y Uki consultan solo sobre 9 km',()=>{for(const marca of ['romo','uki']){a.equal(resultOf({status:'outside',km:9.5,fee:null},marca).status,'outside');a.equal(resultOf({status:'outside',km:8.5,fee:null},marca).status,'error');a.equal(resultOf({status:'priced',km:8.5,fee:4100},marca).status,'priced');a.equal(resultOf({status:'priced',km:9.5,fee:4100},marca).status,'error');}});
+test('Romo y Uki continúan la tarifa interna hasta 14 km, sin aceptar respuestas inconsistentes',()=>{for(const marca of ['romo','uki']){for(const [km,fee] of [[9.01,4300],[9.5,4300],[10,4400],[11,4600],[12,4800],[13,5000],[14,5200]])a.deepEqual(resultOf({status:'outside',km,fee:null},marca),{status:'priced',km,fee});a.equal(resultOf({status:'outside',km:14.01,fee:null},marca).status,'outside');a.equal(resultOf({status:'outside',km:8.5,fee:null},marca).status,'error');a.equal(resultOf({status:'outside',km:10,fee:3000},marca).status,'error');a.equal(resultOf({status:'priced',km:8.5,fee:4100},marca).status,'priced');a.equal(resultOf({status:'priced',km:9.5,fee:4100},marca).status,'error');}});
 
 test('ubicaciones compartidas y coordenadas, sin requerir dirección escrita',()=>{
  const p={lat:-29.948,lng:-71.269};

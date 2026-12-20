@@ -6,7 +6,10 @@ const origins={arica:{lat:-29.9495625,lng:-71.269984375},serena:{lat:-29.9154375
 const routePath=marca=>'https://uki-sushi-inventario.vercel.app/api/uki-tarifa-'+(marca==='romo'?'romo':'uki');
 const cartaURL=marca=>marca==='romo'?'https://romos-sushi-serena.vercel.app/':'https://uki-sushi-pedidos.vercel.app/';
 const permiteMarca=(branch,eleccion)=>branch==='serena'&&eleccion===true;
-const limite=()=>9;
+const limite=()=>14;
+const limiteCarta=9;
+// Sólo el cotizador interno: continúa la fórmula de la carta tras 9 km.
+function tarifaExtendida(km){const raw=2750+(km-4.5)*200+50+200;return Math.max(1000,Math.ceil((raw-0.000001)/100)*100)+300;}
 
 // Acepta el enlace de ubicación compartido y coordenadas en un mensaje de WhatsApp.
 function locationURL(value){
@@ -42,7 +45,7 @@ const inRouteArea=p=>!!p&&p.lat>=-30.4&&p.lat<=-29.45&&p.lng>=-71.85&&p.lng<=-70
 
 function addressResults(data){return (data?.features||[]).flatMap(f=>{const p=f.properties||{},c=f.geometry?.coordinates;if(!Array.isArray(c)||!Number.isFinite(c[0])||!Number.isFinite(c[1])||p.countrycode?.toUpperCase()!=='CL'||c[1]<-30.3||c[1]>-29.5||c[0]<-71.7||c[0]>-70.8)return [];const street=[p.street||p.name,p.housenumber].filter(Boolean).join(' '),label=[street,p.locality||p.district,p.city].filter(Boolean).join(', ');return label?[{lat:c[1],lng:c[0],label,exact:!!p.housenumber}]:[]})}
 function searchURL(address){const u=new URL('https://photon.komoot.io/api/');u.search=new URLSearchParams({q:address,lat:'-29.94',lon:'-71.27',bbox:'-71.7,-30.3,-70.8,-29.5',limit:'5'});return u.href}
-function resultOf(body,marca='uki'){const max=limite(marca);if(body?.status==='outside'&&Number.isFinite(body.km)&&body.km>max)return {status:'outside',km:body.km};if(body?.status==='priced'&&Number.isFinite(body.km)&&body.km>=0&&body.km<=max&&Number.isSafeInteger(body.fee)&&body.fee>0&&body.fee<10000)return {status:'priced',km:body.km,fee:body.fee};return {status:'error'}}
+function resultOf(body,marca='uki'){const max=limite(marca);if(body?.status==='outside'&&body.fee===null&&Number.isFinite(body.km)&&body.km>limiteCarta){if(body.km>max)return {status:'outside',km:body.km};return {status:'priced',km:body.km,fee:tarifaExtendida(body.km)}}if(body?.status==='priced'&&Number.isFinite(body.km)&&body.km>=0&&body.km<=limiteCarta&&Number.isSafeInteger(body.fee)&&body.fee>0&&body.fee<10000)return {status:'priced',km:body.km,fee:body.fee};return {status:'error'}}
 if(typeof module==='object'&&module.exports){module.exports={addressResults,searchURL,routePath,resultOf,cartaURL,permiteMarca,locationPoint,shortMapsURL,inRouteArea};return}
 let leaflet;
 function loadMap(){
