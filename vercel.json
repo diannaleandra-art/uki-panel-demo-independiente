@@ -1,8 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node --test tests/romo-catalogo-lectura-release-v51.test.cjs tests/romo-gestion-catalogo-v52.test.cjs tests/romo-carta-administracion-qa.test.cjs tests/romo-carta-publicacion-publica-photo.test.cjs tests/romo-promociones-publicadas-carta.test.cjs",
+  "buildCommand": "node --test tests/romo-catalogo-lectura-release-v51.test.cjs tests/romo-gestion-catalogo-v52.test.cjs tests/romo-carta-administracion-qa.test.cjs tests/romo-carta-publicacion-publica-photo.test.cjs tests/romo-promociones-publicadas-carta.test.cjs tests/romo-recepcion-release-v56.test.mjs",
   "functions": {
-    "api/romo-bandeja-eventos.js": {"maxDuration": 300}
+    "api/romo-bandeja-eventos.js": {
+      "maxDuration": 300
+    }
   },
   "rewrites": [
     {
@@ -18,10 +20,22 @@
     {
       "source": "/romo-panel-qa/carta-en-la-serena.html",
       "headers": [
-        {"key": "Content-Security-Policy", "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"},
-        {"key": "Cache-Control", "value": "no-store"},
-        {"key": "Referrer-Policy", "value": "no-referrer"},
-        {"key": "X-Content-Type-Options", "value": "nosniff"}
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
       ]
     },
     {
@@ -91,4 +105,3 @@
     }
   }
 }
-
