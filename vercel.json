@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node --test tests/romo-catalogo-lectura-release-v51.test.cjs tests/romo-gestion-catalogo-v52.test.cjs tests/romo-carta-administracion-qa.test.cjs tests/romo-carta-publicacion-publica-photo.test.cjs tests/romo-promociones-publicadas-carta.test.cjs tests/romo-recepcion-release-v56.test.mjs",
+  "buildCommand": "npm run test:recepcion-release-v56",
   "functions": {
     "api/romo-bandeja-eventos.js": {
       "maxDuration": 300
