@@ -33,9 +33,11 @@ test('Nuevos controles conservan sintaxis válida',()=>{
  assert.ok(main);
  assert.doesNotThrow(()=>new vm.Script(main[2]));
 });
-test('Pendientes de turnos antiguos se consultan solo en Historial, sin alterar datos',()=>{
+test('Pendientes antiguos de Uki en Historial y Romo en bloque separado, sin alterar datos',()=>{
  const pedidos=cut('function vPedidos(){','let pedidoExpandido=null;');
- assert.doesNotMatch(pedidos,/Pendientes de turnos anteriores/);
+ assert.doesNotMatch(pedidos,/Pendientes de turnos anteriores(?! · Romo)/);
+ assert.match(pedidos,/romoAnteriores\.length\?'<details class="card"><summary>Pendientes de turnos anteriores · Romo/);
+ assert.match(pedidos,/Estos pedidos no pertenecen al turno que estás viendo/);
  const history=cut("let ukiPendientesHistoricosDia='';",'function vHistorialCompacto(){');
  const rows=Array.from({length:301},(_,i)=>({id:i+1,fechaISO:'2026-11-10',pagado:false,estado:'Pendiente',esPremio:false}));
  const ctx={S:{suc:'Uki Regimiento Arica'},pedidosSuc:()=>rows,esDelPeriodo:()=>false,

@@ -179,7 +179,7 @@
     "tests/uki-inventario-informe-ordenado.test.cjs": "1c7ea34d2190c33c2384b9588301bc801dba6943",
     "tests/uki-recepcion-manual-panel.test.cjs": "2f3cc9a156b833af33a9a78314be373b3778f312",
     "tests/uki-retiro-sin-abono-20261126.test.cjs": "795cb08638f6e0d228981b06abe9f2a2be5afeb6",
-    "tests/uki-seleccion-visible-historial-20261122.test.cjs": "bcb86821346eda6ee00e790cc2223db4c1026cbe",
+    "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
     "tests/uki-transferencia-contingencia.test.mjs": "433bf51372a6be6d37f73facc397850bd3e422f0"
   },
   "tests": [
