@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "component": "bridge",
+  "referenceCommit": "a688c2d84987c4994c1bc51871825c9c45751823",
+  "vercel": {
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "functions": {
+      "api/romo-bandeja-eventos.js": {
+        "maxDuration": 300
+      }
+    },
+    "rewrites": [
+      {
+        "source": "/__/auth/:path*",
+        "destination": "https://uki-panel-f4909.firebaseapp.com/__/auth/:path*"
+      },
+      {
+        "source": "/__/firebase/init.json",
+        "destination": "https://uki-panel-f4909.firebaseapp.com/__/firebase/init.json"
+      }
+    ],
+    "headers": [
+      {
+        "source": "/romo-panel-qa/carta-en-la-serena.html",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          }
+        ]
+      },
+      {
+        "source": "/romo-firebase/cierre-compartido.html",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors https://diannaleandra-art.github.io https://romos-sushi-panel.vercel.app"
+          }
+        ]
+      },
+      {
+        "source": "/uki-factura-interfaz-live.mjs",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          }
+        ]
+      },
+      {
+        "source": "/uki-factura-lectura-live.mjs",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://diannaleandra-art.github.io"
+          }
+        ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+        "permanent": false
+      },
+      {
+        "source": "/romo-panel-qa",
+        "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+        "permanent": false
+      },
+      {
+        "source": "/romo-panel-qa/",
+        "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+        "permanent": false
+      },
+      {
+        "source": "/romo-panel-qa/index",
+        "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+        "permanent": false
+      },
+      {
+        "source": "/romo-panel-qa/index.html",
+        "destination": "https://diannaleandra-art.github.io/uki-panel-demo-independiente/firebase/uki-sushi-local.html?sucursal=la-serena",
+        "permanent": false
+      }
+    ],
+    "git": {
+      "deploymentEnabled": {
+        "release/romos-panel-v816": false,
+        "qa/romos-panel-v816": false,
+        "qa/avisos-duenos-romo-20261129": false,
+        "preparacion/romo-en-uki-receptor-20261201": false,
+        "preparacion/romo-firebase-migracion-20261201": false,
+        "preparacion/romo-gestion-receptor-20261202": false,
+        "preparacion/romo-medios-receptor-20261202": false
+      }
+    }
+  },
+  "protected": {
+    "api/romo-bandeja-eventos.js": "b25a3a929a6cb67a3b06273f8d6157644bc4daaf",
+    "api/romo-carta-administracion-qa.js": "27b5ff8d63965a0214bf608588b571ed88c61485",
+    "api/romo-carta-cambios-publicos-qa.js": "5004e6b8bcffa43990d24fb6f90924837a99cb49",
+    "api/romo-carta-ediciones-seguras-qa.js": "0231382e2e4189e0d64ad8a69ac2fed094861012",
+    "api/romo-carta-foto-publica-qa.js": "abe2d74084619a4a566b00989e593357c7a92275",
+    "api/romo-carta-fotos-qa.js": "c7cfcfdcc1ea22efe98bf4582ab5b59a7aa1fdba",
+    "api/romo-foto-promocion-publica-qa.js": "ef6e2794b39e8d4a2b1904e04e29b65b69aaf785",
+    "api/romo-promociones-publicas-qa.js": "8798953db94480f95a0ea4f4aa5fa9bf89915f4b",
+    "api/romo-solicitudes-carta-qa.js": "949fecb24b22a99fde838fee20ac6bd38a999ae7",
+    "lib/romo-bandeja-eventos.mjs": "915507e0135d4d3b5a120ee6bb8fd0f4922217a2",
+    "lib/romo-caja-unica-uki.mjs": "e3c9151eccd3b86f226b290472d1c976222ca43d",
+    "lib/romo-carta-administracion-qa.cjs": "4cbc4abfde71ff0b0db7e7d69209a50c9c299b21",
+    "lib/romo-carta-ediciones-seguras-qa.mjs": "7d5bab29adc89276dca89dafeece1a0de43eebb5",
+    "lib/romo-cotizacion-servidor-qa.mjs": "b47c94666f980e32e0e0ca210d02dc3c9adbd608",
+    "lib/romo-entorno-gestion.cjs": "38e722ad6df0300e420b75fc22a7514e6f498b1b",
+    "lib/romo-entorno-panel.cjs": "10bf78dce0b9ac37fd3b26199a924a32f73de328",
+    "lib/romo-eventos-credencial.cjs": "f71362b9630f62d548dae15b7b8f409585a3de69",
+    "lib/romo-identidad-servidor-qa.mjs": "a3fc0fa699ebd857ad70a91d9323829b2226e48b",
+    "lib/romo-ingredientes-publicacion.cjs": "ad2d50c659b700c65a9ca9d4e59dc4de5e3e39fe",
+    "lib/romo-oidc-s2s-qa.cjs": "f305bc0a6c46dd3eb31b396f2ae6bd9dd5b0dc1e",
+    "lib/romo-origen-seguro-qa.cjs": "1c7b0cb87b80d9dec09c7310db93acbf6d7e637b",
+    "lib/romo-scope-operativo-qa.mjs": "db5d82b282bc9412effb8862391bb1cc31bdfe73",
+    "public/romo-panel-qa/carta-en-la-serena.html": "2ae2efba6effed71524499fc7e71c50c9bc2a646",
+    "tests/costeo-regresion-v1.test.cjs": "0fd8e8d9777018a455608f3f8b086d30e68f5d3c",
+    "tests/inventario-conciliacion-diaria-v1.test.cjs": "6f769dfa9a368c5807acb40635978bfe7d590ef3",
+    "tests/inventario-live.test.cjs": "35df3aa04af56429f178c5c992c69749667ccb5b",
+    "tests/inventario-periodo-fisico-v1.test.cjs": "c993373e46c08375d23b62cc7c09897bd4d00028",
+    "tests/inventario-sync-concurrencia-v1.test.cjs": "5f14b72b0bb06ebba583b2c0289b31ceba8084cd",
+    "tests/mi-administracion-informes.test.cjs": "0c4a28abfb7fb0ad2bd6dbeebf5d3ba013cddead",
+    "tests/resumen-turno-proyeccion-v1.test.cjs": "34229e457d619e2d8fece4a1c7e56e94c7c43f97",
+    "tests/romo-carta-administracion-qa.test.cjs": "bf966e2c4734375e0160f247f60d7afbfa931047",
+    "tests/romo-carta-publicacion-publica-photo.test.cjs": "96649ff97d1b01eb3d7624200fdb379cbbeeac43",
+    "tests/romo-catalogo-lectura-release-v51.test.cjs": "5b1ec6e1ee13d51b1c066553b62683e3367f7991",
+    "tests/romo-dia-fecha-caja-acumulada-20261122.test.cjs": "54e28cba54890e1e144143fd5d2fd75ae61ffe9b",
+    "tests/romo-gestion-catalogo-v52.test.cjs": "c349384f265f333c98f64cbd28b5c2bf50036817",
+    "tests/romo-promociones-publicadas-carta.test.cjs": "d285f1a04bac8be51c624ac9cd56aa336704ead4",
+    "tests/romo-recepcion-manual-panel.test.cjs": "a7365ab021c3f81c989dd2ceb3d913c235bd496f",
+    "tests/romo-recepcion-release-v56.test.mjs": "34d519fcb1354ef3f73eee557de314fe5cc3265e",
+    "tests/romo-seguimiento-transferencia-v1.test.cjs": "9d233712c7691fcabbca57f2a16f981cb9b03b31",
+    "tests/romo-seleccion-visible-20261122.test.cjs": "9fb08f4b47a7900aba0cfd5cc1e42a9c5b9eac15",
+    "tests/seguimiento-guardado-central-romo-qa.test.cjs": "ef6d6397d1dce5bc413cc90919886ddd19bac86d",
+    "tests/seguimiento-romo-operativo-v1.test.cjs": "56a005bd893dc9276f292f2be0b41353bf37a31b",
+    "tests/seguimiento-tres-sucursales-v1.test.cjs": "a7179b2e2dda033693cdc159fc9aceb23c8fd1ae",
+    "tests/seleccion-y-producto-manual-visible-20261122.test.cjs": "31c2a4b5e242c4467f929b6f709ec918f57bf72d",
+    "tests/uki-estado-guardado-pedido.test.cjs": "3d57f9f496fe9883eabb311eb3c3dbe08ed22584",
+    "tests/uki-facturas-ambos-paneles.test.cjs": "a575896d88532219d15fcee5b8f5f879148e1d32",
+    "tests/uki-inventario-informe-ordenado.test.cjs": "4fdd4b43fa30277d712431e74d3a3280793b2b42"
+  },
+  "tests": [
+    "tests/romo-catalogo-lectura-release-v51.test.cjs",
+    "tests/romo-gestion-catalogo-v52.test.cjs",
+    "tests/romo-carta-administracion-qa.test.cjs",
+    "tests/romo-carta-publicacion-publica-photo.test.cjs",
+    "tests/romo-promociones-publicadas-carta.test.cjs",
+    "tests/romo-recepcion-release-v56.test.mjs",
+    "tests/seguimiento-tres-sucursales-v1.test.cjs",
+    "tests/seguimiento-guardado-central-romo-qa.test.cjs",
+    "tests/seguimiento-romo-operativo-v1.test.cjs",
+    "tests/resumen-turno-proyeccion-v1.test.cjs",
+    "tests/uki-estado-guardado-pedido.test.cjs",
+    "tests/romo-recepcion-manual-panel.test.cjs",
+    "tests/inventario-live.test.cjs",
+    "tests/mi-administracion-informes.test.cjs",
+    "tests/uki-facturas-ambos-paneles.test.cjs",
+    "tests/uki-inventario-informe-ordenado.test.cjs",
+    "tests/costeo-regresion-v1.test.cjs",
+    "tests/seleccion-y-producto-manual-visible-20261122.test.cjs",
+    "tests/romo-seleccion-visible-20261122.test.cjs",
+    "tests/romo-dia-fecha-caja-acumulada-20261122.test.cjs",
+    "tests/romo-seguimiento-transferencia-v1.test.cjs",
+    "tests/inventario-conciliacion-diaria-v1.test.cjs",
+    "tests/inventario-periodo-fisico-v1.test.cjs",
+    "tests/inventario-sync-concurrencia-v1.test.cjs"
+  ]
+}

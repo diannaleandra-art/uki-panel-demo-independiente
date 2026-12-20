@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run test:recepcion-release-v56",
   "functions": {
     "api/romo-bandeja-eventos.js": {
       "maxDuration": 300
@@ -103,5 +102,6 @@
       "preparacion/romo-gestion-receptor-20261202": false,
       "preparacion/romo-medios-receptor-20261202": false
     }
-  }
+  },
+  "buildCommand": "node scripts/guardia-publicacion.cjs"
 }
