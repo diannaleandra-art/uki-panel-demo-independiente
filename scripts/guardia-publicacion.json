@@ -146,10 +146,10 @@
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
     "firebase/uki-retiro-rapido.js": "2acd806bab5893048767ef8c5763f7f0d1d7ccaf",
-    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "eb6c25a61797647ec2763636f852e8827adfee97",
-    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "382431814e2de995faeee8cd631c41124283e63e",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "ab07a63b2f4388093627bbd07e60442024075c74",
+    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "2c0d1637c187b097cf0a6d38d315374c5a3dd6aa",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "41e7a08761d2a2a2deb46eb123447122381ef5e2",
+    "firebase/uki-sushi-local.html": "5d18ebeeca19f41ec9f0a96fab89e115dc4ff9cb",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -186,7 +186,9 @@
     "api/inventario-turno-live.js": "ebd22c9a9ab82cf4880a7ef658488f23645ee3b4",
     "public/uki-factura-interfaz-live.mjs": "050707f52af56f05778258d4beee07722964ef3d",
     "public/uki-factura-lectura-live.mjs": "3e3a9a9c61901a3e6779b134dc65b0f2d8470889",
-    "public/uki-factura-foto-v2.mjs": "e6aa2bc7d91f2ffb282ebd8207db1b5604b8f6df"
+    "public/uki-factura-foto-v2.mjs": "e6aa2bc7d91f2ffb282ebd8207db1b5604b8f6df",
+    "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
+    "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -213,6 +215,8 @@
     "tests/avisos-duenos-v1.test.cjs",
     "tests/uki-transferencia-contingencia.test.mjs",
     "tests/uki-cotizar-delivery.test.cjs",
-    "tests/uki-impresion-cocina.test.cjs"
+    "tests/uki-impresion-cocina.test.cjs",
+    "tests/uki-edicion-importe-pendiente.test.cjs",
+    "tests/uki-edicion-pagada-saldo.test.mjs"
   ]
 }
