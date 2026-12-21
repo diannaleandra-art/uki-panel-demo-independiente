@@ -319,8 +319,28 @@ window.ukiQASyncDistributionBeforePayment=async function(pedido){
  const distribution=seguimientoDistribucionRealQA(pedido);
  if(!distribution)return false;
  try{
-  const result=await query('POST',{action:'confirmar_distribucion_pago',id,...distribution});
-  return result?.ok===true;
+  // Mantener la ruta vigente para todos los pedidos cuyo total no cambió.
+  try{
+   const result=await query('POST',{action:'confirmar_distribucion_pago',id,...distribution});
+   if(result?.ok===true)return true;
+  }catch{/* Consultar el pedido exacto antes de recuperar un importe editado. */}
+  const ctx=window.ukiQAGet?.(),sucursal=store(),interno=String(pedido.id??pedido.editando);
+  const anterior=ctx?.estado?.pedidos?.find(x=>x.suc===ctx.suc&&String(x.id)===interno&&
+   String(x.cartaSolicitudRemotaId||x.seguimientoSolicitudId||'')===id);
+  // Solo el pedido pendiente ya existente puede actualizar la cotización.
+  // Un error de consulta nunca autoriza un pago ni elimina un abono.
+  if(anterior?.pagado===false&&anterior.estado==='Pendiente'){
+   const remote=await query('GET',{},id);
+   if(store()!==sucursal||remote.orderId!==id||remote.pedido?.storeId!==sucursal)return false;
+   const totalAnterior=remote.totalPedido;
+   if(Number.isSafeInteger(totalAnterior)&&totalAnterior>0&&totalAnterior!==distribution.totalValidado){
+    const result=await query('POST',{action:'editar_importe_pendiente',id,pedidoInterno:interno,totalAnterior,
+     ...distribution,montoOtroLocal:distribution.montoOtroLocal??0,propinaTransferencia:distribution.propinaTransferencia??0});
+    return result?.ok===true&&result.orderId===id&&result.edicionImporte?.pedidoInterno===interno&&
+     result.edicionImporte?.totalNuevo===distribution.totalValidado;
+   }
+  }
+  return false;
  }catch{return false;}
 };
 

@@ -7370,6 +7370,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
   if(D.editando){
     const p=S.pedidos.find(x=>x.id===D.editando);
     const confirmaPago=!!p&&!p.pagado&&D.pagado===true&&!ukiCierreConfirmadoPedido(p);
+    let sincronizaImportePendiente=false;
     if(p?.estado==="Cancelado"){aviso("El pedido cancelado no se puede modificar.");return;}
     if(p){
       const cierreHistorico=ukiCierreConfirmadoPedido(p);
@@ -7378,6 +7379,10 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
        productos:D.items.filter(x=>x.nombre).map(x=>({nombre:x.nombre,cantidad:x.cant,precioUnit:x.precio,detalle:x.det,...ukiDatosCatalogoItem(x)})),...datosPago};
       const cambiaCobro=ukiPagoModificado(snapshot,propuesta);
       const requiereAjuste=cambiaCobro||!!ukiCobroPendiente(snapshot);
+      sincronizaImportePendiente=snapshot.pagado===false&&D.pagado===false&&snapshot.estado==='Pendiente'&&
+       !cierreHistorico&&!snapshot.esPremio&&!snapshot.regaloPilotoV1&&
+       !(snapshot.qrSolicitudes||[]).length&&!!(snapshot.cartaSolicitudRemotaId||snapshot.seguimientoSolicitudId)&&
+       Number(snapshot.subtotal||0)+Number(snapshot.envio||0)!==sub+envio;
       if(!cierreHistorico&&!esDelPeriodo(snapshot)){aviso('Solo puedes editar directamente pedidos de la caja abierta.');return;}
       const autorizacion=ukiValidarResponsableEdicion(D);
       if(!autorizacion)return;
@@ -7458,6 +7463,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       if(!confirmaPago)S.msg=`Pedido #${p.id} actualizado por ${fmt(total)}${ukiCobroPendiente(p)?" · Diferencia pendiente "+fmt(Math.abs(p.ajusteCobroPendiente.saldo)):""}${ukiCuentaAbierta(p)?" · Cuenta abierta, pendiente de pago":""}`;
     }
     const huellaPago=confirmaPago&&p?.pagado?JSON.stringify(p):null;
+    const huellaImportePendiente=sincronizaImportePendiente&&p?.pagado===false?JSON.stringify(p):null;
     const confirmaEntrega=!!(D.cambioDeliverySinAbonoQA&&p?.cambioDeliverySinAbonoQA&&!p.pagado);
     const huellaEntrega=confirmaEntrega?JSON.stringify(p):null;
     ukiQuitarBorradorActivo();nuevoDraft();
@@ -7467,6 +7473,19 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
      try{confirmado=await guardarEnLocalStorage()&&await window.ukiConfirmarEntregaNube?.(p.suc,p.id,huellaEntrega)===true;}catch{}
      if(S.suc===p.suc)aviso(confirmado?'Pedido #'+p.id+' actualizado · Delivery agregado, sigue por cobrar.':
       'No se confirmó el respaldo del cambio de entrega. Conserva el pedido y revisa la nube antes de repetir.');
+    }
+    if(huellaImportePendiente&&!confirmaEntrega&&p?.pagado===false){
+     // Guardar primero la edición por cobrar. La sincronización de la
+     // cotización no puede cancelar un guardado ya realizado en caja.
+     try{
+      const guardado=await guardarEnLocalStorage();
+      if(guardado&&await window.ukiConfirmarEntregaNube?.(p.suc,p.id,huellaImportePendiente)===true&&
+       S.suc===p.suc&&JSON.stringify(p)===huellaImportePendiente){
+       const sincronizado=await window.ukiQASyncDistributionBeforePayment?.(p);
+       if(S.suc===p.suc&&JSON.stringify(p)===huellaImportePendiente)
+        aviso(sincronizado?'Pedido actualizado por cobrar · Importe sincronizado.':'Pedido guardado por cobrar · Importe de carta pendiente de sincronizar antes del cobro.');
+      }
+     }catch{/* El guardado normal y su recuperación de nube permanecen activos. */}
     }
     if((confirmaPago||cobroRectificado||p?.cambioRetiroSinAbonoQA)&&p?.pagado){
       const sucursal=p.suc,guardadoUI=window.ukiEstadoGuardadoPedido;
@@ -8868,7 +8887,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-carta-remotas-panel.js?v=20261218-tarifa-unificada-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
-<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261220-guardado-revision-v3"></script>
+<script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261221-edicion-importe-preparacion-v1"></script>
 <script src="./uki-archivo-mensual-core.js?v=20261121-retencion-simulada-v2" defer></script>
 <script src="./uki-archivo-agenda.js?v=20261121-agenda-v1" defer></script>
 <script src="./uki-archivo-mensual-panel.js?v=20261121-agenda-v1" defer></script>
