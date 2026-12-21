@@ -41,3 +41,15 @@ test('confirmarCierre real usa una sola escritura CAS y relee comprobante con an
  a.equal(writes,1);await confirmarCierre(args);a.equal(writes,1);
  a.deepEqual(remote.estado.pedidos,current.pedidos);
 });
+
+for(const [suc,store] of [['Uki Regimiento Arica','uki:arica'],['Uki La Serena','romo:serena'],['Uki La Serena','uki:serena']]){
+ test('Mercado Pago '+store+' no aumenta efectivo y no duplica',()=>{
+  const t=turn(suc),initial=state(t),movement={...m(store,4),medium:'Mercado Pago'};
+  const current=addMovement(initial,t,movement);
+  a.equal(summarize(current,t).byMedium['Mercado Pago'],10000);
+  a.equal(summarize(current,t).byMedium.Efectivo,0);
+  a.equal(addMovement(current,t,movement),current);
+  a.deepEqual(initial.pedidos,current.pedidos);
+  a.throws(()=>addMovement(current,t,{...movement,amount:9000}),/conflicto/);
+ });
+}
