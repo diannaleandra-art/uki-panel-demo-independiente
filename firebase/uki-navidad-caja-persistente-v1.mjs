@@ -2,7 +2,7 @@
 // No habilitado en producción: el llamador debe proporcionar sesión autorizada,
 // referencia de pago canónica y el identificador del turno vigente.
 const CAJA={'uki:arica':'Uki Regimiento Arica','uki:serena':'Uki La Serena','romo:serena':'Uki La Serena'};
-const MEDIOS=['Efectivo','Transferencia','Débito','Edenred','Otros'];
+const MEDIOS=['Efectivo','Transferencia','Débito','Edenred','Otros','Mercado Pago'];
 const err=m=>{throw Error(m)};
 const clone=x=>structuredClone(x);
 const validId=x=>typeof x==='string'&&/^[A-Za-z0-9:_|-]{6,180}$/.test(x);
