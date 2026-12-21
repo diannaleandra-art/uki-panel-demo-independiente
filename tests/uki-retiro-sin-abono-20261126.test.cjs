@@ -43,6 +43,7 @@ test('un solo guardado, incluso desde Retiro por cobrar, y no se intenta guardar
  const D={...draft,pagado:true};
  const caja={S,D,ukiMarcaPedidoRomo:()=>false,ukiGuardadoSolicitudEnCurso:false,ukiQRComprobandoCobro:false,esDelPeriodo:()=>true,
   ukiCierreConfirmadoPedido:()=>false,ukiMontoPropina:()=>0,aviso:m=>trace.push(m),
+  ukiSeguimientoImportesCajaQA:p=>({total:p.total??21700,montoTransferencia:p.total??21700}),
   ukiRevisionBancoBorradorValidaQA:()=>false,ukiPideRectificacionPago:()=>false,
   ukiGuardarFormularioQA:async p=>{assert.equal(p.id,688);trace.push('guardar el mismo pedido');},
   window:{UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED:true,ukiQACambiarRetiroSinAbono:async (p,d,plan)=>{

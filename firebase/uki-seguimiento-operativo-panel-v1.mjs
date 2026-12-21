@@ -311,6 +311,25 @@ window.ukiQACambiarDeliverySinAbono=async function(original,draft,plan){
   throw Error('No se confirmó el cambio de entrega. No se registró otro cobro.');
  return {pedidoInterno:proof.pedidoInterno,totalAnterior:proof.totalAnterior,delivery:proof.delivery,totalNuevo:proof.totalNuevo,montoTransferencia:proof.montoTransferencia};
 };
+// Cotización: no registra abonos.
+window.ukiQAEditarTransferenciaPrevista=async function(original,draft){
+ const ctx=window.ukiQAGet?.(),sucursal=store(),id=String(original?.cartaSolicitudRemotaId||original?.seguimientoSolicitudId||'');
+ const interno=String(original?.id??''),firma=JSON.stringify(draft),antes=JSON.stringify(original);
+ const distribution=seguimientoDistribucionRealQA(draft), anterior=seguimientoDistribucionRealQA(original);
+ const vigente=()=>store()===sucursal&&JSON.stringify(draft)===firma&&
+  window.ukiQAGet?.()?.estado?.pedidos?.some(x=>JSON.stringify(x)===antes);
+ if(!sucursal||!ctx||!UUID.test(id)||!distribution||!anterior||!vigente()||original.pagado!==false||
+    original.estado!=='Pendiente'||String(draft.editando)!==interno||
+    String(draft.cartaSolicitudRemotaId||draft.seguimientoSolicitudId||'')!==id)return false;
+ const remote=await query('GET',{},id);
+ if(!vigente()||remote.orderId!==id||remote.pedido?.storeId!==sucursal||![anterior.totalValidado,distribution.totalValidado].includes(remote.totalPedido))return false;
+ const result=await query('POST',{action:'editar_importe_pendiente',id,pedidoInterno:interno,
+   totalAnterior:anterior.totalValidado,...distribution,montoOtroLocal:distribution.montoOtroLocal??0,
+   propinaTransferencia:distribution.propinaTransferencia??0,sinAbonoConfirmado:true});
+ const e=result.edicionImporte;
+ return vigente()&&result.orderId===id&&e?.pedidoInterno===interno&&e.sinAbonoConfirmado===true&&
+   e.totalAnterior===anterior.totalValidado&&e.totalNuevo===distribution.totalValidado&&e.distribucion?.montoTransferencia===distribution.pagos.filter(x=>x.medio==='transferencia').reduce((n,x)=>n+x.monto,0);
+};
 window.ukiQASyncDistributionBeforePayment=async function(pedido){
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!store()||
   !Number.isSafeInteger(Number(pedido?.id??pedido?.editando))||Number(pedido.id??pedido.editando)<1)return false;

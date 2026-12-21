@@ -212,7 +212,22 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
       !c||['pedidoInterno','totalAnterior','delivery','totalNuevo','montoTransferencia'].some(k=>c[k]!==entrega[k]))
     fail('No se confirmó el cambio a delivery en la solicitud original.');
   }
-  const medioPrevisto=pendienteManualSinCobro(prev,p);
+  let cotizacionVerificada=false;
+  if(!retiroVerificado&&prev?.pagado===false&&prev.estado==='Pendiente'&&p.estado==='Pendiente'&&oldTransfer&&
+     Number.isSafeInteger(anteriorMonto)&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto<anteriorMonto&&
+     UUID.test(ref)&&oldRef===ref&&prev.modalidad===p.modalidad&&
+     String(prev.marcaCarta||'')===String(p.marcaCarta||'')&&!prev.transferenciaManualQA&&!prev.ajusteCobroPendiente&&
+     !prev.regaloPilotoV1&&!p.regaloPilotoV1&&!prev.pagoDiferidoRegaloV1&&!p.pagoDiferidoRegaloV1&&
+     !(prev.qrSolicitudes||[]).length&&!(p.qrSolicitudes||[]).length&&
+     !prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&!p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
+     Number(prev.propina||0)===0&&Number(p.propina||0)===0){
+   let proof=null;try{proof=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:transfer});}catch{/* Conservar validaciones existentes si no hay constancia. */}
+   const e=proof?.edicionImporte,m=importes(p),a=importes(prev);
+   cotizacionVerificada=proof?.ok===true&&proof.storeId===storeId&&proof.orderId===ref&&proof.pedidoInterno===pedidoInterno&&
+    e?.pedidoInterno===pedidoInterno&&e.sinAbonoConfirmado===true&&e.totalAnterior===a?.total&&
+    e.totalNuevo===m?.total&&(e.montoTransferenciaAnterior===anteriorMonto||e.montoTransferenciaAnterior===null)&&e.distribucion?.montoTransferencia===nuevoMonto;
+  }
+  const medioPrevisto=cotizacionVerificada||pendienteManualSinCobro(prev,p);
   if(!retiroVerificado&&!medioPrevisto&&oldTransfer&&transfer&&Number.isSafeInteger(anteriorMonto)&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto<anteriorMonto)
    fail('Reducir una transferencia registrada requiere una corrección autorizada');
   if(!retiroVerificado&&!medioPrevisto&&oldTransfer&&!transfer){
