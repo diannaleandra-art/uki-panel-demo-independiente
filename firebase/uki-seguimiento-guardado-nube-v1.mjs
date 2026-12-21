@@ -33,6 +33,66 @@ function firmaCobroReal(p,leer,importes){
    String(p.localPagoExterno||''),String(p.cartaSolicitudRemotaId||''),String(p.seguimientoSolicitudId||'')]);
  }catch{return null;}
 }
+// Una edición operativa pagada conserva íntegro el dinero recibido.
+// No altera la verificación previa, no cambia de medio y no regulariza
+// automáticamente diferencias. Aplicable a la caja compartida por marca.
+export function planEdicionCobroConSaldo(prev,p,leer,importes){
+ if(!prev||!p||prev.pagado!==true||p.pagado!==true||prev.suc!==p.suc||!STORES[p.suc]||
+    idOf(prev)!==idOf(p)||! /^[1-9][0-9]{0,11}$/.test(idOf(p))||refOf(prev)!==refOf(p)||
+    ['cartaSolicitudRemotaId','seguimientoSolicitudId','marcaCarta'].some(k=>String(prev[k]||'')!==String(p[k]||''))||
+    prev.estado!==p.estado||!['Pendiente','Entregado'].includes(prev.estado)||
+    prev.esPremio||p.esPremio||prev.regaloPilotoV1||p.regaloPilotoV1||
+    prev.pagoDiferidoRegaloV1||p.pagoDiferidoRegaloV1||
+    (prev.qrSolicitudes||[]).length||(p.qrSolicitudes||[]).length||
+    prev.productosPagadosOtroLocal||prev.envioPagadoOtroLocal||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||
+    Number(prev.propina||0)!==0||Number(p.propina||0)!==0||
+    String(prev.localPagoExterno||'')!==String(p.localPagoExterno||'')||
+    Number(prev.total)===Number(p.total)||
+    typeof leer!=='function'||typeof importes!=='function')return null;
+ const montos=x=>{
+  const i=importes(x),sub=Number(x.subtotal),env=x.modalidad==='Delivery'?Number(x.envio):0;
+  if(!i||!Number.isSafeInteger(sub)||sub<=0||!Number.isSafeInteger(env)||env<0||
+     i.total!==sub+env||Number(x.total)!==sub+env)return null;
+  const map={};
+  for(const [t,m] of [['productos',sub],['envio',env]]){
+   let total=0;
+   for(const l of leer(x,t,m)){
+    if(!['Efectivo','Transferencia','Débito','Edenred','Otros'].includes(l.medio)||
+       !Number.isSafeInteger(l.monto)||l.monto<=0)return null;
+    total+=l.monto;map[l.medio]=(map[l.medio]||0)+l.monto;
+   }
+   if(total!==m)return null;
+  }
+  if((map.Transferencia||0)!==i.montoTransferencia)return null;
+  return map;
+ };
+ try{
+  const antes=montos(prev),despues=montos(p);
+  if(!antes||!despues)return null;
+  const suma=x=>Object.values(x).reduce((n,v)=>n+v,0);
+  const anteriorAjuste=prev.ajusteCobroPendiente;
+  const recibido=anteriorAjuste?.estado==='pendiente'?anteriorAjuste.recibido:antes;
+  if(!recibido||!Object.keys(recibido).length||Object.entries(recibido).some(([k,v])=>
+    !['Efectivo','Transferencia','Débito','Edenred','Otros'].includes(k)||!Number.isSafeInteger(v)||v<=0))return null;
+  if(anteriorAjuste?.estado==='pendiente'&&anteriorAjuste.saldo!==suma(recibido)-suma(antes))return null;
+  // No convertir efectivo en transferencia (ni a la inversa). Una
+  // diferencia puede subir o bajar un medio existente, nunca compensar
+  // una disminución en un medio con un incremento en otro.
+  if(Object.keys(despues).some(k=>!Object.hasOwn(recibido,k)))return null;
+  const diferencias=Object.keys(recibido).map(k=>(despues[k]||0)-recibido[k]);
+  if(diferencias.some(n=>n>0)&&diferencias.some(n=>n<0))return null;
+  const saldo=suma(recibido)-suma(despues);
+  return {recibido:{...recibido},saldo};
+ }catch{return null;}
+}
+function mismoAjuste(p,plan){
+ const a=p.ajusteCobroPendiente;
+ if(plan.saldo===0)return a==null;
+ if(a?.estado!=='pendiente'||a.saldo!==plan.saldo||!a.recibido||
+    !Number.isFinite(Date.parse(a.fechaISO)))return false;
+ const pares=x=>JSON.stringify(Object.entries(x).sort(([a],[b])=>a.localeCompare(b)));
+ return pares(a.recibido)===pares(plan.recibido);
+}
 const fail=message=>{throw Object.assign(Error(message),{code:'TRANSFERENCIA_PENDIENTE'});};
 function index(estado,suc){
  if(!estado||estado.suc!==suc||!Array.isArray(estado.pedidos))fail('No se pudo comprobar la copia de esta sucursal');
@@ -85,6 +145,16 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
    const prueba=comprobarCambio(prev,p,leerLineasPago,leerLineasPagoAnterior);
    if(!prueba||await verificarRectificacion?.(prueba)!==true)
     fail('No se confirmó la corrección autorizada de este pago');
+   checked++;continue;
+  }
+  const diferencia=planEdicionCobroConSaldo(prev,p,leerLineasPago,importes);
+  if(diferencia){
+   // La revisión nueva solo conserva los cobros ya registrados en la
+   // revisión anterior. No mutar constancias ni aceptar dinero ficticio.
+   if(!mismoAjuste(p,diferencia)||
+      ['transferenciaManualQA','rectificacionTransferenciaDeliveryV1','cambioRetiroSinAbonoQA','cambioDeliverySinAbonoQA']
+       .some(k=>JSON.stringify(prev?.[k]??null)!==JSON.stringify(p?.[k]??null)))
+    fail('La edición no conserva el cobro anterior y su diferencia pendiente.');
    checked++;continue;
   }
   const anteriorMonto=oldTransfer?importes(prev)?.montoTransferencia:null;
