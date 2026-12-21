@@ -1,3 +1,4 @@
+import {attachClosure} from './uki-navidad-caja-persistente-v1.mjs';
 export const idCierre=(suc,dia,corte)=>['cierre-v1',suc,dia,corte].join('|');
 export const buscaCierre=(estado,id)=>(estado?.cierres||[]).find(c=>c.operacionCierreId===id);
 export const errorRevision=()=>Object.assign(Error('La caja cambió antes de confirmar el cierre.'),{code:'CIERRE_REVISION'});
@@ -19,7 +20,12 @@ export async function confirmarCierre({intento,leer,guardar,revisar,vigente}){
  if(actual.revision!==intento.revision)throw errorRevision();
  await revisar(actual.estado);
  activo();
- await guardar(intento.revision,intento.propuesta);
+ // Cierre y anexo de Navidad: una sola escritura CAS, sin cambiar el flujo ordinario.
+ const propuesta=intento.navidadV1?attachClosure({
+  original:actual.estado,proposal:intento.propuesta,turn:intento.navidadV1.turn,
+  closeId:intento.id,countedCash:intento.navidadV1.countedCash
+ }):intento.propuesta;
+ await guardar(intento.revision,propuesta);
  activo();
  const remoto=await leer();
  activo();
