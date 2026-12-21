@@ -1,7 +1,7 @@
 {
   "version": 1,
   "component": "paneluki",
-  "referenceCommit": "fa0cbee9d760382429dfca39898c410e278fc05c",
+  "referenceCommit": "374b32d7903c3c751b510217b4236bb24669516e",
   "vercel": {
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "rewrites": [
@@ -146,10 +146,10 @@
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
     "firebase/uki-retiro-rapido.js": "2acd806bab5893048767ef8c5763f7f0d1d7ccaf",
-    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "04310f57aeb87b77f1defb9db1cdafaf41f77982",
-    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "eba17bee0b45ff826e03072ef3598afaa0edf324",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "eb6c25a61797647ec2763636f852e8827adfee97",
+    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "382431814e2de995faeee8cd631c41124283e63e",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "66fcb0cbe62695cd0a96d6e003f8aa005991e950",
+    "firebase/uki-sushi-local.html": "41e7a08761d2a2a2deb46eb123447122381ef5e2",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -180,7 +180,7 @@
     "tests/uki-recepcion-manual-panel.test.cjs": "2f3cc9a156b833af33a9a78314be373b3778f312",
     "tests/uki-retiro-sin-abono-20261126.test.cjs": "028b5b8792c674093ffa73f9c7bfbad58b39d577",
     "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
-    "tests/uki-transferencia-contingencia.test.mjs": "433bf51372a6be6d37f73facc397850bd3e422f0",
+    "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540",
     "firebase/rectificacion-pago-edicion-v2.mjs": "fbf0bd07cbca1292a917edaa88bffb8bde618784",
     "firebase/uki-rectificar-transferencia-v1.mjs": "a3be58f51dfdce25d16390df5bb3a28ddf5c4c38",
     "api/inventario-turno-live.js": "ebd22c9a9ab82cf4880a7ef658488f23645ee3b4",
