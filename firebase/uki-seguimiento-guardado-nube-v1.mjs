@@ -88,7 +88,7 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
    checked++;continue;
   }
   const anteriorMonto=oldTransfer?importes(prev)?.montoTransferencia:null;
-  const nuevoMonto=transfer?importes(p)?.montoTransferencia:null;
+  const nuevoMonto=importes(p)?.montoTransferencia;
   // Quitar únicamente el delivery antes del cobro exige constancia del
   // servidor, ligada al pedido interno. No autoriza una transferencia pendiente.
   let retiroVerificado=false;
@@ -117,7 +117,7 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
   const entrega=p.cambioDeliverySinAbonoQA??null;
   const nuevaEntrega=JSON.stringify(prev?.cambioDeliverySinAbonoQA??null)!==JSON.stringify(entrega);
   const cambiaADelivery=prev?.pagado===false&&prev.estado==='Pendiente'&&prev.modalidad==='Retiro'&&p.modalidad==='Delivery'&&
-   ref&&oldRef===ref&&transfer&&!prev.cambioRetiroSinAbonoQA&&Number(prev.subtotal)===Number(p.subtotal)&&
+   ref&&oldRef===ref&&!prev.cambioRetiroSinAbonoQA&&Number(prev.subtotal)===Number(p.subtotal)&&
    Number(prev.propina||0)===0&&Number(p.propina||0)===0&&!prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&
    !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&!(prev.qrSolicitudes||[]).length&&!(p.qrSolicitudes||[]).length;
   if(cambiaADelivery&&!nuevaEntrega)fail('El cambio a delivery requiere confirmar el total de la solicitud original.');
@@ -131,12 +131,12 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
     Number.isSafeInteger(Number(p.envio))&&Number(p.envio)>0&&Number(p.envio)<=100000&&
     Number(p.total)===Number(p.subtotal)+Number(p.envio)&&Number(prev.propina||0)===0&&Number(p.propina||0)===0&&
     !prev.productosPagadosOtroLocal&&!prev.envioPagadoOtroLocal&&!p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
-    transfer&&Number.isSafeInteger(nuevoMonto)&&nuevoMonto>0&&
+    Number.isSafeInteger(nuevoMonto)&&nuevoMonto>=0&&transfer===(nuevoMonto>0)&&
     (!oldTransfer||!Number.isSafeInteger(anteriorMonto)||nuevoMonto>=anteriorMonto)&&
     entrega.totalAnterior===Number(prev.subtotal)&&entrega.delivery===Number(p.envio)&&
     entrega.totalNuevo===Number(p.total)&&entrega.montoTransferencia===nuevoMonto;
    if(!valida)fail('El cambio a delivery no coincide con el pedido original.');
-   const proof=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:true});
+   const proof=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:transfer});
    const c=proof?.cambioDelivery;
    if(proof?.ok!==true||proof.storeId!==storeId||proof.orderId!==ref||proof.pedidoInterno!==pedidoInterno||
       !c||['pedidoInterno','totalAnterior','delivery','totalNuevo','montoTransferencia'].some(k=>c[k]!==entrega[k]))

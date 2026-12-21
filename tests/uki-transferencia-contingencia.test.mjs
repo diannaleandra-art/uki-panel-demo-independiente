@@ -13,7 +13,7 @@ function setup(suc,fetcher=async()=>{throw Error('timeout simulado')}){
  const old=orden(suc),d={...old,pagado:true},S={suc,pedidos:[old],nextId:1325};
  const avisos=[];
  let calls=0;
- const ctx=vm.createContext({S,window:{ukiMesasQAToken:async()=> 'token-ficticio-12345678901234567890',ukiCancelacionNubeLista:()=>true,ukiTransferenciaManualMismoPedido:transferenciaManualMismoPedido},ukiSeguimientoImportesCajaQA:importes,ukiSeguimientoHayTransferenciaQA:p=>p.medio==='Transferencia',ukiTimbreResponsableActual:()=> 'Encargada prueba',aviso:m=>avisos.push(m),fetch:async(...args)=>{calls++;return fetcher(...args)},URLSearchParams,AbortSignal,JSON,Date,Number,Error});
+ const ctx=vm.createContext({S,window:{ukiMesasQAToken:async()=> 'token-ficticio-12345678901234567890',ukiCancelacionNubeLista:()=>true,ukiTransferenciaManualMismoPedido:transferenciaManualMismoPedido},ukiSeguimientoImportesCajaQA:importes,ukiSeguimientoHayTransferenciaQA:p=>p.medio==='Transferencia',ukiTimbreResponsableActual:()=> 'Encargada prueba',aviso:m=>avisos.push(m),fetch:async(...args)=>{calls++;return fetcher(...args)},URLSearchParams,AbortSignal,AbortController,setTimeout,clearTimeout,JSON,Date,Number,Error});
  vm.runInContext(code,ctx);
  return {old,d,ctx,avisos,calls:()=>calls};
 }

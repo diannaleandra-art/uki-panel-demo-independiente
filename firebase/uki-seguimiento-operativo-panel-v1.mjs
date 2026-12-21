@@ -140,14 +140,19 @@ async function query(method='GET',body={},id=''){
  if(typeof token!=='string'||!token)throw Error('El equipo debe estar autorizado en el panel habitual.');
  if(store()!==storeId)throw Error('Cambió la sucursal. Abre el pedido nuevamente.');
  const params=new URLSearchParams({storeId,...(id?{id}:{})});
- const response=await fetch(API+(method==='GET'?'?'+params.toString():''),{
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),15000);
+ let response,data;
+ try{
+ response=await fetch(API+(method==='GET'?'?'+params.toString():''),{
   method,cache:'no-store',credentials:'omit',
   headers:{Authorization:'Bearer '+token,'Accept':'application/json',
    ...(method==='POST'?{'Content-Type':'application/json'}:{})},
   ...(method==='POST'?{body:JSON.stringify({...body,storeId})}:{}),
-  signal:AbortSignal.timeout(15000)
+  signal:controller.signal
  });
- const data=await response.json().catch(()=>null);
+ data=await response.json().catch(()=>null);
+ }finally{clearTimeout(timeout);}
  if(store()!==storeId||!response.ok||data?.ok!==true||data.storeId!==storeId)
   throw Error(data?.error||'No se pudo consultar el pedido.');
  return data;
@@ -195,7 +200,7 @@ function seguimientoDistribucionRealQA(order){
  const env=order.modalidad==='Delivery'?Number(order.envio):0;
  const total=sub+env;
  if(!Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(env)||env<0||
-  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total+((order.regaloPilotoV1||order.pagoDiferidoRegaloV1)?Number(order.propina)||0:0))return null;
+  !Number.isSafeInteger(total)||total>100000000||order.total!==undefined&&Number(order.total)!==total+Number(order.propina||0))return null;
  const external=(flag,value,limit)=>{
   if(!flag)return 0;
   if(value===undefined||value===null||value==='')return limit;
