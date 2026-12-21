@@ -146,10 +146,10 @@
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
     "firebase/uki-retiro-rapido.js": "2acd806bab5893048767ef8c5763f7f0d1d7ccaf",
-    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "ab07a63b2f4388093627bbd07e60442024075c74",
-    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "2c0d1637c187b097cf0a6d38d315374c5a3dd6aa",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
+    "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "5d18ebeeca19f41ec9f0a96fab89e115dc4ff9cb",
+    "firebase/uki-sushi-local.html": "525dc1304065abead7a30a68c648cb8277536501",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -178,7 +178,7 @@
     "tests/uki-impresion-cocina.test.cjs": "43975a825ad9ca7a286e22590f6bad787b078e68",
     "tests/uki-inventario-informe-ordenado.test.cjs": "1c7ea34d2190c33c2384b9588301bc801dba6943",
     "tests/uki-recepcion-manual-panel.test.cjs": "2f3cc9a156b833af33a9a78314be373b3778f312",
-    "tests/uki-retiro-sin-abono-20261126.test.cjs": "028b5b8792c674093ffa73f9c7bfbad58b39d577",
+    "tests/uki-retiro-sin-abono-20261126.test.cjs": "aee7359a6ce362d0cfaa6678fdfea7367beb2921",
     "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
     "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540",
     "firebase/rectificacion-pago-edicion-v2.mjs": "fbf0bd07cbca1292a917edaa88bffb8bde618784",
@@ -188,7 +188,8 @@
     "public/uki-factura-lectura-live.mjs": "3e3a9a9c61901a3e6779b134dc65b0f2d8470889",
     "public/uki-factura-foto-v2.mjs": "e6aa2bc7d91f2ffb282ebd8207db1b5604b8f6df",
     "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
-    "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882"
+    "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882",
+    "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -217,6 +218,7 @@
     "tests/uki-cotizar-delivery.test.cjs",
     "tests/uki-impresion-cocina.test.cjs",
     "tests/uki-edicion-importe-pendiente.test.cjs",
-    "tests/uki-edicion-pagada-saldo.test.mjs"
+    "tests/uki-edicion-pagada-saldo.test.mjs",
+    "tests/uki-edicion-transferencia-prevista.test.mjs"
   ]
 }
