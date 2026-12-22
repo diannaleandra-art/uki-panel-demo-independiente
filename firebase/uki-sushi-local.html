@@ -769,9 +769,13 @@ function ukiActualizarCierrePendienteUI(){
  if(p){
   $('ukiCierreNubePendienteInfo').textContent=p.intento.dia+' · '+fmt(p.intento.venta)+' · '+
    (p.conflicto?'La caja o la bandeja cambió. El cierre no se repitió.':
-    'Este cierre todavía no se ha confirmado en la nube. Se comprobará de nuevo al recuperar la conexión.');
+    (p.errorVisible||'Este cierre todavía no se ha confirmado en la nube. Se comprobará de nuevo al recuperar la conexión.'));
  }
- $('ukiCierreRevisarPendiente').hidden=!p?.conflicto;
+ // La comprobación de un cierre incierto es de solo lectura. Solo se
+ // retira la propuesta si existe el conflicto definitivo ya contemplado.
+ const revisar=$('ukiCierreRevisarPendiente');
+ revisar.hidden=!p;
+ revisar.textContent=p?.conflicto?'Volver a revisar la caja':'Comprobar estado del cierre';
 }
 async function ukiGuardarIntentoCierre(intento){
  const suc=S.suc,key=claveSesion,salt=saltSesion;
@@ -5768,7 +5772,7 @@ function vCierre(){
   const t=totales(); const caja=cajaDelDia(),diaTurno=fechaOperativaActual();
   const pendientes=window.ukiControlTurnos?.pedidosSinPago(S.pedidos,S.suc,esDelPeriodo)||[];
   const pendientesCarta=typeof ukiCartaRemotasSucursal==='function'&&typeof ukiCartaResumenPendienteCierre==='function'?
-   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente').map(ukiCartaResumenPendienteCierre):[];
+   ukiCartaRemotasSucursal().filter(x=>x.estado==='pendiente').map(x=>ukiCartaResumenPendienteCierre(x)):[];
   const {bloquean,posteriores}=ukiClasificarSolicitudesCierre(
    [...ukiSolicitudesLocalesCierre(S.suc),...pendientesCarta],diaTurno,
    S.suc==='Uki La Serena'&&ukiRomoCajaUnicaActiva);
@@ -7726,7 +7730,7 @@ async function cerrar(){
     // Solo se omite una alerta duplicada si se comprueba la revisión real de caja.
     if(await window.ukiArchivoComprobarNube?.(sucVerificada)!==true)
      throw Error('La caja cambió o no se pudo corroborar el pedido ya registrado. Sincroniza y vuelve a revisar.');
-    const respaldadasEnVivo=new Map(ukiCartaRemotasSucursal().map(ukiCartaResumenPendienteCierre).map(x=>[x.id,x.pedidoRespaldado]));
+    const respaldadasEnVivo=new Map(ukiCartaRemotasSucursal().map(x=>ukiCartaResumenPendienteCierre(x)).map(x=>[x.id,x.pedidoRespaldado]));
     pendientesRemotas=pendientesRemotas.map(x=>{
      const respaldo=respaldadasEnVivo.get(x.id);
      return {...x,pedidoRespaldado:x.pedidoRespaldado&&respaldo&&
@@ -8937,7 +8941,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261218-tarifa-unificada-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=20261222-cierre-verificado-v1" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261221-edicion-flexible-preparacion-v2"></script>
@@ -9560,7 +9564,10 @@ async function reintentarCierreUki({revisar=false}={}){
  const vigente=()=>ukiCierrePendiente===p&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc&&el("ukiCloudPass").value===clave;
  const leer=()=>cloud.cargar(suc,clave);
  clearTimeout(timerCierreUki);
- if(!navigator.onLine){programarCierreUki(p);return;}
+ if(!navigator.onLine){
+  p.errorVisible='Sin conexión. El cierre sigue pendiente; no se ha confirmado. Comprueba su estado cuando recuperes la conexión.';
+  ukiActualizarCierrePendienteUI();programarCierreUki(p);return;
+ }
  enviandoCierreUki=true;
  try{
   let result;
@@ -9570,7 +9577,16 @@ async function reintentarCierreUki({revisar=false}={}){
    const cierre=buscaCierre(remoto.estado,p.intento.id);
    if(cierre)result={remoto,cierre,otroEquipo:cierre.fechaMs!==p.intento.fechaMs};
    else{
-    if(!remoto.estado||!confirm('No hay un cierre confirmado de este turno. ¿Volver a revisar la caja sin enviar este intento?'))return;
+    if(!remoto.estado)throw Error('No se pudo recuperar el estado de la caja en la nube.');
+    if(!p.conflicto){
+     // Un resultado de red incierto puede ocultar una confirmación tardía.
+     // No retirar ni abrir otro turno mientras siga siendo incierto.
+     p.errorVisible='Todavía no aparece un cierre confirmado. Se mantiene el mismo intento para evitar duplicados.';
+     ukiActualizarCierrePendienteUI();programarCierreUki(p);return;
+    }
+    if(!confirm('No hay un cierre confirmado de este turno. ¿Volver a revisar la caja sin enviar este intento?')){
+     programarCierreUki(p);return;
+    }
     result={remoto,cierre:null};
    }
   }else{
@@ -9605,8 +9621,13 @@ async function reintentarCierreUki({revisar=false}={}){
   render();
  }catch(e){
   if(!vigente())return;
-  if(esConflictoCierre(e)){p.conflicto=true;ukiActualizarCierrePendienteUI();}
-  else programarCierreUki(p);
+  if(esConflictoCierre(e)){p.conflicto=true;}
+  else{
+   p.errorVisible=e?.code==='CIERRE_CONSULTA_CARTA'?e.message:
+    'No se pudo confirmar el cierre en la nube. Puedes comprobar su estado; no se enviará otro cierre sin comprobar el anterior.';
+   programarCierreUki(p);
+  }
+  ukiActualizarCierrePendienteUI();
  }finally{enviandoCierreUki=false;actualizarBloqueo();}
 }
 window.ukiReintentarCierre=()=>void reintentarCierreUki();
