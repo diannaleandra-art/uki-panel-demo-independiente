@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.35</title>
+<title>Uki Sushi · Panel de locales v8.16.36</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.35 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.36 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2828,11 +2828,12 @@ function ukiNav24Secciones(draft,k){
  const sections=[];let current=null;
  const finalize=()=>{if(current&&current.rolls.length===current.promo.recipe.length&&current.rolls.every((r,j)=>r.n===j+1))sections.push(current);current=null;};
  const direct=matchPromo(item.nombre);
- if(direct)current={promo:direct,qty:Number(item.cant),rolls:[],linePrice:-1,agrupado:false};
+ if(direct)current={promo:direct,qty:Number(item.cant),rolls:[],linePrice:-1,headerLine:-1,markerLine:-1,agrupado:false};
  lines.forEach((line,index)=>{
   const h=line.match(header);
-  if(h){finalize();const promo=matchPromo(h[2]);if(promo)current={promo,qty:Number(h[1]),rolls:[],linePrice:-1,agrupado:true};return;}
+  if(h){finalize();const promo=matchPromo(h[2]);if(promo)current={promo,qty:Number(h[1]),rolls:[],linePrice:-1,headerLine:index,markerLine:-1,agrupado:true};return;}
   if(!current)return;
+  if(line.trim()==='PROMO EDITADA · Revisar armado')current.markerLine=index;
   if(/^Importe línea:\s*\$[\d.,]+\s*$/.test(line))current.linePrice=index;
   const r=line.match(/^(?:(\d+)\s*×\s*)?Roll\s+(\d+):\s*([^/]+?)\s*\/\s*([^/]+?)\s*\/\s*([^/]+?)\s*$/);
   if(r&&(!r[1]||Number(r[1])===current.qty))current.rolls.push({n:Number(r[2]),line:index,prefix:r[1]?r[1]+' × ':'',protein:r[3],vegetable:r[4],wrap:r[5]});
@@ -2882,7 +2883,7 @@ function ukiNav24Recargo(promo,roll,j,opts){
  },0);
 }
 function ukiNav24AplicarEdicion(draft,k,sections,values,opts){
- const item=draft.items[k],lines=ukiNav24TextoItem(draft,k).split('\n');let delta=0;
+ const item=draft.items[k],lines=ukiNav24TextoItem(draft,k).split('\n');let delta=0;const markerChanges=[];
  sections.forEach((s,i)=>{
   let diff=0;
   s.rolls.forEach((r,j)=>{
@@ -2897,7 +2898,12 @@ function ukiNav24AplicarEdicion(draft,k,sections,values,opts){
    lines[s.linePrice]='Importe línea: '+fmt(amount);
   }
   delta+=diff*(s.agrupado?s.qty:1);
+  const edited=values[i].some((r,j)=>!['protein','vegetable','wrap'].every(key=>ukiNav24Limpia(r[key])===ukiNav24Limpia(s.promo.recipe[j][key])));
+  if(edited&&s.markerLine<0)markerChanges.push({index:Math.max(s.headerLine,s.linePrice)+1,insert:true});
+  if(!edited&&s.markerLine>=0)markerChanges.push({index:s.markerLine,insert:false});
  });
+ // Work from the end to preserve every other product/roll and prevent duplicate notices.
+ for(const m of markerChanges.sort((a,b)=>b.index-a.index))lines.splice(m.index,m.insert?0:1,...(m.insert?['PROMO EDITADA · Revisar armado']:[]));
  if(item.cant!==1&&sections.some(s=>s.agrupado))throw Error('Revisa individualmente la cantidad de esta promoción.');
  const precio=Number(item.precio)+delta;
  if(!Number.isSafeInteger(precio)||precio<=0)throw Error('Revisa el importe del pedido.');
