@@ -55,7 +55,7 @@ export function attachClosure({original,proposal,turn,closeId,countedCash}){
  if(closure.navidadV1)err('Cierre ya preparado');
  if(caja.navidadTurnosV1?.[turn.id]?.closed)err('Turno cerrado');
  const expected=closure.efectivo+report.byMedium.Efectivo;
- closure.navidadV1={...report,expectedCash:expected,countedCash,difference:countedCash-expected,totalIncome:closure.venta+report.net,finalCash:closure.final+report.net};
+ closure.navidadV1={...report,expectedCash:expected,countedCash,difference:countedCash-expected,totalIncome:closure.venta+report.net,finalCash:closure.final+report.byMedium.Efectivo,finalIncludingElectronic:closure.final+report.net};
  const target=next.cajasDiarias?.[turn.suc+'|'+turn.day];if(!target)err('Propuesta sin caja');
  target.navidadTurnosV1??={};target.navidadTurnosV1[turn.id]={version:1,turnId:turn.id,movements:clone(caja.navidadTurnosV1?.[turn.id]?.movements||[]),closed:true,closeId};
  return next;
