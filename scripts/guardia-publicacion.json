@@ -116,7 +116,7 @@
     "firebase/uki-caja-acumulada-exportar.js": "fe8673f489ce2dd3ffa0b7d98b418445206fb7b0",
     "firebase/uki-carta-precios-admin.js": "f6105eb65c6199af21eb0aaf4b3d15bc73ef0c1e",
     "firebase/uki-carta-refresco-silencioso.js": "58f8f9cea2d0d7b08084529bb014839f33515416",
-    "firebase/uki-carta-remotas-panel.js": "8bba9cd0acbe1b6043360247535451869d1da166",
+    "firebase/uki-carta-remotas-panel.js": "d4f512a40d16ab11be33fde484ce2811614cf0d8",
     "firebase/uki-cierre-detallado.js": "af16d1bcae185309572496333b3de4ae6728b6b8",
     "firebase/uki-cierre-nube-v1.mjs": "9c0116770467efe246b6c6eff9d9a8bc2cde26d3",
     "firebase/uki-cifrado-bloques.js": "6f72e956bbbba961e027b530ec99bc6716e22658",
@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "525dc1304065abead7a30a68c648cb8277536501",
+    "firebase/uki-sushi-local.html": "f6183cff5167aef3b6620167a3e9ec9a65516964",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -189,7 +189,8 @@
     "public/uki-factura-foto-v2.mjs": "e6aa2bc7d91f2ffb282ebd8207db1b5604b8f6df",
     "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
     "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882",
-    "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1"
+    "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1",
+    "tests/cierre-ambos-paneles-20261222.test.mjs": "02f40c3c6c0ad340a0156eab464972e97d819f9e"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -219,6 +220,7 @@
     "tests/uki-impresion-cocina.test.cjs",
     "tests/uki-edicion-importe-pendiente.test.cjs",
     "tests/uki-edicion-pagada-saldo.test.mjs",
-    "tests/uki-edicion-transferencia-prevista.test.mjs"
+    "tests/uki-edicion-transferencia-prevista.test.mjs",
+    "tests/cierre-ambos-paneles-20261222.test.mjs"
   ]
 }
