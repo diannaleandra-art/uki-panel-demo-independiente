@@ -12,32 +12,45 @@ export function buildClient({origin,endpoint,token,fetcher=fetch}){
   const j=await r.json();if(!r.ok||j.ok!==true||j.mode!=='preview')throw Error(j.error||'No se pudo consultar Mercado Pago');return j;
  };
 }
+// This projection reads only confirmed Mercado Pago ledger receipts. It cannot
+// create an order, record cash, or close a shift; those stay in the native panel.
+export function projectMercadoPago(rows,scope){
+ const allowed=scope==='arica'?['uki:arica']:scope==='serena'?['uki:serena','romo:serena']:null;
+ if(!allowed||!Array.isArray(rows))throw Error('Sucursal inválida');
+ const unique=new Set(),byStore=Object.fromEntries(allowed.map(store=>[store,{store,gross:0,fee:0,unknown:0,open:0,net:0}]));
+ const verified=[];
+ for(const r of rows){
+  if(r?.method!=='Mercado Pago')continue;
+  if(!allowed.includes(r.store)||!/^\d{1,24}$/.test(String(r.provider_id))||!Number.isSafeInteger(r.amount)||r.amount<=0||!r.approved_at||!Number.isFinite(Date.parse(r.approved_at))||unique.has(String(r.provider_id)))throw Error('Movimiento electrónico en revisión; no sumar');
+  if(r.fee!==null&&r.fee!==undefined&&(!Number.isSafeInteger(r.fee)||r.fee<0||r.fee>r.amount))throw Error('Comisión en revisión');
+  unique.add(String(r.provider_id));const b=byStore[r.store];b.gross+=r.amount;if(!r.closure_id)b.open+=r.amount;
+  if(r.fee==null)b.unknown++;else b.fee+=r.fee;verified.push(r);
+ }
+ const stores=Object.values(byStore);
+ for(const b of stores){b.net=b.unknown?null:b.gross-b.fee;b.fee=b.unknown?null:b.fee}
+ const gross=stores.reduce((n,b)=>n+b.gross,0),unknown=stores.some(b=>b.unknown);
+ return {stores,rows:verified,gross,fee:unknown?null:stores.reduce((n,b)=>n+b.fee,0),net:unknown?null:stores.reduce((n,b)=>n+b.net,0),open:stores.reduce((n,b)=>n+b.open,0),cash:0};
+}
 export function mount({root,config,context=()=>window.ukiQAGet?.(),token=()=>window.ukiInventarioToken?.()}){
- if(!root||config?.enabled!==true||config.panelOrigin!==location.origin||location.hostname==='diannaleandra-art.github.io')return false;
+ if(!root||config?.enabled!==true||config?.previewOnly!==true||config.panelOrigin!==location.origin||!location.hostname.includes('-git-preview-'))return false;
+ const target=new URL(config.endpoint);
+ if(!target.hostname.includes('-git-preview-'))return false;
  const client=buildClient({origin:location.origin,endpoint:config.endpoint,token});
  const scope=()=>scopes[context()?.suc],node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x};
- let epoch=0,busy=false,pendingId=null;
+ let epoch=0;
  const refresh=async()=>{
-  const s=scope();if(!s||busy)return;
-  const current=++epoch;root.replaceChildren(node('h3','Mercado Pago · Revisión privada'),node('p','Consultando abonos electrónicos…'));
+  const s=scope();if(!s)return;
+  const current=++epoch;root.replaceChildren(node('h3','Mercado Pago'),node('p','Consultando pagos electrónicos…'));
   try{
-   const j=await client({action:'list',scope:s});if(current!==epoch||scope()!==s)return;
-   root.replaceChildren(node('h3','Mercado Pago · Revisión privada'),node('p','Ingresos electrónicos, no dinero físico de caja.'));
-   for(const [k,v] of [['Bruto',j.totals.gross],['Comisión',j.totals.fee],['Neto',j.totals.net],['Sin cerrar',j.totals.open]])root.append(node('p',k+' · '+fmt(v)));
-   for(const row of j.rows)root.append(node('p',(names[row.store]||'Sucursal')+' · '+(row.code||'Reserva')+' · '+fmt(row.amount)+(row.closure_id?' · Cerrado':' · Pendiente de cierre')));
-   for(const row of j.reviews)root.append(node('p','Revisión requerida · '+(row.code||names[row.store])));
-   for(const c of j.closures)root.append(node('p','Cierre · '+new Date(c.closed_at).toLocaleString('es-CL')+' · '+fmt(c.gross)));
+   const j=await client({action:'list',scope:s});if(current!==epoch||scope()!==s||!root.isConnected)return;
+   const p=projectMercadoPago(j.rows,s);
+   root.replaceChildren(node('h3','Mercado Pago'));
+   for(const b of p.stores)root.append(node('p',names[b.store]+' · '+fmt(b.gross)));
+   for(const [k,v] of [['Cobrado',p.gross],['Comisión',p.fee],['Neto',p.net]])root.append(node('p',k+' · '+fmt(v)));
+   for(const row of p.rows)root.append(node('p',names[row.store]+' · Pedido '+(row.code||'')+' · '+fmt(row.amount)));
+   for(const row of j.reviews||[])if(p.stores.some(b=>b.store===row.store))root.append(node('p','Pago en revisión · '+names[row.store]));
    const refreshButton=node('button','Actualizar');refreshButton.onclick=refresh;root.append(refreshButton);
-   const close=node('button','Cerrar movimientos electrónicos de prueba');close.disabled=!j.totals.open||!!j.reviews.length;root.append(close);
-   close.onclick=async()=>{
-    if(busy||scope()!==s||!window.confirm('Cerrar únicamente movimientos electrónicos del entorno de prueba. ¿Confirmar?'))return;
-    busy=true;close.disabled=true;const k='nav24-preview-close-'+s;
-    try{pendingId=sessionStorage.getItem(k)||crypto.randomUUID();sessionStorage.setItem(k,pendingId);await client({action:'close',scope:s,closureId:pendingId,confirm:true});sessionStorage.removeItem(k);pendingId=null}
-    catch(e){root.append(node('p',e.message+' · Consulta antes de volver a cerrar.'));return}
-    finally{busy=false;close.disabled=false}
-    if(scope()===s)await refresh();
-   };
-  }catch(e){if(current===epoch)root.replaceChildren(node('p',e.message),Object.assign(node('button','Reintentar'),{onclick:refresh}))}
+  }catch(e){if(current===epoch&&root.isConnected)root.replaceChildren(node('p',e.message),Object.assign(node('button','Reintentar'),{onclick:refresh}))}
  };
  void refresh();return true;
 }
