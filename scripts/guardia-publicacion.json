@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "f6183cff5167aef3b6620167a3e9ec9a65516964",
+    "firebase/uki-sushi-local.html": "6259b9d928bad7af5db3eaf62c76ef9964f3579d",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -190,7 +190,9 @@
     "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
     "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882",
     "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1",
-    "tests/cierre-ambos-paneles-20261222.test.mjs": "02f40c3c6c0ad340a0156eab464972e97d819f9e"
+    "tests/cierre-ambos-paneles-20261222.test.mjs": "02f40c3c6c0ad340a0156eab464972e97d819f9e",
+    "tests/nav24-edicion-cocina.test.mjs": "c8ea0bf99d27b957b837f6ce53f1e837bb547e18",
+    "tests/fixtures-nav24.json": "48a34a0c6259f7fdd27d975c0f140bdbbfc6bc9d"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -221,6 +223,7 @@
     "tests/uki-edicion-importe-pendiente.test.cjs",
     "tests/uki-edicion-pagada-saldo.test.mjs",
     "tests/uki-edicion-transferencia-prevista.test.mjs",
-    "tests/cierre-ambos-paneles-20261222.test.mjs"
+    "tests/cierre-ambos-paneles-20261222.test.mjs",
+    "tests/nav24-edicion-cocina.test.mjs"
   ]
 }
