@@ -31,15 +31,20 @@ export function projectMercadoPago(rows,scope){
  const gross=stores.reduce((n,b)=>n+b.gross,0),unknown=stores.some(b=>b.unknown);
  return {stores,rows:verified,gross,fee:unknown?null:stores.reduce((n,b)=>n+b.fee,0),net:unknown?null:stores.reduce((n,b)=>n+b.net,0),open:stores.reduce((n,b)=>n+b.open,0),cash:0};
 }
+const mounts=new WeakMap();
 export function mount({root,config,context=()=>window.ukiQAGet?.(),token=()=>window.ukiInventarioToken?.()}){
  if(!root||config?.enabled!==true||config?.previewOnly!==true||config.panelOrigin!==location.origin||!location.hostname.includes('-git-preview-'))return false;
  const target=new URL(config.endpoint);
  if(!target.hostname.includes('-git-preview-'))return false;
  const client=buildClient({origin:location.origin,endpoint:config.endpoint,token});
  const scope=()=>scopes[context()?.suc],node=(tag,t)=>{const x=document.createElement(tag);x.textContent=t;return x};
- let epoch=0;
+ mounts.get(root)?.();
+ let epoch=0,stopped=false,timer;
+ const stop=()=>{stopped=true;epoch++;clearTimeout(timer);document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake)};
+ const schedule=()=>{clearTimeout(timer);if(!root.isConnected){stop();return}if(!stopped)timer=setTimeout(()=>{if(document.hidden)schedule();else void refresh()},30000)};
+ const wake=()=>{if(!document.hidden&&!stopped)void refresh()};
  const refresh=async()=>{
-  const s=scope();if(!s)return;
+  if(stopped||!root.isConnected){stop();return;}clearTimeout(timer);const s=scope();if(!s){schedule();return;}
   const current=++epoch;root.replaceChildren(node('h3','Mercado Pago'),node('p','Consultando pagos electrónicos…'));
   try{
    const j=await client({action:'list',scope:s});if(current!==epoch||scope()!==s||!root.isConnected)return;
@@ -49,8 +54,10 @@ export function mount({root,config,context=()=>window.ukiQAGet?.(),token=()=>win
    for(const [k,v] of [['Cobrado',p.gross],['Comisión',p.fee],['Neto',p.net]])root.append(node('p',k+' · '+fmt(v)));
    for(const row of p.rows)root.append(node('p',names[row.store]+' · Pedido '+(row.code||'')+' · '+fmt(row.amount)));
    for(const row of j.reviews||[])if(p.stores.some(b=>b.store===row.store))root.append(node('p','Pago en revisión · '+names[row.store]));
+   for(const row of j.reservations||[])if(row.pending&&p.stores.some(b=>b.store===row.store))root.append(node('p','Pendiente · '+names[row.store]+' · Pedido '+(row.code||'')+' · '+fmt(row.total-row.paid)));
    const refreshButton=node('button','Actualizar');refreshButton.onclick=refresh;root.append(refreshButton);
   }catch(e){if(current===epoch&&root.isConnected)root.replaceChildren(node('p',e.message),Object.assign(node('button','Reintentar'),{onclick:refresh}))}
+  finally{if(current===epoch)schedule()}
  };
- void refresh();return true;
+ mounts.set(root,stop);document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);void refresh();return true;
 }

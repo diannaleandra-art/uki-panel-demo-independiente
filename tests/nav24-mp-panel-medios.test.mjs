@@ -14,3 +14,9 @@ test('invalid duplicate, scope or missing confirmed date never creates totals',(
  assert.throws(()=>projectMercadoPago([{...a,approved_at:null}],'arica'));assert.throws(()=>projectMercadoPago([{...a,fee:9001}],'arica'));
 });
 test('no automatic mount or payment actions in active panel',()=>{assert.equal(mount({root:{},config:{enabled:true}}),false)});
+test('Navidad completa: acreditaciones independientes en ambos paneles y no efectivo',()=>{
+ const a=projectMercadoPago([receipt('uki:arica',2101,21500,600)],'arica');
+ const b=projectMercadoPago([receipt('uki:serena',2102,27500,800),receipt('romo:serena',2103,19000,500)],'serena');
+ assert.equal(a.gross,21500);assert.equal(b.gross,46500);assert.equal(a.cash+b.cash,0);
+ assert.deepEqual(b.stores.map(x=>x.gross),[27500,19000]);
+});
