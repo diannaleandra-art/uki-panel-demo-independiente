@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.34</title>
+<title>Uki Sushi · Panel de locales v8.16.35</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -379,7 +379,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.34 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.35 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2809,8 +2809,136 @@ function ukiNuevoTipoEntrega(modalidad,romo=false){
  return `<label>Tipo de entrega</label><div class="chips">${["Retiro","Delivery","Consumo en local"].map(m=>
   `<button type="button" class="chip${modalidad===m?' on':''}" aria-pressed="${modalidad===m}" onclick="${romo?'ukiRomoCambiarEntrega':'setModalidad'}('${m}')">${m}</button>`).join("")}</div>`;
 }
+
+// Reuse the published Christmas recipes and the normal monthly ingredient pricing.
+// Edit the existing line only; cloud, payment, cash, and order identity use ndGuardar unchanged.
+const UKI_NAV24_EDITOR={"uki":{"promos":[{"id":"nav24-uki-72","name":"Navidad para Compartir","size":72,"recipe":[{"protein":"Pollo","vegetable":"cebollín","wrap":"Panko"},{"protein":"Kanikama","vegetable":"palta","wrap":"Tempura"},{"protein":"Pollo","vegetable":"palta","wrap":"Panko"},{"protein":"Camarón","vegetable":"cebollín","wrap":"Queso"},{"protein":"Pollo","vegetable":"choclo","wrap":"Tempura"},{"protein":"Cerdo","vegetable":"pimentón","wrap":"Palta"}],"price":21500},{"id":"nav24-uki-96","name":"Navidad Familiar","size":96,"recipe":[{"protein":"Pollo","vegetable":"cebollín","wrap":"Panko"},{"protein":"Kanikama","vegetable":"palta","wrap":"Tempura"},{"protein":"Pollo","vegetable":"champiñón","wrap":"Panko"},{"protein":"Camarón","vegetable":"palta","wrap":"Queso"},{"protein":"Pollo","vegetable":"choclo","wrap":"Tempura"},{"protein":"Kanikama","vegetable":"cebollín","wrap":"Panko"},{"protein":"Carne","vegetable":"cebolla caramelizada","wrap":"Tempura"},{"protein":"Pollo","vegetable":"pimentón","wrap":"Palta"}],"price":27500},{"id":"nav24-uki-108","name":"Gran Banquete Navideño","size":108,"recipe":[{"protein":"Pollo","vegetable":"cebollín","wrap":"Panko"},{"protein":"Kanikama","vegetable":"palta","wrap":"Tempura"},{"protein":"Pollo","vegetable":"palta","wrap":"Panko"},{"protein":"Camarón","vegetable":"cebollín","wrap":"Queso"},{"protein":"Pollo","vegetable":"champiñón","wrap":"Tempura"},{"protein":"Kanikama","vegetable":"choclo","wrap":"Panko"},{"protein":"Carne","vegetable":"cebolla caramelizada","wrap":"Tempura"},{"protein":"Pollo","vegetable":"pimentón","wrap":"Palta"},{"protein":"Kanikama","vegetable":"cebollín","wrap":"Panko"}],"price":29500}],"options":{"protein":[["Pollo",0],["Kanicama",0],["Cerdo",500],["Camarón",600],["Carne",1000],["Salmón",1800],["Pulpo",2000]],"vegetable":[["Cebollín",0],["Ciboulette",0],["Palta",0],["Pepino",0],["Pimentón",0],["Tomate",0],["Aceituna amarga",0],["Aceituna sin amargo",0],["Choclo",0],["Cilantro",0],["Cebolla caramelizada",0],["Champiñón",0],["Piña",0],["Palmito",0]],"wrap":[["Tempura",0],["Panko",0],["Ciboulette",0],["Sésamo",0],["Merkén",0],["Pepino",0],["Mixta",0],["Nori",0],["Queso",1000],["Palta",1000],["Queso maní",1300],["Queso ciboulette",1300],["Queso sésamo",1300],["Queso panko",1500],["Jamón serrano",2000],["Palta queso",2000],["Salmón ahumado",3000],["Salmón palta",2500]]}},"romo":{"promos":[{"id":"nav24-romo-60","name":"Navidad Crocante","size":60,"recipe":[{"protein":"Pollo","vegetable":"palta","wrap":"Panko"},{"protein":"Kanikama","vegetable":"cebollín","wrap":"Tempura"},{"protein":"Pollo","vegetable":"champiñón","wrap":"Panko"},{"protein":"Cerdo","vegetable":"cebolla caramelizada","wrap":"Tempura"},{"protein":"Pollo","vegetable":"choclo","wrap":"Panko"}],"price":19000},{"id":"nav24-romo-84","name":"Navidad en Familia","size":84,"recipe":[{"protein":"Pollo","vegetable":"cebollín","wrap":"Panko"},{"protein":"Kanikama","vegetable":"palta","wrap":"Tempura"},{"protein":"Cerdo","vegetable":"pimentón","wrap":"Panko"},{"protein":"Pollo","vegetable":"tomate","wrap":"Tempura"},{"protein":"Kanikama","vegetable":"choclo","wrap":"Panko"},{"protein":"Pollo","vegetable":"champiñón","wrap":"Tempura"},{"protein":"Pollo","vegetable":"cebolla caramelizada","wrap":"Palta"}],"price":24000},{"id":"nav24-romo-96","name":"Gran Banquete Navideño","size":96,"recipe":[{"protein":"Pollo","vegetable":"palta","wrap":"Panko"},{"protein":"Kanikama","vegetable":"cebollín","wrap":"Tempura"},{"protein":"Cerdo","vegetable":"choclo","wrap":"Panko"},{"protein":"Pollo","vegetable":"champiñón","wrap":"Tempura"},{"protein":"Kanikama","vegetable":"pimentón","wrap":"Panko"},{"protein":"Pollo","vegetable":"cebolla caramelizada","wrap":"Tempura"},{"protein":"Pollo","vegetable":"tomate","wrap":"Panko"},{"protein":"Kanikama","vegetable":"palta","wrap":"Queso"}],"price":26000}],"options":{"protein":[["Pollo",0],["Kanicama",0],["Cerdo",0],["Camarón",800],["Carne",1000],["Salmón",1500],["Pulpo",2000]],"vegetable":[["Cebollín",0],["Palta",0],["Maní",0],["Tomate",0],["Choclo",0],["Ciboulette",0],["Pimentón",0],["Pepino",0],["Cilantro",0],["Cebolla caramelizada",0],["Ralladura de limón",0],["Piña",0],["Champiñón",0],["Aceituna amarga",0],["Zanahoria",0],["Ají verde",0],["Pepinillo",0]],"wrap":[["Panko",0],["Tempura",0],["Sésamo",0],["Ciboulette",0],["Pepino",0],["Nori",0],["Mixta",0],["Queso",1000],["Palta",1000],["Queso maní",1500],["Queso panko",2000],["Jamón serrano",2000],["Palta queso",2500],["Salmón ahumado",3000],["Salmón palta",3000]]}}};
+const ukiNav24Limpia=x=>String(x||'').toLocaleLowerCase('es-CL').trim();
+function ukiNav24TextoItem(draft,k){
+ const item=draft.items[k];if(!item)return '';
+ const original=extraerMensajeCartaUki(String(draft.texto||''));
+ const match=original.items.length===1&&original.items[0].nombre===item.nombre&&Number(original.items[0].cant)===Number(item.cant)&&String(original.items[0].det||'')===String(item.det||'');
+ return match?original.lineasCocina.join('\n'):String(item.det||'');
+}
+function ukiNav24Secciones(draft,k){
+ const item=draft.items[k];if(!item)return [];
+ const text=ukiNav24TextoItem(draft,k),lines=text.split('\n'),brand=draft.marcaCarta==='romo'?'romo':'uki',promos=UKI_NAV24_EDITOR[brand].promos;
+ const header=/^\*[-−–]\s*(\d+)\s*[×x]\s*(.+?)\*$/;
+ const matchPromo=name=>promos.find(p=>ukiNav24Limpia(name)===ukiNav24Limpia(p.name+' · '+p.size+' piezas'));
+ const sections=[];let current=null;
+ const finalize=()=>{if(current&&current.rolls.length===current.promo.recipe.length&&current.rolls.every((r,j)=>r.n===j+1))sections.push(current);current=null;};
+ const direct=matchPromo(item.nombre);
+ if(direct)current={promo:direct,qty:Number(item.cant),rolls:[],linePrice:-1,agrupado:false};
+ lines.forEach((line,index)=>{
+  const h=line.match(header);
+  if(h){finalize();const promo=matchPromo(h[2]);if(promo)current={promo,qty:Number(h[1]),rolls:[],linePrice:-1,agrupado:true};return;}
+  if(!current)return;
+  if(/^Importe línea:\s*\$[\d.,]+\s*$/.test(line))current.linePrice=index;
+  const r=line.match(/^(?:(\d+)\s*×\s*)?Roll\s+(\d+):\s*([^/]+?)\s*\/\s*([^/]+?)\s*\/\s*([^/]+?)\s*$/);
+  if(r&&(!r[1]||Number(r[1])===current.qty))current.rolls.push({n:Number(r[2]),line:index,prefix:r[1]?r[1]+' × ':'',protein:r[3],vegetable:r[4],wrap:r[5]});
+ });finalize();
+ return sections;
+}
+function ukiNav24Opciones(brand,raw){
+ const opts=JSON.parse(JSON.stringify(UKI_NAV24_EDITOR[brand].options));
+ for(const [field,category,romokey] of [['protein','proteina','proteinas'],['vegetable','vegetal','vegetales'],['wrap','envoltura','envolturas']]){
+  const changes=brand==='romo'?(raw?.monthly?.[romokey]||[]):(raw||[]).filter(x=>x.category===category&&x.surfaces?.includes('monthly'));
+  if(!Array.isArray(changes))throw Error('Catálogo incorrecto');
+  for(const r of changes){
+   const price=brand==='romo'?r.price:r.surcharge;
+   if(typeof r.name!=='string'||!Number.isSafeInteger(price)||price<0||price>50000||typeof r.available!=='boolean'||/[\r\n*/]/.test(r.name))throw Error('No se confirmaron los ingredientes.');
+   const idx=opts[field].findIndex(([n])=>brand==='romo'?n===r.name:ukiNav24Limpia(n)===ukiNav24Limpia(r.name));
+   if(idx>=0)opts[field].splice(idx,1);
+   if(r.available)opts[field].push([r.name,price]);
+  }
+ }
+ if(brand==='uki'&&opts.wrap.some(([n])=>n==='Mixta')){
+  const price=opts.wrap.find(([n])=>n==='Mixta')[1];opts.wrap=opts.wrap.filter(([n])=>n!=='Mixta');
+  const wrap=['Tempura','Panko','Ciboulette','Sésamo','Merkén','Nori'];
+  for(const a of wrap)for(const b of wrap)if(a!==b)opts.wrap.push(['Mixta ('+a+' + '+b+')',price]);
+ }
+ return opts;
+}
+async function ukiNav24CargarOpciones(brand,suc){
+ const branch=suc==='Uki Regimiento Arica'?'arica':'serena';
+ const url=brand==='romo'?'https://romos-sushi-panel.vercel.app/api/romo-promociones-publicas-qa':'https://uki-sushi-inventario.vercel.app/api/uki-ingredientes-armado-live?branch='+branch+'&context=1';
+ const response=await fetch(url,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8500)});
+ if(brand==='uki'&&[404,503].includes(response.status))return ukiNav24Opciones(brand,[]);
+ if(!response.ok)throw Error('No se pudieron comprobar los recargos.');
+ const data=await response.json();
+ if(brand==='romo'){
+  if(data.ok!==true||data.storeId!=='romo:serena'||data.readOnly!==true||!Number.isSafeInteger(data.revision))throw Error('No se confirmó la carta Romo.');
+  return ukiNav24Opciones(brand,data.ingredientConfig);
+ }
+ if(data.ok!==true||data.branch!==branch||!Array.isArray(data.items))throw Error('No se confirmó la sucursal.');
+ return ukiNav24Opciones(brand,data.items);
+}
+function ukiNav24Recargo(promo,roll,j,opts){
+ return ['protein','vegetable','wrap'].reduce((sum,key)=>{
+  if(ukiNav24Limpia(roll[key])===ukiNav24Limpia(promo.recipe[j][key]))return sum;
+  const entry=opts[key].find(([n])=>n===roll[key]||ukiNav24Limpia(n)===ukiNav24Limpia(roll[key]));
+  if(!entry)throw Error('Revisa el ingrediente '+roll[key]+' y confirma su disponibilidad.');
+  return sum+entry[1];
+ },0);
+}
+function ukiNav24AplicarEdicion(draft,k,sections,values,opts){
+ const item=draft.items[k],lines=ukiNav24TextoItem(draft,k).split('\n');let delta=0;
+ sections.forEach((s,i)=>{
+  let diff=0;
+  s.rolls.forEach((r,j)=>{
+   const v=values[i][j];
+   if(['protein','vegetable','wrap'].every(key=>r[key]===v[key]))return;
+   diff+=ukiNav24Recargo(s.promo,v,j,opts)-ukiNav24Recargo(s.promo,r,j,opts);
+   lines[r.line]=r.prefix+'Roll '+r.n+': '+v.protein+' / '+v.vegetable+' / '+v.wrap;
+  });
+  if(s.linePrice>=0&&diff){
+   const amount=Number(lines[s.linePrice].replace(/\D/g,''))+diff*s.qty;
+   if(!Number.isSafeInteger(amount)||amount<0)throw Error('Revisa el importe de la promoción.');
+   lines[s.linePrice]='Importe línea: '+fmt(amount);
+  }
+  delta+=diff*(s.agrupado?s.qty:1);
+ });
+ if(item.cant!==1&&sections.some(s=>s.agrupado))throw Error('Revisa individualmente la cantidad de esta promoción.');
+ const precio=Number(item.precio)+delta;
+ if(!Number.isSafeInteger(precio)||precio<=0)throw Error('Revisa el importe del pedido.');
+ return {...item,precio,det:lines.join('\n')};
+}
+async function ukiEditarPromoNav24EnPedido(k){
+ const draft=D,original=draft?.items[k],sections=ukiNav24Secciones(draft,k);
+ if(!original||!sections.length)return aviso('No se encontraron los rolls completos de esta promoción.');
+ const dialog=document.createElement('dialog');dialog.style.cssText='width:min(95vw,520px);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--bg);color:inherit';
+ const node=(tag,txt)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=txt;return el;};
+ const status=node('p','Consultando los ingredientes y recargos de esta carta…'),cancel=node('button','Cancelar');
+ cancel.type='button';cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.append(node('h2','Editar promoción del 24'),status,cancel);document.body.append(dialog);dialog.showModal();
+ try{
+  const opts=await ukiNav24CargarOpciones(draft.marcaCarta==='romo'?'romo':'uki',S.suc);
+  if(!dialog.open||D!==draft||draft.items[k]!==original)return;
+  const values=sections.map(s=>s.rolls.map(r=>({...r})));
+  const body=node('div'),save=node('button','Guardar cambios del producto');save.type='button';save.className='primary';
+  const refrescar=()=>{try{const v=ukiNav24AplicarEdicion(draft,k,sections,values,opts);status.textContent='Subtotal de esta línea: '+fmt(v.precio*v.cant);save.disabled=false;}catch(e){status.textContent=e.message;save.disabled=true;}};
+  sections.forEach((s,i)=>{
+   body.append(node('h3',s.qty+' × '+s.promo.name+' · '+s.promo.size+' piezas'));
+   s.rolls.forEach((r,j)=>{
+    const field=node('details'),summary=node('summary','Roll '+(j+1)+' · '+[r.protein,r.vegetable,r.wrap].join(' / '));field.append(summary);
+    for(const [key,label] of [['protein','Proteína'],['vegetable','Vegetal'],['wrap','Envoltura']]){
+     const l=node('label',label),select=node('select'),base=s.promo.recipe[j][key];
+     const choices=[[base,0],...opts[key].filter(([n])=>ukiNav24Limpia(n)!==ukiNav24Limpia(base))];
+     if(!choices.some(([n])=>ukiNav24Limpia(n)===ukiNav24Limpia(r[key])))choices.push([r[key],null]);
+     for(const [n,cost] of choices){const option=node('option',n+(cost===null?' · actual':cost?' · +'+fmt(cost):' · incluido'));option.value=n;select.append(option);}
+     select.value=choices.find(([n])=>ukiNav24Limpia(n)===ukiNav24Limpia(r[key]))?.[0]||r[key];
+     select.onchange=()=>{values[i][j][key]=select.value;const v=values[i][j];summary.textContent='Roll '+(j+1)+' · '+[v.protein,v.vegetable,v.wrap].join(' / ');refrescar();};l.append(select);field.append(l);
+    }
+    body.append(field);
+   });
+  });
+  save.onclick=()=>{if(D!==draft||draft.items[k]!==original)return dialog.close();try{const updated=ukiNav24AplicarEdicion(draft,k,sections,values,opts);draft.items[k]=updated;dialog.close();render();aviso('Promoción actualizada en el pedido. Guarda los cambios del pedido para actualizar cocina.');}catch(e){status.textContent=e.message;}};
+  dialog.replaceChildren(node('h2','Editar ingredientes'),body,status,save,cancel);refrescar();
+ }catch(e){status.textContent=e.message||'No se pudo confirmar el catálogo. Intenta otra vez.';}
+}
+
 function ukiNuevoFilasProductos(items,quitar){
- return items.map(({i,k})=>`<div class="row"><span>${i.cant} × ${esc(i.nombre)}${i.det?` <span class="muted">(${esc(i.det)})</span>`:""}</span><b>${fmt(i.cant*i.precio)} <button type="button" class="sm" aria-label="Quitar producto" onclick="${quitar}(${k})">✕</button></b></div>`).join("")||
+ return items.map(({i,k})=>`<div class="row"><span>${i.cant} × ${esc(i.nombre)}${i.det?` <span class="muted">(${esc(i.det)})</span>`:""}</span><b>${fmt(i.cant*i.precio)} ${quitar==='delItem'&&ukiNav24Secciones(D,k).length?'<button type="button" class="sm" onclick="ukiEditarPromoNav24EnPedido('+k+')">Editar ingredientes</button>':''} <button type="button" class="sm" aria-label="Quitar producto" onclick="${quitar}(${k})">✕</button></b></div>`).join("")||
   '<p class="muted">Aún no hay productos. Agrégalos abajo.</p>';
 }
 function ukiNuevoResumenTotales({sub,envio,propina=null,total,extra='',romo=false}){
