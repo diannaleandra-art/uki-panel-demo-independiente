@@ -2244,15 +2244,21 @@ let ukiCartaConfirmando=false;
 // Solo conciliar un registro real existente con la reserva que lo originó.
 // Reconocer un registro respaldado NO cambia la solicitud remota ni crea una venta.
 function ukiCartaPedidoRespaldadoCajaCompartida(r,prueba=null){
- const fuente=prueba?.estado?.suc===S.suc?prueba:null;
+ // Una prueba de cierre debe pertenecer exactamente a la sucursal abierta.
+ if(prueba&&prueba.estado?.suc!==S.suc)return null;
+ const fuente=prueba||null;
  const compartida=fuente?fuente.compartida===true:ukiRomoCajaUnicaActiva;
- if(S.suc!=='Uki La Serena'||!compartida||r?.branch!=='serena'||r.marca==='romo'||
+ const branch=S.suc==='Uki Regimiento Arica'?'arica':S.suc==='Uki La Serena'?'serena':null;
+ if(!branch||r?.branch!==branch||r.marca==='romo'||
     r.estado!=='pendiente'||(!fuente&&window.ukiCancelacionNubeLista?.()!==true)||
     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(r.id||'')||
     !(r.en_reserva===false||ukiCartaReservaVencidaQA(r)))return null;
  const pedidos=((fuente?.estado||S).pedidos||[]).filter(p=>p.suc===S.suc);
  const exactos=pedidos.filter(p=>String(p.cartaSolicitudRemotaId||'')===r.id);
- const candidatos=exactos.length?exactos:ukiCartaCanceladasLegadoCoincidentes(r,pedidos);
+ // El reconocimiento por ID exacto es idéntico para ambos paneles.
+ // La compatibilidad histórica sin ID sigue limitada a Serena compartida.
+ const candidatos=exactos.length?exactos:
+  branch==='serena'&&compartida?ukiCartaCanceladasLegadoCoincidentes(r,pedidos):[];
  if(candidatos.length!==1)return null;
  const p=candidatos[0];
  if(p.esPremio||!Number.isSafeInteger(Number(p.id))||Number(p.id)<1||
@@ -2516,16 +2522,25 @@ async function ukiCartaRemotasActualizar(automatico=false,{soloLectura=false,sol
 // Comprobación estricta del cierre: no usar una copia antigua de la bandeja.
 // Si no hay red o autorización, NO declarar que faltan cero solicitudes.
 async function ukiCartaRemotasVerificarCierre(prueba=null){
- const branch=ukiMesaBranch();
- if(!S.suc||!branch)throw Error('Selecciona la sucursal antes de revisar el cierre.');
+ const branch=ukiMesaBranch(),suc=S.suc;
+ if(!suc||!branch)throw Error('Selecciona la sucursal antes de revisar el cierre.');
+ const vigente=()=>S.suc===suc&&ukiMesaBranch()===branch;
  const token=await ukiCartaApiSesion();
- const r=await fetch(UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch),{
-  headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
- });
- const data=await r.json().catch(()=>({}));
- if(!r.ok||!data.ok||!Array.isArray(data.orders))
-  throw Error(String(data.error||'No se pudo verificar la bandeja de solicitudes de la carta.'));
- if(branch!==ukiMesaBranch())throw Error('La sucursal cambió durante la comprobación.');
+ if(!vigente())throw Error('La sucursal cambió durante la comprobación.');
+ // Reutilizar la lectura GET con plazo hasta el JSON y un solo reintento
+ // transitorio (también compatible con Safari). Nunca usar una bandeja antigua.
+ const r=await ukiConsultarSeguimientoGuardadoQA(
+  UKI_CARTA_REMOTAS_API+'?branch='+encodeURIComponent(branch),token,vigente,15000);
+ const data=await r.json();
+ if(!vigente())throw Error('La sucursal cambió durante la comprobación.');
+ if(!r.ok||data?.ok!==true||!Array.isArray(data.orders)){
+  const error=r.status===401||r.status===403?
+   'La sesión del equipo no autorizó la consulta de las solicitudes. Revisa el acceso del panel.':
+   r.status===408||r.status===429||r.status>=500?
+   'La bandeja de la carta no respondió. Intenta nuevamente; la caja sigue abierta.':
+   'No se recibió una bandeja de solicitudes válida. No se confirmó el cierre.';
+  throw Object.assign(Error(error),{code:'CIERRE_CONSULTA_CARTA'});
+ }
  const items=data.orders.filter(x=>x.branch===branch);
  ukiCartaRemotas.rows=items;ukiCartaRemotas.branch=branch;ukiCartaRemotas.used=true;
  const pendientes=items.filter(x=>x.estado==='pendiente');
