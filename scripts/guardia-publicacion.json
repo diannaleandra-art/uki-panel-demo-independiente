@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "aba4888b052421393aec4d00974ef503e718734d",
+    "firebase/uki-sushi-local.html": "17a90764b511d1f3999dcefc8f6bd2c7dee449ab",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -201,7 +201,8 @@
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "8e93a65c5b508c3950de8e8961d5f7147a768865",
     "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30",
     "tests/uki-retiro-adicional-manual-20261223.test.cjs": "847f479ecc46bede06c2e74fbc640604e35fef7f",
-    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "ce6a0059d8b5b3bc7fff28fe0402cc85b6492a52"
+    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "ce6a0059d8b5b3bc7fff28fe0402cc85b6492a52",
+    "tests/uki-precierre-mercadopago-20261223.test.mjs": "463094efeaf8cdd21eb6f5f1d47c88a1b26c6438"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -237,6 +238,7 @@
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs",
     "tests/uki-mp-prioridad-20261223.test.cjs",
     "tests/uki-retiro-adicional-manual-20261223.test.cjs",
-    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs"
+    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs",
+    "tests/uki-precierre-mercadopago-20261223.test.mjs"
   ]
 }
