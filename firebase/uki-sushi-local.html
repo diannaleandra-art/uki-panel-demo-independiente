@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.38</title>
+<title>Uki Sushi · Panel de locales v8.16.39</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.38 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.39 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2048,8 +2048,18 @@ function leerTextoD(){
  const tmpTexto=D.texto;render();
  setTimeout(()=>{const el=document.getElementById("pegaTxt");if(el&&tmpTexto&&D.texto===tmpTexto)el.value=tmpTexto;},50);
 });}
+// El aviso postpago de WhatsApp no es una orden nueva, aunque la cola esté pendiente.
+function ukiEsAvisoPagoMP(texto){
+ return /^\s*\*?\s*AVISO MERCADO PAGO\s*[—–-]\s*NO CREAR OTRO PEDIDO\s*\*?\s*$/im.test(String(texto||''));
+}
+function ukiBloquearAvisoPagoMP(texto,mostrarError=aviso){
+ if(!ukiEsAvisoPagoMP(texto))return false;
+ mostrarError('Aviso de Mercado Pago: busca el código en Pedidos. El pago ingresa automáticamente; no crees otro pedido.');
+ return true;
+}
 function ukiProcesarTextoPedido(D,MEDIOS,esCarta,mostrarError,actualizar){
   const t=(D.texto||"").trim(); if(!t)return;
+  if(ukiBloquearAvisoPagoMP(t,mostrarError))return false;
   if(esCarta(t)){
     const x=extraerMensajeCartaUki(t);
     if(!x.codigoCarta||x.productos===null||!x.lineasCocina.length){mostrarError("No se reconocio el codigo o los productos. Revisa el mensaje pegado.");return false;}
@@ -2869,14 +2879,20 @@ function ukiNuevoAlPegarWhatsApp(el,romo){
  setTimeout(()=>{
   if(document.getElementById('pegaTxt')!==el||
       (typeof ukiRomoManualActual==='function'?ukiRomoManualActual():null)!==origen)return;
+  if(ukiBloquearAvisoPagoMP(el.value))return;
   if(romo){ukiRomoCambiarTextoPedido(el.value);void ukiRomoProcesarWhatsApp();}
   else{D.texto=el.value;leerTextoD();}
  },150);
 }
+function ukiNuevoProcesarWhatsAppRomo(){
+ const f=typeof ukiRomoManualActual==='function'?ukiRomoManualActual():null;
+ if(ukiBloquearAvisoPagoMP(f?.textoWhatsApp||document.getElementById('pegaTxt')?.value))return;
+ return ukiRomoProcesarWhatsApp();
+}
 function ukiNuevoPegarWhatsAppUI(f=null){
  const texto=f?f.textoWhatsApp:D.texto;
  return `<div class="card"><h2>Texto del pedido</h2><p class="muted">Pega el mensaje de la carta digital y toca Procesar.</p><textarea id="pegaTxt" rows="4" placeholder="Pega aquí el pedido de WhatsApp" ${f?'maxlength="12000"':''} oninput="${f?'ukiRomoCambiarTextoPedido(this.value)':'D.texto=this.value'}" onpaste="ukiNuevoAlPegarWhatsApp(this,${Boolean(f)})">${esc(texto||'')}</textarea>
- <button type="button" class="big" onclick="${f?'ukiRomoProcesarWhatsApp()':'leerTextoD()'}">Procesar pedido pegado</button></div>`;
+ <button type="button" class="big" onclick="${f?'ukiNuevoProcesarWhatsAppRomo()':'leerTextoD()'}">Procesar pedido pegado</button></div>`;
 }
 function ukiNuevoCabecera(titulo,detalle){
  return `<div class="section-head"><h2>${esc(titulo)}</h2><p>${esc(detalle)}</p></div>`;
@@ -7469,7 +7485,9 @@ function ukiImprimirNuevoConfirmado(p){
 async function ndGuardar(){
  const imprimirCocina=arguments[0]===true;
  if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado())return;
- if(typeof ukiRomoManualActual==='function'&&ukiRomoManualActual())return ukiRomoGuardarFormulario(false,imprimirCocina===true);
+ const romoForm=typeof ukiRomoManualActual==='function'?ukiRomoManualActual():null;
+ if(romoForm){if(ukiBloquearAvisoPagoMP(romoForm.textoWhatsApp||document.getElementById('pegaTxt')?.value))return;return ukiRomoGuardarFormulario(false,imprimirCocina===true);}
+ if(!D.editando&&ukiBloquearAvisoPagoMP(D.texto))return;
  if(!D.editando&&ukiRomoExisteEnCajaAnterior(D))
   return aviso('Este pedido ya aparece en la bandeja anterior de Romo. Revísalo allí antes de registrarlo en Uki para no duplicarlo.');
  if(D.retiroRapido&&!ukiRetiroValidarAntesGuardar())return;
