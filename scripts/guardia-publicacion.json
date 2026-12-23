@@ -199,7 +199,7 @@
     "firebase/uki-mp-native-arrival.mjs": "6840e69d26147c99beb106250674fa54409f2d1b",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "8e93a65c5b508c3950de8e8961d5f7147a768865",
-    "tests/uki-mp-prioridad-20261223.test.cjs": "891113fae8c598277e0ab9ff54546be9942dcef0"
+    "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
