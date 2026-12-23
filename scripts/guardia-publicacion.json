@@ -117,7 +117,7 @@
     "firebase/uki-carta-precios-admin.js": "f6105eb65c6199af21eb0aaf4b3d15bc73ef0c1e",
     "firebase/uki-carta-refresco-silencioso.js": "58f8f9cea2d0d7b08084529bb014839f33515416",
     "firebase/uki-carta-remotas-panel.js": "d4f512a40d16ab11be33fde484ce2811614cf0d8",
-    "firebase/uki-cierre-detallado.js": "af16d1bcae185309572496333b3de4ae6728b6b8",
+    "firebase/uki-cierre-detallado.js": "3dd27aefd6e0ca9d59706056cc89b98a63938e8e",
     "firebase/uki-cierre-nube-v1.mjs": "9c0116770467efe246b6c6eff9d9a8bc2cde26d3",
     "firebase/uki-cifrado-bloques.js": "6f72e956bbbba961e027b530ec99bc6716e22658",
     "firebase/uki-cocina-delivery.js": "11a37a4b52aacfe652b19534227abf82792813d8",
@@ -141,7 +141,7 @@
     "firebase/uki-metricas-carta-v1.js": "7699f55f148ca79687bc03743925262e26533a45",
     "firebase/uki-particion-local.js": "d341c769fb03ec5f721a8f9cfe806106b317c5a3",
     "firebase/uki-recepcion-manual-panel.js": "34b98947c5d099e3b29e91510fcf6308fe1ada9d",
-    "firebase/uki-regalos-cocina-v1.js": "f1d9ab2247bbbee8b1e24dcf63c0e3dbb05906a5",
+    "firebase/uki-regalos-cocina-v1.js": "a170a3462a52ba1159c720b64d93a51278949788",
     "firebase/uki-regalos-consumo-v1.js": "23203e25cde4a483c6c6f32515b4257431c23e9c",
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "6259b9d928bad7af5db3eaf62c76ef9964f3579d",
+    "firebase/uki-sushi-local.html": "0ba9ccc95e4959b2be3dfe6a911b242d3a5c4dd0",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -192,7 +192,13 @@
     "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1",
     "tests/cierre-ambos-paneles-20261222.test.mjs": "02f40c3c6c0ad340a0156eab464972e97d819f9e",
     "tests/nav24-edicion-cocina.test.mjs": "c8ea0bf99d27b957b837f6ce53f1e837bb547e18",
-    "tests/fixtures-nav24.json": "48a34a0c6259f7fdd27d975c0f140bdbbfc6bc9d"
+    "tests/fixtures-nav24.json": "48a34a0c6259f7fdd27d975c0f140bdbbfc6bc9d",
+    "firebase/gift-contract.mjs": "7b779c19e7082b16f242a2b39652fe0968cb7874",
+    "firebase/uki-mp-native-gateway.mjs": "db42d591e5c32ff696699566044aea809f509c3a",
+    "firebase/uki-mp-native-payment-guard.mjs": "76151ee7bb8fb7320b0c3a8ddd386802c477c57f",
+    "firebase/uki-mp-native-arrival.mjs": "6840e69d26147c99beb106250674fa54409f2d1b",
+    "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
+    "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "629b7bf0d9accd09d8bba3866445f6bfcf1850c2"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -224,6 +230,7 @@
     "tests/uki-edicion-pagada-saldo.test.mjs",
     "tests/uki-edicion-transferencia-prevista.test.mjs",
     "tests/cierre-ambos-paneles-20261222.test.mjs",
-    "tests/nav24-edicion-cocina.test.mjs"
+    "tests/nav24-edicion-cocina.test.mjs",
+    "tests/mercadopago-regalos-recepcion-20261223.test.mjs"
   ]
 }
