@@ -12,6 +12,7 @@ const evaluate=new Function('window',[
  'let S={suc:"otra sucursal"},original=S;const ahora=()=>"2026-11-30T15:30";',
  'const ROMO_SUCURSAL_QA="Romo’s Sushi La Serena";const ukiRomoCajaUnicaActiva=true;const ukiReferenciaConCarta=p=>p.codigoCarta||"";',
  ...(!romo?[take('function ukiMarcaPedidoRomo','function ukiCartaCoincideConCaja'),take('function ukiNuevoMediosMarcaCierre','// Vista de solo lectura:'),take('function ukiDeliveryParaRepartidor','function ukiDesgloseDeliverysTurno')]:[]),
+ ...(!romo&&html.includes('function ukiNav24PagoCierre()')?[take('function ukiNav24PagoCierre(){','const UKI_CATEGORIAS_PEDIDOS=')]:[]),
  take('const MEDIOS=','let S='),
  take('const delSuc=','\nconst pedidosSuc='),
  take('function hoyLocal()', 'const row='),
