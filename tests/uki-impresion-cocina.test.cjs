@@ -186,3 +186,19 @@ test('el recibo de cocina aumenta la letra tanto a mano como en automático, sin
  assert.match(html,/ukiImprimirDocumentoPedido\('COMANDA DE COCINA',texto\)/);
  assert.match(html,/imprimir:ukiImprimirDocumentoPedido/);
 });
+
+
+test('Retiro rápido imprime cuenta preliminar de las tres marcas sin guardar ni confirmar pago',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),html=fs.readFileSync('firebase/uki-sushi-local.html','utf8');
+ const start=html.indexOf('function ukiCuentaRetiroBorradorTexto('),end=html.indexOf('function ukiRetiroRapidoUI(',start);
+ assert.ok(start>=0&&end>start);
+ const outputs=[],errors=[],ctx={S:{suc:'Uki Regimiento Arica'},window:{},ukiRetiroModo:()=>true,ukiRetiroBorradorActivo:()=>ctx.d,ukiRomoRetiroActivo:()=>ctx.romo,ukiMarcaPedidoRomo:()=>false,ukiRetiroSeleccionSalsas:()=>[{cantidad:1}],ukiRetiroCupoSalsas:()=>2,fmt:n=>'$'+n,ukiRetiroError:x=>errors.push(x),ukiImprimirDocumentoPedido:(title,text)=>outputs.push({title,text})};
+ vm.createContext(ctx);vm.runInContext(html.slice(start,end),ctx);
+ for(const [suc,romo,brand] of [['Uki Regimiento Arica',false,'UKI SUSHI'],['Uki La Serena',false,'UKI SUSHI'],['Uki La Serena',true,'ROMO’S SUSHI']]){
+  ctx.S.suc=suc;ctx.romo=romo;ctx.d={modalidad:'Retiro',cliente:'Prueba',pagado:true,rrNota:'Pedido',rrRevisada:'Pedido',rrSalsas:{Soya:1},items:[{nombre:'Roll',cant:2,precio:3000,det:'Sin queso'},{nombre:'Jugo',cant:1,precio:2500}]};
+  const before=JSON.stringify(ctx.d);ctx.ukiImprimirCuentaRetiroBorrador();assert.equal(JSON.stringify(ctx.d),before);
+  const out=outputs.at(-1);assert.equal(out.title,'CUENTA DEL CLIENTE');assert.ok(out.text.includes(brand));assert.match(out.text,/TOTAL: \$8500/);assert.match(out.text,/Pendiente de guardar y confirmar pago/);assert.match(out.text,/Sin queso/);assert.doesNotMatch(out.text,/ESTADO: Pagado/);
+ }
+ ctx.d.rrRevisada=null;ctx.ukiImprimirCuentaRetiroBorrador();assert.equal(outputs.length,3);assert.equal(errors.length,1);
+ assert.match(html,/onclick="ukiImprimirCuentaRetiroBorrador\(\)">🖨️ Imprimir cuenta del cliente/);
+});
