@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.39</title>
+<title>Uki Sushi · Panel de locales v8.16.40</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.39 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.40 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2769,6 +2769,35 @@ function ukiTiempoNuevo(el){
  ukiTiempoControl(el);D.rrTiempoOtro=el.value==='otro';
  D.cocinaMinutos=el.value==='otro'?UkiRetiroRapido.minutes($(el.id+'Extra').value):UkiRetiroRapido.minutes(el.value);
 }
+// Impresión de cuenta antes de guardar: no asigna folio, no confirma pago y no toca caja.
+function ukiCuentaRetiroBorradorTexto(d,sucursal,romo,fecha,formato){
+ if(!d||d.modalidad!=='Retiro'||d.editando||!Array.isArray(d.items))return '';
+ if(d.rrProblema||d.rrNota?.trim()&&d.rrRevisada!==d.rrNota)return '';
+ const items=d.items.filter(i=>String(i?.nombre||'').trim());
+ if(!items.length||items.some(i=>!Number.isSafeInteger(i.cant)||i.cant<1||!Number.isSafeInteger(i.precio)||i.precio<0||!Number.isSafeInteger(i.cant*i.precio)))return '';
+ const total=items.reduce((n,i)=>n+i.cant*i.precio,0);
+ if(!Number.isSafeInteger(total))return '';
+ const rows=[romo?'ROMO’S SUSHI':'UKI SUSHI',romo?'Romo’s Sushi La Serena':sucursal,fecha,'Retiro en local',d.cliente?.trim()?'Cliente: '+d.cliente.trim():'','Cuenta preliminar · sin folio','--------------------------'];
+ for(const i of items){
+  rows.push(i.cant+' x '+i.nombre+' · '+formato(i.cant*i.precio)+' ('+formato(i.precio)+' c/u)');
+  if(i.det)rows.push('  '+i.det);
+ }
+ const salsas=Object.entries(d.rrSalsas||{}).filter(([,n])=>Number.isSafeInteger(Number(n))&&Number(n)>0);
+ if(salsas.length)rows.push('Salsas incluidas: '+salsas.map(([n,c])=>c+' x '+n).join(' · '));
+ rows.push('--------------------------','TOTAL: '+formato(total),'Pendiente de guardar y confirmar pago.','Detalle informativo: no es boleta ni factura tributaria.');
+ return rows.filter(Boolean).join('\n');
+}
+function ukiImprimirCuentaRetiroBorrador(){
+ if(!ukiRetiroModo()||window.ukiEstadoGuardadoPedido?.ocupado())return;
+ const d=ukiRetiroBorradorActivo(),romo=!!ukiRomoRetiroActivo()||ukiMarcaPedidoRomo(d);
+ const sauces=ukiRetiroSeleccionSalsas(),max=ukiRetiroCupoSalsas();
+ if(sauces.some(x=>!Number.isSafeInteger(x.cantidad)||x.cantidad<0)||sauces.reduce((n,x)=>n+x.cantidad,0)>max)
+  return ukiRetiroError('Revisa las cantidades de las salsas antes de imprimir.');
+ const fecha=new Date().toLocaleString('es-CL',{timeZone:'America/Santiago'});
+ const texto=ukiCuentaRetiroBorradorTexto(d,S.suc,romo,fecha,fmt);
+ if(!texto)return ukiRetiroError('Agrega productos con sus precios y revisa la nota antes de imprimir la cuenta.');
+ ukiImprimirDocumentoPedido('CUENTA DEL CLIENTE',texto);
+}
 function ukiRetiroRapidoUI(total){
  const D=ukiRetiroBorradorActivo();
  setTimeout(()=>{
@@ -2785,6 +2814,7 @@ function ukiRetiroRapidoUI(total){
  <div class="chips"><button type="button" class="sm" onclick="ukiRetiroNota()">Revisar nota</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('1 soya')">+ Soya</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('1 teriyaki')">+ Teriyaki</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('')">+ Otro</button></div>
  <div id="ukiRetiroResultados" aria-live="polite" hidden></div>
  <div id="ukiRetiroRapidoError" role="status" style="margin-top:6px;color:#a63c16"></div>
+ <button type="button" class="big" onclick="ukiImprimirCuentaRetiroBorrador()">🖨️ Imprimir cuenta del cliente</button>
  <details><summary>Tiempo de preparación · ${D.cocinaMinutos||'30–60'} min</summary>${ukiTiempoSelect('rrTiempo',D.cocinaMinutos,'ukiTiempoNuevo(this)')}</details>
  </section>`;
 }
