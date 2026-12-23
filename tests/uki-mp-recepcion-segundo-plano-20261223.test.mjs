@@ -20,13 +20,13 @@ function entorno(branch='serena'){
   ukiAplicarRemotoLimpio:async(data,vigente)=>{assert.ok(vigente());estado=structuredClone(data);return true},
   ukiRenderRemotoLimpio:()=>draws++
  };
- const c={window,huellaOperativa,S:{vista:'nuevo'},auth:{currentUser:{uid:'test'}},mpNativeEnabled:()=>true,
+ const c={window,huellaOperativa,setTimeout,clearTimeout,S:{vista:'nuevo'},auth:{currentUser:{uid:'test'}},mpNativeEnabled:()=>true,
   mpNativeRunning:false,mpNativeWriting:false,ocupado:false,recargaRemotaEnCurso:false,
   ukiCierrePendiente:false,ukiRegistrandoIntentoCierre:false,ukiMesaBranch:()=>branch,
   auto:{resumen:()=>({revision}),activar:({rev})=>{revision=rev}},
   cloud:{cargar:async()=>receives?{estado:actualizado,revision:12}:{estado:base,revision:10},
-   inspeccionar:async()=>({revision:10,generacion:'a'.repeat(32)})},
-  mpNativeGateway:{heartbeat:async()=>{},list:async()=>['id']},
+   inspeccionar:async()=>({revision,generacion:'a'.repeat(32)})},
+  mpNativeGateway:{heartbeat:async()=>({ok:true}),list:async()=>['id']},
   mpNativeWorker:{receive:async({vigente})=>{assert.ok(vigente());receives++;return {firstAck:true,order:pedido}}},
   claveNube:()=> 'fake',dejarDeVigilar(){},vigilarRevisiones(){},actualizarBloqueo:()=>locks.clear(),
   ukiReferenciaConCarta:()=> 'prueba',console,
@@ -34,7 +34,7 @@ function entorno(branch='serena'){
    createElement:()=>({dataset:{},style:{},setAttribute(){}}),
    body:{classList:{add:(...a)=>a.forEach(x=>locks.add(x)),remove:x=>locks.delete(x)}}}
  };
- vm.createContext(c);vm.runInContext(source+'\nthis.compatible=mpSoloCambiosRecepcion;',c);
+ vm.createContext(c);vm.runInContext(source+'\nthis.compatible=mpSoloCambiosRecepcion;this.comprobar=mpActualizarConexion;this.heartbeats=mpNativeHeartbeat;',c);
  return {window,c,estado:()=>estado,draws:()=>draws,receives:()=>receives,locks,draft,setGuard:v=>guard=v,setSafe:v=>safe=v};
 }
 for(const branch of ['arica','serena'])test('recibe en formulario activo sin redibujar '+branch,async()=>{
@@ -58,4 +58,30 @@ test('control de redibujado separado del guardado y observador de revisiones',()
  assert.match(html,/if\(soloMP&&!mpSoloCambiosRecepcion/);
  assert.match(html,/mpRefrescoPendiente\.add\(branch\)/);
  assert.doesNotMatch(source,/en pausa mientras trabajas/);
+});
+
+test('renueva la conexión sin descifrar toda la caja y reintenta el fallo',async()=>{
+ const {c}=entorno();let intentos=0;
+ c.cloud.cargar=async()=>{throw Error('no debe releer caja')};
+ c.mpNativeGateway.heartbeat=async()=>{intentos++;if(intentos===1)throw Error('sin red');return {ok:true}};
+ await c.comprobar();assert.equal(c.heartbeats.serena,null);
+ await c.comprobar();assert.equal(intentos,2);assert.equal(c.heartbeats.serena.revision,10);
+ await c.comprobar();assert.equal(intentos,2);
+ c.auto.activar({rev:11});await c.comprobar();
+ assert.equal(c.heartbeats.serena.revision,11);assert.equal(intentos,3);
+});
+test('no confirma una revisión distinta de la caja ni sesión que cambió',async()=>{
+ const {c}=entorno();
+ c.cloud.inspeccionar=async()=>({revision:9,generacion:'a'.repeat(32)});
+ await c.comprobar();assert.equal(c.heartbeats.serena,null);
+ c.cloud.inspeccionar=async()=>({revision:10,generacion:'a'.repeat(32)});
+ c.mpNativeGateway.heartbeat=async()=>{c.auth.currentUser={uid:'otro'};return {ok:true}};
+ await c.comprobar();assert.equal(c.heartbeats.serena,null);
+});
+test('la bandeja no espera una respuesta de conexión y puede trabajar en segundo plano',async()=>{
+ const e=entorno();let resolver;const pendiente=new Promise(r=>resolver=r);
+ e.c.document.visibilityState='hidden';e.c.document.hidden=true;
+ e.c.mpNativeGateway.heartbeat=()=>pendiente;
+ await e.window.ukiProcesarMPNative();assert.equal(e.receives(),1);assert.equal(e.draws(),0);
+ resolver({ok:true});
 });

@@ -22,5 +22,6 @@ test('UI keeps unsaved price inputs and diagnoses receipt readiness without chan
  assert.match(html,/if\(!forzar&&root\.contains\(document\.activeElement\)/);
  assert.match(html,/if\(window\.ukiPuedeRecibirMP\?\.\(\)!==true\)\{mpMostrarConexion\('esperando que termine el guardado'\)/);
  assert.doesNotMatch(html,/mpMostrarConexion\('en pausa mientras trabajas'\)/);
- assert.match(html,/void mpNativeGateway\.heartbeat\([^\n]+\.catch\(/);
+ assert.match(html,/void mpActualizarConexion\(\)/);
+ assert.match(html,/await mpConPlazo\(mpNativeGateway\.heartbeat\(branch,rev,manifest\.generacion\),20000\)/);
 });

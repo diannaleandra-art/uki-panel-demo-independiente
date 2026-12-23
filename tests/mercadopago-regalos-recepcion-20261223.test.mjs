@@ -38,9 +38,10 @@ test('automatic worker polls and resumes without requiring heartbeat success',()
  const start=html.indexOf('window.ukiProcesarMPNative=async()=>');
  const end=html.indexOf('async function recuperarLiquidacionConRevision',start);
  const worker=html.slice(start,end);
- assert.match(worker,/void mpNativeGateway\.heartbeat\([^\n]+\.catch\(/);
+ assert.match(worker,/void mpActualizarConexion\(\)/);
+ assert.match(html,/await mpConPlazo\(mpNativeGateway\.heartbeat\(branch,rev,manifest\.generacion\),20000\)/);
  assert.doesNotMatch(worker,/ready\?\.ready|ready\.enabled/);
- assert.match(worker,/await mpNativeGateway\.list\(branch\)/);
+ assert.match(worker,/await mpConPlazo\(mpNativeGateway\.list\(branch\),22000\)/);
  assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+8000/);
  for(const event of ['online','focus'])assert.ok(html.includes("window.addEventListener('"+event+"',()=>void window.ukiProcesarMPNative?.());"));
 });

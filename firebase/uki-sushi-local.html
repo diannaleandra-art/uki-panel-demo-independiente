@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.44</title>
+<title>Uki Sushi · Panel de locales v8.16.45</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.44 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.45 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9438,6 +9438,8 @@ const auto=crearAutoGuardadoOperativo({
    actualizarBloqueo();
    if(estado==='conflicto'&&window.ukiEnLiquidacion?.())setTimeout(()=>void recuperarLiquidacionConRevision(),0);
    if(estado==='sincronizado')Promise.resolve().then(async()=>{
+    // Renovar al confirmar una nueva revisión, incluso después de precierre.
+    setTimeout(()=>void window.ukiProcesarMPNative?.(),0);
     // Solo una revisión respaldada puede confirmar QR, cierres o seguimiento.
     if(recargaRemotaEnCurso||auto.resumen().actualRespaldado!==true)return;
     if(recuperado)void conciliarCartaAlRetomarCaja(rev);
@@ -9541,7 +9543,7 @@ function mpPresentarNuevos(branch){
  badge.textContent='Pago nuevo';
 }
 function mpRefrescarSiSeguro(branch){
- if(!mpRefrescoPendiente.has(branch)||window.ukiPuedeRecargarRemoto?.()!==true||
+ if(!mpRefrescoPendiente.has(branch)||document.hidden||window.ukiPuedeRecargarRemoto?.()!==true||
     window.ukiCancelacionNubeLista?.()!==true)return false;
  mpRefrescoPendiente.delete(branch);
  window.ukiRenderRemotoLimpio?.();
@@ -9582,9 +9584,47 @@ function mpMostrarConexion(texto){
  const el=document.getElementById('ukiEstadoMP');if(!el)return;
  el.hidden=!window.ukiQAGet?.()?.suc;el.textContent=el.hidden?'':'Mercado Pago: '+texto;
 }
+// La revisión sincronizada ya fue descifrada o guardada. Para renovar la
+// conexión basta comprobar su manifiesto real y el servidor de recibos.
+// No releer toda la caja cifrada cada vez ni bloquear la bandeja por telemetría.
+const mpHeartbeatEnCurso=new Set();
+async function mpConPlazo(promesa,ms){
+ let timer;try{return await Promise.race([promesa,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tiempo de conexión')),ms);})]);}
+ finally{clearTimeout(timer);}
+}
+async function mpActualizarConexion(){
+ if(!mpNativeEnabled()||!auth.currentUser||ocupado||recargaRemotaEnCurso||
+    window.ukiCancelacionNubeLista?.()!==true||window.ukiPuedeRecibirMP?.()!==true)return;
+ const suc=window.ukiQAGet?.()?.suc,branch=ukiMesaBranch(),uid=auth.currentUser.uid,rev=auto.resumen().revision;
+ if(!suc||!branch||!Number.isSafeInteger(rev)||rev<1||mpHeartbeatEnCurso.has(branch))return;
+ const anterior=mpNativeHeartbeat[branch];
+ if(anterior?.uid===uid&&anterior.revision===rev&&Date.now()-anterior.at<20000)return;
+ const vigente=()=>mpNativeEnabled()&&auth.currentUser?.uid===uid&&ukiMesaBranch()===branch&&
+  window.ukiQAGet?.()?.suc===suc&&auto.resumen().revision===rev&&!ocupado&&
+  window.ukiCancelacionNubeLista?.()===true&&window.ukiPuedeRecibirMP?.()===true;
+ mpHeartbeatEnCurso.add(branch);
+ try{
+  // Firebase puede quedar esperando una red intermitente. No mantener el
+  // indicador en espera indefinidamente ni dar por confirmado un intento.
+  const manifest=await mpConPlazo(cloud.inspeccionar(suc),8000);
+  if(!vigente())return;
+  if(manifest.revision!==rev||! /^[a-f0-9]{32}$/.test(manifest.generacion||'')){
+   mpMostrarConexion('esperando revisión de caja vigente');return;
+  }
+  const respuesta=await mpConPlazo(mpNativeGateway.heartbeat(branch,rev,manifest.generacion),20000);
+  if(!vigente())return;
+  if(respuesta?.ok!==true)throw Error('Sin confirmación del servidor');
+  mpNativeHeartbeat[branch]={at:Date.now(),revision:rev,uid};
+  mpMostrarConexion('recepción confirmada');
+ }catch(e){if(vigente()){
+  const m=String(e?.message||'');
+  mpMostrarConexion(/autorizad/i.test(m)?'cuenta Google sin autorización':/Nube no comprobada/i.test(m)?'respaldo no comprobado por servidor':'reconectando automáticamente');
+ }}finally{mpHeartbeatEnCurso.delete(branch);}
+}
 window.ukiProcesarMPNative=async()=>{
  if(!mpNativeEnabled()){mpMostrarConexion('no habilitado en esta versión');return;}
- if(mpNativeRunning||document.visibilityState==='hidden')return;
+ void mpActualizarConexion();
+ if(mpNativeRunning)return;
  if(ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre){mpMostrarConexion('en pausa durante una operación');return;}
  if(!auth.currentUser){mpMostrarConexion('inicia sesión con Google');return;}
  if(window.ukiCancelacionNubeLista?.()!==true){mpMostrarConexion('esperando respaldo sincronizado');return;}
@@ -9600,21 +9640,13 @@ window.ukiProcesarMPNative=async()=>{
   window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecibirMP?.()===true&&
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
  try{
-  let ready=mpNativeHeartbeat[branch];
-  if(!ready||ready.revision!==auto.resumen().revision||Date.now()-ready.at>35000){
-  const snapshot=await cloud.cargar(suc,claveNube());
-  if(!vigente()||!snapshot.estado||snapshot.revision!==auto.resumen().revision){mpMostrarConexion('esperando revisión de caja vigente');return;}
-  const manifest=await cloud.inspeccionar(suc);
-  if(!vigente()||manifest.revision!==snapshot.revision||! /^[a-f0-9]{32}$/.test(manifest.generacion||'')){mpMostrarConexion('esperando confirmación de respaldo');return;}
-  // Heartbeat is telemetry only. A verified durable receipt can be processed
-  // even when the separate account/heartbeat request times out.
-  mpNativeHeartbeat[branch]={at:Date.now(),revision:manifest.revision};
-  mpMostrarConexion('comprobando conexión…');
-  void mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion).then(()=>{if(ukiMesaBranch()===branch&&auth.currentUser?.uid===uid)mpMostrarConexion('recepción confirmada');}).catch(e=>{if(ukiMesaBranch()===branch&&auth.currentUser?.uid===uid){const m=String(e?.message||'');mpMostrarConexion(/autorizad/i.test(m)?'cuenta Google sin autorización':/Nube no comprobada/i.test(m)?'respaldo no comprobado por servidor':'sin confirmación del servidor');}});
-  }
   if(!vigente())return;
-  const ids=await mpNativeGateway.list(branch);
+  const ids=await mpConPlazo(mpNativeGateway.list(branch),22000);
   if(!Array.isArray(ids)||!ids.length||!vigente()||recargaRemotaEnCurso)return;
+  // La escritura sí exige comprobar una revisión vigente de la caja.
+  const manifest=await mpConPlazo(cloud.inspeccionar(suc),8000);
+  if(!vigente()||recargaRemotaEnCurso||manifest.revision!==auto.resumen().revision||
+     ! /^[a-f0-9]{32}$/.test(manifest.generacion||''))return;
   const password=claveNube();
   recargaRemotaEnCurso=true;detenida=true;dejarDeVigilar();
   document.body.classList.add('uki-operativo-bloqueado','uki-mp-recibiendo');
@@ -10151,8 +10183,8 @@ async function reintentarCierreUki({revisar=false}={}){
 window.ukiReintentarCierre=()=>void reintentarCierreUki();
 window.addEventListener('online',window.ukiReintentarCierre);
 window.addEventListener('online',()=>void retomarCajaTrasConexion());
-// Only the current authorized panel, clean revision and visible tab may process.
-setInterval(()=>{if(mpNativeEnabled()&&!document.hidden&&navigator.onLine!==false)void window.ukiProcesarMPNative?.();},8000);
+// El navegador puede suspender una pestaña en segundo plano; al volver a estar activo, reintenta.
+setInterval(()=>{if(mpNativeEnabled()&&navigator.onLine!==false)void window.ukiProcesarMPNative?.();},8000);
 window.addEventListener('online',()=>void window.ukiProcesarMPNative?.());
 window.addEventListener('focus',()=>void window.ukiProcesarMPNative?.());
 document.addEventListener('visibilitychange',()=>{
