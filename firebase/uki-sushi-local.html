@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.43</title>
+<title>Uki Sushi · Panel de locales v8.16.44</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.43 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.44 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -1356,6 +1356,29 @@ function ukiFotoPrecierre(){
    retiros:t.retirosTotal,efectivoCaja:t.efectivoCaja,
    medios:Object.fromEntries(MEDIOS.map(m=>[m,Number(t.medios[m])||0]))};
 }
+// Compatibilidad de un turno abierto antes de incorporar Mercado Pago.
+// No cambia la foto original, no inventa cobros ni toca otros medios.
+function ukiBasePrecierreMedios(abierto,fin){
+ const base=abierto?.base,mp="Mercado Pago";
+ if(!MEDIOS.includes(mp)||!base?.medios||Object.hasOwn(base.medios,mp))return base;
+ const prev=MEDIOS.filter(m=>m!==mp),inicio=abierto.inicioMs,corte=corteDelDiaMs();
+ const error=()=>{throw Error("No se pudo comprobar la base de Mercado Pago del turno. Revisa caja sin volver a cobrar.");};
+ if(!Number.isSafeInteger(inicio)||inicio<=corte||
+   !prev.every(m=>Number.isSafeInteger(base.medios[m])&&base.medios[m]>=0)||
+   Object.keys(base.medios).some(m=>!prev.includes(m))||
+   prev.reduce((n,m)=>n+base.medios[m],0)!==base.venta||
+   !Number.isSafeInteger(fin?.medios?.[mp])||fin.medios[mp]<0)return error();
+ // Solo se reconstruye con movimientos verificados del mismo corte de caja.
+ const proyeccion=ukiNav24PagoCierre();
+ if(!proyeccion||!Array.isArray(proyeccion.entries)||proyeccion.totals?.[mp]!==fin.medios[mp])return error();
+ const cobros=proyeccion.entries.filter(e=>e.method===mp);
+ if(cobros.some(e=>e.suc!==S.suc||e.source!=="mp-server-confirmed"||
+   !Number.isSafeInteger(e.amount)||e.amount<=0||!Number.isSafeInteger(e.recordedAt)||e.recordedAt<=corte)||
+   cobros.reduce((n,e)=>n+e.amount,0)!==fin.medios[mp])return error();
+ const anterior=cobros.filter(e=>e.recordedAt<=inicio).reduce((n,e)=>n+e.amount,0);
+ if(!Number.isSafeInteger(base.venta+anterior))return error();
+ return {...base,venta:base.venta+anterior,medios:{...base.medios,[mp]:anterior}};
+}
 function ukiDiferenciaPrecierre(base,fin){
  const claves=["venta","pagados","delivery","gastos","pagoRepartidor","retiros","efectivoCaja"];
  if(!base||!fin||!base.medios||!fin.medios)throw Error("No hay un inicio de turno válido.");
@@ -1444,7 +1467,7 @@ function ukiGuardarPrecierre(){
  const obs=String($("ukiObsPrecierre")?.value||"").trim();
  if(obs.length>300){aviso("Las observaciones deben tener máximo 300 caracteres.");return;}
  let total;
- try{total=ukiDiferenciaPrecierre(abierto.base,ukiFotoPrecierre());}
+ try{const fin=ukiFotoPrecierre();total=ukiDiferenciaPrecierre(ukiBasePrecierreMedios(abierto,fin),fin);}
  catch(e){aviso(e.message||"No se pudo calcular el precierre.");return;}
  if(!confirm("PRECIERRE DE TRABAJADOR: ¿registrar el turno de "+abierto.nombre+"? Esto NO cierra la caja ni el día. ¿Continuar?"))return;
  const finMs=Date.now();
