@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.40</title>
+<title>Uki Sushi · Panel de locales v8.16.43</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,7 +77,7 @@ button.sm.ok{background:var(--accent);border-color:var(--accent);color:#fff}
 .uki-solicitud-acciones .uki-separador-acciones:before,.uki-solicitud-acciones .uki-separador-acciones:after{content:"";height:1px;background:#eee4db;flex:1}
 .uki-solicitud-acciones button.uki-accion-aceptar{min-height:45px}
 </style>
-<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}</style>
+<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}</style>
 
 <style id="uki-v88-layout">
 :root{--bg:#fcf9f5;--card:#fff;--ink:#30251f;--muted:#87776b;--accent:#ef820e;--accent-dark:#b65d00;--line:#eee5dc}
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.42 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.43 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9204,6 +9204,10 @@ window.ukiSolicitudPruebaRetirada=(id,folio='')=>S.suc==='Uki Regimiento Arica'&
  Array.isArray(S.pedidosPruebaRetirados)&&S.pedidosPruebaRetirados.some(p=>
   p.suc===S.suc&&p.cartaSolicitudRemotaId===String(id)&&(!folio||p.codigoCarta===String(folio)));
 // Una revisión remota solo sustituye una copia local limpia. Conserva la vista y no envía escrituras a Firebase.
+// Recepción de datos y redibujado son operaciones distintas. El borrador D y
+// los controles DOM permanecen intactos al recibir una revisión de pago.
+window.ukiPuedeRecibirMP=()=>!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&
+ !S.confirmCierre&&!S.busy&&!cancelacionGuardando&&!window.ukiEstadoGuardadoPedido?.ocupado?.();
 window.ukiPuedeRecargarRemoto=()=>{
  const app=$("app"),focus=document.activeElement;
  const vistaSoloConsulta=["inicio","pedidos"].includes(S.vista)||(S.vista==="caja"&&["resumen","historial"].includes(cajaTab));
@@ -9503,6 +9507,54 @@ const mpNativeWorker=createNativeFirebaseArrival({
 let mpNativeRunning=false,mpNativeWriting=false;
 const mpNativeCursor={arica:null,serena:null};
 const mpNativeHeartbeat={arica:null,serena:null};
+const mpRefrescoPendiente=new Set(),mpAvisosPendientes=new Set();
+function mpPresentarNuevos(branch){
+ const btn=document.querySelector('#nav [data-uki-nav="pedidos"]');
+ if(!btn)return;
+ let badge=btn.querySelector('[data-uki-mp-nuevo]');
+ if(!mpAvisosPendientes.has(branch)){badge?.remove();return;}
+ if(!badge){badge=document.createElement('span');badge.dataset.ukiMpNuevo='';
+  badge.setAttribute('role','status');badge.style.cssText='font-size:10px;font-weight:750;color:#fff;background:#a92b26;padding:2px 4px;border-radius:6px';btn.append(badge);}
+ badge.textContent='Pago nuevo';
+}
+function mpRefrescarSiSeguro(branch){
+ if(!mpRefrescoPendiente.has(branch)||window.ukiPuedeRecargarRemoto?.()!==true||
+    window.ukiCancelacionNubeLista?.()!==true)return false;
+ mpRefrescoPendiente.delete(branch);
+ window.ukiRenderRemotoLimpio?.();
+ return true;
+}
+// Un cambio recibido mientras hay formulario abierto puede aplicar únicamente
+// altas de MP y sus cobros. No sustituye una edición ajena ni un cierre de caja.
+function mpSoloCambiosRecepcion(antes,despues){
+ if(!antes||!despues||antes.suc!==despues.suc)return false;
+ const {pedidos:a,clientes:ac,nextId:ai,...ar}=antes;
+ const {pedidos:b,clientes:bc,nextId:bi,...br}=despues;
+ if(!Array.isArray(a)||!Array.isArray(b)||!Number.isSafeInteger(ai)||!Number.isSafeInteger(bi)||bi<ai||
+    huellaOperativa(ar)!==huellaOperativa(br)||b.length<a.length)return false;
+ const map=new Map(b.map(p=>[p.id,p]));if(map.size!==b.length)return false;
+ const ids=new Set(a.map(p=>p.id)),afectados=new Set();
+ const mp=p=>p?.medio==='Mercado Pago'&&p.mpIngresoPendienteV1===true&&!!p.mpReference&&!!p.cartaSolicitudRemotaId;
+ const pago=p=>{const {pagado,nav24CobrosV1,pagosProductos,pagosEnvio,mercadoPago,medioEnvio,...resto}=p;return resto;};
+ for(const p of a){const q=map.get(p.id);if(!q)return false;
+  if(JSON.stringify(p)===JSON.stringify(q))continue;
+  if(!mp(p)||!mp(q)||p.pagado===true||q.pagado!==true||JSON.stringify(pago(p))!==JSON.stringify(pago(q)))return false;
+  afectados.add(q.id);
+ }
+ for(const p of b)if(!ids.has(p.id)){if(!mp(p))return false;afectados.add(p.id);}
+ if(!afectados.size)return false;
+ for(const [k,c] of Object.entries(ac||{})){
+  const n=bc?.[k];if(!n)return false;if(JSON.stringify(c)===JSON.stringify(n))continue;
+  const {gastado:g,pedidos:p,ultimo:u,movimientos:m,...resto}=c;
+  const {gastado:ng,pedidos:np,ultimo:nu,movimientos:nm,...nr}=n;
+  if(JSON.stringify(resto)!==JSON.stringify(nr)||!Array.isArray(m)||!Array.isArray(nm)||nm.length<=m.length||
+    JSON.stringify(m)!==JSON.stringify(nm.slice(0,m.length))||!nm.slice(m.length).every(x=>x.tipo==='venta'&&afectados.has(Number(x.pedidoId))))return false;
+ }
+ for(const [k,c] of Object.entries(bc||{}))if(!Object.hasOwn(ac||{},k)){
+  if(!Array.isArray(c.movimientos)||!c.movimientos.length||!c.movimientos.every(x=>x.tipo==='venta'&&afectados.has(Number(x.pedidoId))))return false;
+ }
+ return true;
+}
 function mpMostrarConexion(texto){
  const el=document.getElementById('ukiEstadoMP');if(!el)return;
  el.hidden=!window.ukiQAGet?.()?.suc;el.textContent=el.hidden?'':'Mercado Pago: '+texto;
@@ -9513,13 +9565,16 @@ window.ukiProcesarMPNative=async()=>{
  if(ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre){mpMostrarConexion('en pausa durante una operación');return;}
  if(!auth.currentUser){mpMostrarConexion('inicia sesión con Google');return;}
  if(window.ukiCancelacionNubeLista?.()!==true){mpMostrarConexion('esperando respaldo sincronizado');return;}
- if(window.ukiPuedeRecargarRemoto?.()!==true){mpMostrarConexion('en pausa mientras trabajas');return;}
+ if(window.ukiPuedeRecibirMP?.()!==true){mpMostrarConexion('esperando que termine el guardado');return;}
  const local=window.ukiQAGet(),suc=local?.suc,uid=auth.currentUser.uid,branch=ukiMesaBranch();
  if(!suc||!branch)return;
+ mpRefrescarSiSeguro(branch);
+ if(window.ukiPuedeRecargarRemoto?.()===true&&S.vista==='pedidos')mpAvisosPendientes.delete(branch);
+ mpPresentarNuevos(branch);
  mpNativeRunning=true;
  let detenida=false;const huella=huellaOperativa(local.estado);
  const vigente=()=>mpNativeEnabled()&&auth.currentUser?.uid===uid&&!ocupado&&
-  window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecargarRemoto?.()===true&&
+  window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecibirMP?.()===true&&
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
  try{
   let ready=mpNativeHeartbeat[branch];
@@ -9539,7 +9594,7 @@ window.ukiProcesarMPNative=async()=>{
   if(!Array.isArray(ids)||!ids.length||!vigente()||recargaRemotaEnCurso)return;
   const password=claveNube();
   recargaRemotaEnCurso=true;detenida=true;dejarDeVigilar();
-  document.body.classList.add('uki-operativo-bloqueado');
+  document.body.classList.add('uki-operativo-bloqueado','uki-mp-recibiendo');
   let result;
   const last=mpNativeCursor[branch],index=ids.indexOf(last);
   const target=ids[(index+1)%ids.length];mpNativeCursor[branch]=target;
@@ -9551,17 +9606,22 @@ window.ukiProcesarMPNative=async()=>{
   const data=await cloud.cargar(suc,password);
   if(!vigente()||!data.estado)return;
   if(data.revision>auto.resumen().revision){
+   if(window.ukiPuedeRecargarRemoto?.()!==true&&!mpSoloCambiosRecepcion(local.estado,data.estado))return;
    if(!await window.ukiAplicarRemotoLimpio(data.estado,vigente))return;
    if(auth.currentUser?.uid!==uid||window.ukiQAGet?.()?.suc!==suc)return;
    revision=data.revision;sucursalCargada=suc;
    auto.activar({suc,rev:data.revision,estadoBase:window.ukiQAGet().estado});
-   window.ukiRenderRemotoLimpio?.();
+   mpRefrescoPendiente.add(branch);
+   mpRefrescarSiSeguro(branch);
+  }
+  if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc){
+   mpAvisosPendientes.add(branch);mpPresentarNuevos(branch);
   }
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)
    mpMostrarConexion('pedido pagado recibido · '+ukiReferenciaConCarta(result.order)+' · Ver Pedidos');
  }catch(e){mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
  finally{
-  if(detenida){recargaRemotaEnCurso=false;if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);actualizarBloqueo();}
+  if(detenida){document.body.classList.remove('uki-mp-recibiendo');recargaRemotaEnCurso=false;if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);actualizarBloqueo();}
   mpNativeRunning=false;
  }
 };
@@ -9604,14 +9664,14 @@ async function recuperarLiquidacionConRevision(){
  }catch(e){console.warn('No se pudo conciliar la liquidación sin riesgo');}
  finally{recargaRemotaEnCurso=false;actualizarBloqueo();}
 }
-async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella){
+async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=false){
  if(recargaRemotaEnCurso)return;
  recargaRemotaEnCurso=true;
  const vigente=()=>{
   const a=auto.resumen(),ctx=window.ukiQAGet?.();
   return !ocupado&&auth.currentUser?.uid===uid&&a.activo&&a.bloqueado&&a.estado==="conflicto"&&
    a.revision===base&&a.sucursal===sucursal&&ctx?.suc===sucursal&&
-   huellaOperativa(ctx.estado)===huella&&window.ukiPuedeRecargarRemoto?.()===true;
+   huellaOperativa(ctx.estado)===huella&&(soloMP?window.ukiPuedeRecibirMP?.()===true:window.ukiPuedeRecargarRemoto?.()===true);
  };
  try{
   if(!vigente())return;
@@ -9619,6 +9679,7 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella){
   el("ukiEstadoOperativo").textContent="Nube: actualizando cambios de otro equipo…";
   const data=await cloud.cargar(sucursal,claveNube());
   if(!data.estado||data.revision<revMinima||!vigente())return;
+  if(soloMP&&!mpSoloCambiosRecepcion(window.ukiQAGet().estado,data.estado))return;
   const rama={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"}[sucursal];
   const snap=await getDocFromServer(doc(db,"uki_operacion_v1",rama));
   if(!snap.exists()||snap.data()?.rev!==data.revision||!vigente())return;
@@ -9628,7 +9689,10 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella){
   revision=data.revision;sucursalCargada=sucursal;
   auto.activar({suc:sucursal,rev:data.revision,estadoBase:actual.estado});
   vigilarRevisiones(sucursal);
-  window.ukiRenderRemotoLimpio?.();
+  if(soloMP){
+   const branch=ukiMesaBranch();mpRefrescoPendiente.add(branch);mpAvisosPendientes.add(branch);
+   mpPresentarNuevos(branch);mpRefrescarSiSeguro(branch);
+  }else window.ukiRenderRemotoLimpio?.();
   msg("Nube actualizada automáticamente: "+data.revision);
  }catch(e){msg("Atención: no se pudo actualizar sin riesgo. Conserva esta sesión y revisa la nube.");}
  finally{recargaRemotaEnCurso=false;actualizarBloqueo();
@@ -9644,10 +9708,12 @@ function vigilarRevisiones(sucursal){
       if(ukiCierrePendiente||ukiRegistrandoIntentoCierre)return;
       const n=snap.exists()?snap.data()?.rev:0;
       const a=auto.resumen(),ctx=window.ukiQAGet?.();
-      const limpia=Number.isSafeInteger(n)&&n>a.revision&&a.actualRespaldado===true&&ctx?.suc===sucursal&&window.ukiPuedeRecargarRemoto?.()===true;
+      const consultando=window.ukiPuedeRecargarRemoto?.()===true;
+      const soloMP=!consultando&&window.ukiPuedeRecibirMP?.()===true;
+      const limpia=Number.isSafeInteger(n)&&n>a.revision&&a.actualRespaldado===true&&ctx?.suc===sucursal&&(consultando||soloMP);
       const huella=limpia?huellaOperativa(ctx.estado):null,uid=auth.currentUser?.uid;
       auto.revisionRemota(n);
-      if(limpia&&uid)void recargarRemotoLimpio(sucursal,n,a.revision,uid,huella);
+      if(limpia&&uid)void recargarRemotoLimpio(sucursal,n,a.revision,uid,huella,soloMP);
     },e=>{
       const estado=auto.resumen();
       if(!estado.activo||estado.sucursal!==sucursal)return;
