@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.40 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.41 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -7202,6 +7202,10 @@ function vPedidos(){
     visibles.map(p=>({p,marca:'uki'}));
   const cuentaRomo=id=>romoSeleccion.filter(p=>ukiRomoCategoriaRegistrado(p,id)).length+
     romoSolicitudes.filter(r=>solicitudRemotaEnCategoria(r,id)).length;
+  const mpPagadoPorEntregar=p=>!!(p?.mpReference&&p?.mercadoPago?.reference===p.mpReference&&p.pagado===true&&p.estado==='Pendiente'&&!p.esPremio&&!ukiNav24Meta(p));
+  const mpPrioritarios=!buscando&&!pedidosArchivoDia?todos.filter(mpPagadoPorEntregar):[];
+  if(mpPrioritarios.length&&['todos','pendientes','pagados'].includes(filtroCategoriaPedidos))
+   unificados.sort((a,b)=>Number(mpPagadoPorEntregar(b.p))-Number(mpPagadoPorEntregar(a.p)));
   if(filtroCategoriaPedidos==="nav24")unificados.sort((a,b)=>(ukiNav24Meta(a.p)?.hour||"99:99").localeCompare(ukiNav24Meta(b.p)?.hour||"99:99"));
   const filtrosPrincipales=new Set(["todos","nav24","por-confirmar","pendientes","sin-pago","pagados"]);
   const categorias=UKI_CATEGORIAS_PEDIDOS.filter(([id])=>filtrosPrincipales.has(id)).map(([id,nombre])=>
@@ -7219,6 +7223,7 @@ function vPedidos(){
   return `${operacion?.pestanas()||''}<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
   ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['uki','Uki La Serena'],['romo','Romo'],['todas','Ambas marcas']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
   ${!ukiRomoCajaUnicaActiva&&(mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista anterior de Romo.</p>':'')||''}
+  ${mpPrioritarios.length?`<section class="card" style="border:2px solid #15803d;background:#f0fdf4"><b>🔔 ${mpPrioritarios.length} pedido(s) pagado(s) por Mercado Pago · por entregar</b><p class="muted">Ya registrados. No volver a cobrar ni ingresar.</p><button type="button" class="sm ok" onclick="ukiCambiarCategoriaPedidos('pendientes');requestAnimationFrame(()=>document.querySelector('.uki-mp-prioritario')?.scrollIntoView({block:'start',behavior:'smooth'}))">Ver pedidos pagados pendientes</button></section>`:''}
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
     <div class="uki-urgentes-titulo">🔔 ${prioridadCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
     <p class="uki-urgentes-subtitulo">Revisa el WhatsApp recibido y acepta o rechaza. No se suman a ventas, caja ni timbres hasta registrar el pedido.</p>
@@ -7258,10 +7263,10 @@ function vPedidos(){
     <p class="muted">Los pedidos de jornadas anteriores se conservan en el historial por turno.</p></div>
   </details>
   <details class="card uki-bloque-incidencias" ${erroresAbiertos?'open':''}><summary onclick="erroresAbiertos=!erroresAbiertos"><b>⚠️ Errores e incidencias</b> · ${pendientes} pendientes</summary><label>Buscar errores por dia de reporte</label><input id="diaErrorFiltro" type="date" value="${esc(filtroDiaIncidencias)}"><button class="sm ok" onclick="aplicarDiaIncidencias()">Buscar errores</button><p class="muted">Los reportes se conservan aunque se cierre la caja del dia.</p>${incidencias.length?incidencias.map(x=>renderIncidencia(x,"lista")).join(""):"<p class='muted'>No hay errores para esta busqueda.</p>"}</details>
-  ${unificados.map(({p,marca})=>marca==='romo'?ukiRomoCardRegistrada(p):`<details data-uki-pedido-id="${p.id}" class="card order-card ${p.estado==="Cancelado"?"uki-pedido-cancelado":p.esPremio?"uki-pedido-premio":p.estado==="Entregado"&&p.pagado?"uki-pedido-entregado":p.pagado?"uki-pedido-pagado":"uki-pedido-cobrar"}">
+  ${unificados.map(({p,marca})=>marca==='romo'?ukiRomoCardRegistrada(p):`<details data-uki-pedido-id="${p.id}" class="card order-card ${mpPagadoPorEntregar(p)?'uki-mp-prioritario ':''}${p.estado==="Cancelado"?"uki-pedido-cancelado":p.esPremio?"uki-pedido-premio":p.estado==="Entregado"&&p.pagado?"uki-pedido-entregado":p.pagado?"uki-pedido-pagado":"uki-pedido-cobrar"}">
     ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),total:p.total,
-      leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
+      leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
     ${ukiNav24UI(p)}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
