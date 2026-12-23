@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "0ba9ccc95e4959b2be3dfe6a911b242d3a5c4dd0",
+    "firebase/uki-sushi-local.html": "812de9227fe949506fd05ffeff5941614cfbeba1",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -198,7 +198,7 @@
     "firebase/uki-mp-native-payment-guard.mjs": "76151ee7bb8fb7320b0c3a8ddd386802c477c57f",
     "firebase/uki-mp-native-arrival.mjs": "6840e69d26147c99beb106250674fa54409f2d1b",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
-    "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "629b7bf0d9accd09d8bba3866445f6bfcf1850c2"
+    "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "3e237f067a66278e518fa4882d1af6f77c37738a"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
