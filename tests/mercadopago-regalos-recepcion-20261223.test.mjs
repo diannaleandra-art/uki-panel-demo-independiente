@@ -26,8 +26,21 @@ for(const [store,suc,brand,gross,delivery,award,preparation] of [
  const cloud={cargar:async()=>structuredClone(snapshot),guardar:async({revisionEsperada,estado})=>{assert.equal(revisionEsperada,snapshot.revision);await verifyNativeReceipts({anterior:snapshot.estado,nuevo:estado,sucursal:suc,model,verifyServerReceipt:async r=>({ok:true,...r})});snapshot={revision:snapshot.revision+1,estado:structuredClone(estado)}}};
  const source={readVerified:async()=>job,reserve:async()=>({id,estado:'reservada'}),link:async()=>{linked=true;return{id,estado:'aceptada',pedido_interno:'1'}},ack:async()=>{assert.equal(linked,true);assert.equal(snapshot.estado.pedidos[0].pagado,true);const firstAck=!ack;ack=true;return{ok:true,id,pedidoId:'1',receiptId:receipt.id,firstAck}}};
  const worker=createNativeFirebaseArrival({cloud,source,parseNative:()=>({codigoCarta:job.code,cliente:job.customer,telefono:job.phone,productos:gross,delivery,total,modalidad:job.mode,pago:'Mercado Pago',lineasCocina:['Pedido'],items:[{nombre:'Producto de ensayo',cant:1,precio:gross}]}),folioNative:()=>({numero:1,clave:'turno-prueba'}),planPayment:plan,model,loyalty:()=>{loyaltyCount++},live:true,now:()=>t});
+ // Persisted job exists while receiver is unavailable; no local payment before reconnect.
+ assert.equal(snapshot.estado.pedidos.length,0);
  const ctx={suc,password:'fake',vigente:()=>true};let first=await worker.receive(ctx,id);assert.equal(first.state,'kitchen');assert.equal(first.firstAck,true);assert.equal(first.order.marcaCarta,brand);assert.equal(first.order.total,total);assert.deepEqual(first.order.regaloPilotoV1,gift);
  assert.equal(first.order.pagosProductos[0].monto,subtotal);assert.equal(first.order.pagosEnvio[0]?.monto??0,delivery);
  let twice=await worker.receive(ctx,id);assert.equal(twice.firstAck,false);assert.equal(snapshot.estado.pedidos.length,1);assert.equal(loyaltyCount,1);const closed=model.movementProjection(snapshot.estado.pedidos,suc,0);assert.equal(closed.totals['Mercado Pago'],total);assert.equal(closed.byBrand[brand]['Mercado Pago'],total);
  });
 }
+
+test('automatic worker polls and resumes without requiring heartbeat success',()=>{
+ const start=html.indexOf('window.ukiProcesarMPNative=async()=>');
+ const end=html.indexOf('async function recuperarLiquidacionConRevision',start);
+ const worker=html.slice(start,end);
+ assert.match(worker,/void mpNativeGateway\.heartbeat\([^\n]+\.catch\(/);
+ assert.doesNotMatch(worker,/ready\?\.ready|ready\.enabled/);
+ assert.match(worker,/await mpNativeGateway\.list\(branch\)/);
+ assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+8000/);
+ for(const event of ['online','focus'])assert.ok(html.includes("window.addEventListener('"+event+"',()=>void window.ukiProcesarMPNative?.());"));
+});
