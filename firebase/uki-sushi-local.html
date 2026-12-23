@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.37</title>
+<title>Uki Sushi · Panel de locales v8.16.38</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.37 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.38 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9452,10 +9452,12 @@ window.ukiProcesarMPNative=async()=>{
   if(!vigente()||!snapshot.estado||snapshot.revision!==auto.resumen().revision)return;
   const manifest=await cloud.inspeccionar(suc);
   if(!vigente()||manifest.revision!==snapshot.revision||! /^[a-f0-9]{32}$/.test(manifest.generacion||''))return;
-  const response=await mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion);
-  ready=mpNativeHeartbeat[branch]={...response,at:Date.now(),revision:manifest.revision};
+  // Heartbeat is telemetry only. A verified durable receipt can be processed
+  // even when the separate account/heartbeat request times out.
+  mpNativeHeartbeat[branch]={at:Date.now(),revision:manifest.revision};
+  void mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion).catch(()=>{});
   }
-  if(!vigente()||ready?.ready!==true||ready.enabled!==true)return;
+  if(!vigente())return;
   const ids=await mpNativeGateway.list(branch);
   if(!Array.isArray(ids)||!ids.length||!vigente()||recargaRemotaEnCurso)return;
   const password=claveNube();
@@ -9987,6 +9989,7 @@ window.addEventListener('online',()=>void retomarCajaTrasConexion());
 // Only the current authorized panel, clean revision and visible tab may process.
 setInterval(()=>{if(mpNativeEnabled()&&!document.hidden&&navigator.onLine!==false)void window.ukiProcesarMPNative?.();},8000);
 window.addEventListener('online',()=>void window.ukiProcesarMPNative?.());
+window.addEventListener('focus',()=>void window.ukiProcesarMPNative?.());
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden){window.ukiReintentarCierre();void retomarCajaTrasConexion();void window.ukiProcesarMPNative?.();}
 });
