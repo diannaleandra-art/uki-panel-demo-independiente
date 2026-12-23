@@ -20,6 +20,7 @@ test('UI keeps unsaved price inputs and diagnoses receipt readiness without chan
  const html=fs.readFileSync(path.join(__dirname,'../firebase/uki-sushi-local.html'),'utf8');
  assert.match(html,/oninput="ukiRetiroImporteEntrada\(this\)"/);
  assert.match(html,/if\(!forzar&&root\.contains\(document\.activeElement\)/);
- assert.match(html,/mpMostrarConexion\('en pausa mientras trabajas'\)/);
+ assert.match(html,/if\(window\.ukiPuedeRecibirMP\?\.\(\)!==true\)\{mpMostrarConexion\('esperando que termine el guardado'\)/);
+ assert.doesNotMatch(html,/mpMostrarConexion\('en pausa mientras trabajas'\)/);
  assert.match(html,/void mpNativeGateway\.heartbeat\([^\n]+\.catch\(/);
 });
