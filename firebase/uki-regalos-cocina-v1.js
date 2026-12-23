@@ -15,8 +15,11 @@ function confirmado(p){
   const g=b.regalo;if(g.variante!=null||!Object.hasOwn(productos,g.sku)||productos[g.sku]!==g.nombre||!Number.isInteger(g.cantidad)||g.cantidad<1||g.cantidad>5)return null;
   return {nombre:g.cantidad+' × '+g.nombre+' de regalo',precio:0,sku:g.sku,cantidad:g.cantidad};
  }
- if(b.tipo==='12-piezas'&&Object.hasOwn(rellenos,b.regalo.variante))
-  return {nombre:'12 piezas gratis · '+rellenos[b.regalo.variante],precio:0};
+ if(b.tipo==='12-piezas'&&Object.hasOwn(rellenos,b.regalo.variante)){
+  const prep={'pollo-palta-panko':'Pollo con palta en panko','pollo-cebolla-panko':'Pollo con cebolla en panko'};
+  const nombre=p.mpRegaloConfirmadoV1&&Object.hasOwn(prep,b.regalo.preparacion)?prep[b.regalo.preparacion]:rellenos[b.regalo.variante];
+  return {nombre:'12 piezas gratis · '+nombre,precio:0};
+ }
  if(b.regalo.variante!=null)return null;
  if(b.tipo==='2-korokes')return {nombre:'2 korokes gratis',precio:0};
  if(b.tipo==='koroke-sorpresa')return {nombre:'1 koroke sorpresa gratis',precio:0};
@@ -30,3 +33,4 @@ const ui=Object.freeze({confirmado,lineaCocina});
 if(typeof module==='object'&&module.exports)module.exports=ui;
 else root.UkiRegalosCocinaV1=ui;
 })(typeof window==='undefined'?globalThis:window);
+
