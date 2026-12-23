@@ -394,7 +394,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 
 </script>
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
-<script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
+<script src="./uki-retiro-rapido.js?v=20261223-adicional-manual-v7"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
 <script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.41 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.42 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -1145,6 +1145,7 @@ function ukiClaveVentanaDetalle(el,app){
  }
  return 'vista:'+nombre+':'+repeticion;
 }
+let ukiRetiroFocoPendiente=null;
 function ukiCapturarVistaAntesRender(){
  const app=$('app');
  if(!app||S.vista!==ukiUltimaVistaRender||S.suc!==ukiUltimaSucursalRender)return null;
@@ -1170,6 +1171,7 @@ function ukiRestaurarVistaTrasRender(vista){
  }
  if(vista.focusId){
   const campo=document.getElementById(vista.focusId);
+  if(!campo&&/^rr(?:Importe|Extra)\d/.test(vista.focusId))ukiRetiroFocoPendiente={id:vista.focusId,suc:S.suc};
   if(campo&&app.contains(campo)){
    try{campo.focus({preventScroll:true});if(vista.seleccion&&campo.setSelectionRange)campo.setSelectionRange(...vista.seleccion);}catch{}
   }
@@ -2638,7 +2640,7 @@ function ukiRetiroNota(){
   if(romo)void ukiRomoCargarCatalogo(romo);else void ukiCargarCatalogoManual(true);
   return;
  }
- ukiDibujarNotaRetiro();
+ ukiDibujarNotaRetiro(true);
 }
 function ukiRetiroAtajoNota(s){
  const el=$('rrNota');if(!el)return;
@@ -2652,18 +2654,26 @@ function ukiRetiroElegirOpcion(el){
  const D=ukiRetiroBorradorActivo();
  (D.rrOpcion??={})[el.dataset.rrKey]=el.value;
  if(D.rrImporte)delete D.rrImporte[el.dataset.rrPrecio];
- ukiDibujarNotaRetiro();
+ ukiDibujarNotaRetiro(true);
+}
+function ukiRetiroImporteEntrada(el){
+ const D=ukiRetiroBorradorActivo();
+ if(!el?.dataset?.rrKey)return;
+ const map=D.rrImporte??={};
+ if(map[el.dataset.rrKey]!==el.value){map[el.dataset.rrKey]=el.value;D.rrRevisada=null;ukiRetiroInvalidaPago();}
 }
 function ukiRetiroEditarImporte(el){
- const D=ukiRetiroBorradorActivo();
- (D.rrImporte??={})[el.dataset.rrKey]=el.value;ukiDibujarNotaRetiro();
+ ukiRetiroImporteEntrada(el);
+ // Moving to another price input must not destroy that field.
+ setTimeout(()=>{if(!ukiRetiroModo()||document.activeElement?.matches?.('[data-rr-key]'))return;ukiDibujarNotaRetiro();},0);
 }
 function ukiRetiroNombreEntrada(value){ukiRetiroBorradorActivo().cliente=value;}
-function ukiDibujarNotaRetiro(){
+function ukiDibujarNotaRetiro(forzar=false){
  const D=ukiRetiroBorradorActivo();
  if(!ukiRetiroModo()||!D.rrConsultar)return;
  const root=$('ukiRetiroResultados');if(!root)return;
  root.hidden=false;
+ if(!forzar&&root.contains(document.activeElement)&&document.activeElement?.matches?.('[data-rr-key]'))return;
  const estado=ukiRetiroCatalogoActivo();
  if(estado.ocupado)return;
  if(estado.error||!estado.cargado){root.textContent='No se pudo consultar la carta. Toca Revisar nota para volver a intentar.';return;}
@@ -2685,7 +2695,8 @@ function ukiDibujarNotaRetiro(){
   const options=r.options.filter(x=>(!ukiRomoRetiroActivo()||!x.modos?.length||x.modos.includes('retiro'))&&
    (!x.pagos?.length||lib.mediosRetiro.some(m=>lib.pagosPermitidos(x.pagos).includes(lib.medioKey(m)))));
   const p=options.find(x=>x.sku===D.rrOpcion?.[key])||(options.length===1||options[0]?.fijo?options[0]:null);
-  const q=p?lib.quoteRow(p,r,romo,ctx):null;
+  const pref=priceKey+'|manual|',manualVegetales=Object.fromEntries(Object.entries(D.rrImporte||{}).filter(([k])=>k.startsWith(pref)).map(([k,v])=>[k.slice(pref.length),v]));
+  const q=p?lib.quoteRow(p,r,romo,ctx,manualVegetales):null;
   const origenManual=!r.options.length;
   const unidades=q?.unidades||null;
   const precio=Number((unidades?p?.precio:q?.total)??(origenManual?(D.rrImporte?.[priceKey]??r.manual):null)),det=[lib.detalleRolls(r),p?.detalle].filter(Boolean).join(' · ');
@@ -2701,7 +2712,7 @@ function ukiDibujarNotaRetiro(){
    else items.push(item);
   }
   const selector=options.length>1?'<select id="rrSel'+i+'" aria-label="Tipo de promoción" data-rr-key="'+esc(key)+'" data-rr-precio="'+esc(priceKey)+'" onchange="ukiRetiroElegirOpcion(this)">'+(p?'':'<option value="">Elige la promoción</option>')+options.map(x=>'<option value="'+esc(x.sku)+'" '+(x===p?'selected':'')+'>'+esc(x.nombre)+' · '+fmt(x.precio)+'</option>').join('')+'</select>':'<b>'+esc((r.cant>1?r.cant+' × ':'')+(p?.nombre||r.q))+'</b>';
-  const edit='<label for="rrImporte'+i+'">Precio unitario fuera de carta ($)</label><input id="rrImporte'+i+'" inputmode="numeric" type="number" min="1" max="1000000" data-rr-key="'+esc(priceKey)+'" value="'+(valid?precio:'')+'" onchange="ukiRetiroEditarImporte(this)">';
+  const edit='<label for="rrImporte'+i+'">Precio unitario fuera de carta ($)</label><input id="rrImporte'+i+'" inputmode="numeric" type="number" min="1" max="1000000" data-rr-key="'+esc(priceKey)+'" value="'+esc(D.rrImporte?.[priceKey]??(valid?precio:''))+'" oninput="ukiRetiroImporteEntrada(this)" onchange="ukiRetiroEditarImporte(this)">';
   return '<div class="mini-help" style="margin:6px 0">'+selector+
    (unidades?unidades.map(u=>'<div class="row"><span>'+esc(u.det)+'</span><b>'+fmt(u.precio)+'</b></div>').join(''):
    det?'<div style="white-space:pre-line">'+esc(det)+'</div>':'')+
@@ -2710,6 +2721,7 @@ function ukiDibujarNotaRetiro(){
    (q?.info?.sauces?'<div class="muted">Incluye '+q.info.sauces*r.cant+(q.info.sauces*r.cant===1?' salsa':' salsas')+'</div>':'')+
    (valid?'<div class="row"><strong>Subtotal</strong><strong>'+fmt(subtotal)+'</strong></div>':'')+
    (q?.ask?'<div>'+esc(q.ask)+'</div>':'')+
+   (q?.manualExtras||[]).map(({name,cant},j)=>'<label for="rrExtra'+i+'_'+j+'">Adicional '+esc(name)+' · '+cant+' roll(s) · $ por roll (0 si incluido)</label><input id="rrExtra'+i+'_'+j+'" inputmode="numeric" type="number" min="0" max="1000000" data-rr-key="'+esc(pref+name)+'" value="'+esc(D.rrImporte?.[pref+name]??'')+'" oninput="ukiRetiroImporteEntrada(this)" onchange="ukiRetiroEditarImporte(this)">').join('')+
    (origenManual?'<p class="muted">Producto fuera de carta</p>'+edit:'')+'</div>';
  }).join('');
  const cupo=[...legacy,...items].reduce((n,p)=>n+(p.salsasUnidad||0)*p.cant,0);
@@ -2736,6 +2748,8 @@ function ukiDibujarNotaRetiro(){
   [...cobradas.values()].map(x=>'<div class="row"><span>'+x.cant+' × '+esc(x.nombre)+'</span><b>+'+fmt(x.cant*x.precio)+'</b></div>').join('')+
   (errores.length?'<p role="status">'+esc(errores[0])+'</p>':'')+
   '<div class="row final"><b>Total del pedido</b><strong>'+fmt(total)+'</strong></div>';
+ const pendienteFoco=ukiRetiroFocoPendiente;ukiRetiroFocoPendiente=null;
+ if(pendienteFoco?.suc===S.suc&&(!document.activeElement||document.activeElement===document.body)){const campo=$(pendienteFoco.id);if(campo&&root.contains(campo))try{campo.focus({preventScroll:true});}catch{}}
  const pago=$('rrPagoTotal');if(pago)pago.textContent=fmt(total);
  for(const boton of $('rrMediosRetiro')?.querySelectorAll('[data-rr-medio]')||[]){
   boton.disabled=!lib.medioPermitido(boton.dataset.rrMedio,next);
@@ -2810,7 +2824,7 @@ function ukiRetiroRapidoUI(total){
  <label for="rrNombre">Nombre del cliente</label><input id="rrNombre" maxlength="80" autocomplete="off" value="${esc(D.cliente)}" placeholder="Ej. Camila Rojas" oninput="ukiRetiroNombreEntrada(this.value)">
  <label for="rrNota">Nota rápida</label><textarea id="rrNota" maxlength="2500" rows="4" placeholder="36 piezas clásicas&#10;Pollo palta panko&#10;1 soya" aria-describedby="rrNotaAyuda" oninput="ukiRetiroNotaEntrada(this.value)" onfocus="ukiRetiroPintarSugerencias()" onclick="ukiRetiroPintarSugerencias()">${esc(D.rrNota||'')}</textarea>
  <div id="rrNotaSugerencias" class="chips" aria-label="Sugerencias para completar la nota" hidden></div>
- <p id="rrNotaAyuda" class="muted">Toca una sugerencia para completar la nota. Si algo no está en la carta, escribe el nombre y pon su precio al revisar, o escribe «Bebida especial = $3.000».</p>
+ <p id="rrNotaAyuda" class="muted">Toca una sugerencia para completar la nota. Si un adicional no está en la carta, indica su valor por roll al revisar. Para un producto aparte escribe «Bebida especial = $3.000».</p>
  <div class="chips"><button type="button" class="sm" onclick="ukiRetiroNota()">Revisar nota</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('1 soya')">+ Soya</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('1 teriyaki')">+ Teriyaki</button><button type="button" class="sm" onclick="ukiRetiroAtajoNota('')">+ Otro</button></div>
  <div id="ukiRetiroResultados" aria-live="polite" hidden></div>
  <div id="ukiRetiroRapidoError" role="status" style="margin-top:6px;color:#a63c16"></div>
@@ -2824,6 +2838,7 @@ function ukiRetiroRapidoPagoUI(total){
 function ukiRetiroValidarAntesGuardar(){
  const D=ukiRetiroBorradorActivo();
  if(!D.retiroRapido||D.editando)return true;
+ if(D.rrConsultar&&D.rrNota?.trim()&&D.rrRevisada!==D.rrNota)ukiDibujarNotaRetiro(true);
  let error='';
  if(!ukiRetiroModo()||D.modalidad!=='Retiro'||!UkiRetiroRapido.mediosRetiro.includes(D.medio)||D.texto||D.cartaSolicitudRemotaId||D.qrSolicitudes?.length||D.mixtoProductos||D.productosPagadosOtroLocal||D.envioPagadoOtroLocal||D.mixtoEnvio||ukiMontoPropina(D,0)>0)
   error='Retiro rápido admite solo pedidos presenciales para retirar y un medio de pago válido.';
@@ -9488,9 +9503,17 @@ const mpNativeWorker=createNativeFirebaseArrival({
 let mpNativeRunning=false,mpNativeWriting=false;
 const mpNativeCursor={arica:null,serena:null};
 const mpNativeHeartbeat={arica:null,serena:null};
+function mpMostrarConexion(texto){
+ const el=document.getElementById('ukiEstadoMP');if(!el)return;
+ el.hidden=!window.ukiQAGet?.()?.suc;el.textContent=el.hidden?'':'Mercado Pago: '+texto;
+}
 window.ukiProcesarMPNative=async()=>{
- if(!mpNativeEnabled()||mpNativeRunning||ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre||document.visibilityState==='hidden'||
-  !auth.currentUser||window.ukiCancelacionNubeLista?.()!==true||window.ukiPuedeRecargarRemoto?.()!==true)return;
+ if(!mpNativeEnabled()){mpMostrarConexion('no habilitado en esta versión');return;}
+ if(mpNativeRunning||document.visibilityState==='hidden')return;
+ if(ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre){mpMostrarConexion('en pausa durante una operación');return;}
+ if(!auth.currentUser){mpMostrarConexion('inicia sesión con Google');return;}
+ if(window.ukiCancelacionNubeLista?.()!==true){mpMostrarConexion('esperando respaldo sincronizado');return;}
+ if(window.ukiPuedeRecargarRemoto?.()!==true){mpMostrarConexion('en pausa mientras trabajas');return;}
  const local=window.ukiQAGet(),suc=local?.suc,uid=auth.currentUser.uid,branch=ukiMesaBranch();
  if(!suc||!branch)return;
  mpNativeRunning=true;
@@ -9502,13 +9525,14 @@ window.ukiProcesarMPNative=async()=>{
   let ready=mpNativeHeartbeat[branch];
   if(!ready||ready.revision!==auto.resumen().revision||Date.now()-ready.at>35000){
   const snapshot=await cloud.cargar(suc,claveNube());
-  if(!vigente()||!snapshot.estado||snapshot.revision!==auto.resumen().revision)return;
+  if(!vigente()||!snapshot.estado||snapshot.revision!==auto.resumen().revision){mpMostrarConexion('esperando revisión de caja vigente');return;}
   const manifest=await cloud.inspeccionar(suc);
-  if(!vigente()||manifest.revision!==snapshot.revision||! /^[a-f0-9]{32}$/.test(manifest.generacion||''))return;
+  if(!vigente()||manifest.revision!==snapshot.revision||! /^[a-f0-9]{32}$/.test(manifest.generacion||'')){mpMostrarConexion('esperando confirmación de respaldo');return;}
   // Heartbeat is telemetry only. A verified durable receipt can be processed
   // even when the separate account/heartbeat request times out.
   mpNativeHeartbeat[branch]={at:Date.now(),revision:manifest.revision};
-  void mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion).catch(()=>{});
+  mpMostrarConexion('comprobando conexión…');
+  void mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion).then(()=>{if(ukiMesaBranch()===branch&&auth.currentUser?.uid===uid)mpMostrarConexion('recepción confirmada');}).catch(e=>{if(ukiMesaBranch()===branch&&auth.currentUser?.uid===uid){const m=String(e?.message||'');mpMostrarConexion(/autorizad/i.test(m)?'cuenta Google sin autorización':/Nube no comprobada/i.test(m)?'respaldo no comprobado por servidor':'sin confirmación del servidor');}});
   }
   if(!vigente())return;
   const ids=await mpNativeGateway.list(branch);
@@ -9534,9 +9558,8 @@ window.ukiProcesarMPNative=async()=>{
    window.ukiRenderRemotoLimpio?.();
   }
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)
-   aviso(result.state==='scheduled'?'Mercado Pago confirmado · '+ukiReferenciaConCarta(result.order)+' · 24 dic '+result.schedule.hour:
-    'Mercado Pago confirmado · '+ukiReferenciaConCarta(result.order)+' · Comanda disponible en Pedidos');
- }catch(e){console.warn('Mercado Pago: recepción pendiente de comprobación')}
+   mpMostrarConexion('pedido pagado recibido · '+ukiReferenciaConCarta(result.order)+' · Ver Pedidos');
+ }catch(e){mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
  finally{
   if(detenida){recargaRemotaEnCurso=false;if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);actualizarBloqueo();}
   mpNativeRunning=false;

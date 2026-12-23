@@ -114,7 +114,7 @@ function sugerencias(note,caret,catalog,romo=false,ctx=null){
  return found.sort((a,b)=>b.score-a.score).filter(x=>{const key=norm(x.insert);if(seen.has(key))return false;seen.add(key);return true;}).slice(0,6);
 }
 function armado(raw,proteinas=pBasic,envolturas=wBasic,vegetales=[]){
- const t=norm(raw).replace(/^[-•–]+\s*/,'').replace(/[,/]+/g,' ').replace(/\bpanco\b/g,'panko').replace(/\bpolo\b/g,'pollo').replace(/\btenpura\b/g,'tempura').replace(/\bsinori\b/g,'sin nori').replace(/\s+/g,' ');
+ const t=norm(raw).replace(/^[-•–]+\s*/,'').replace(/[,/]+/g,' ').replace(/\bcarnes\b/g,'carne').replace(/\bpanco\b/g,'panko').replace(/\bpolo\b/g,'pollo').replace(/\btenpura\b/g,'tempura').replace(/\bsinori\b/g,'sin nori').replace(/\s+/g,' ');
  const numbered=t.match(/^(?:(?:roll|handroll)\s+\d+\s*[:.)-]?\s*|(?:(\d{1,2})\s*(?:x|×)?\s+)?(?:roll|handroll)(?:s|es)?\s+(?:de |con )?)/);
  const multiple=!numbered&&t.match(/^(\d{1,2})\s*(?:x|×)\s*/);
  const start=t.slice(numbered?.[0].length||multiple?.[0].length||0).replace(/^proteina +/,'');
@@ -234,7 +234,7 @@ function nombreSalsas(romo,ctx){
  }
  return [...m.values()];
 }
-function quoteRow(p,row,romo,ctx){
+function quoteRow(p,row,romo,ctx,manualVegetales={}){
  if(!row.rollLines.length&&!row.proteina)return quote(p,row.det,romo,ctx);
  if(!row.rollLines.length)return quote(p,[p.rolls+' con '+row.proteina,row.det].filter(Boolean).join(', '),romo,ctx);
  const info=benefits(p,romo),cantidad=row.rollLines.reduce((n,a)=>n+a.n,0);
@@ -243,7 +243,7 @@ function quoteRow(p,row,romo,ctx){
   if(row.det)return {total:null,info,invalid:true,ask:'Anota cualquier indicación o extra junto al handroll que corresponda.'};
   const unidades=[];
   for(const a of row.rollLines){
-   const q=quoteRow(p,{...row,cant:1,rollLines:[{...a,n:1}]},romo,ctx);
+   const q=quoteRow(p,{...row,cant:1,rollLines:[{...a,n:1}]},romo,ctx,manualVegetales);
    if(!Number.isSafeInteger(q.total))return {...q,invalid:true};
    for(let i=0;i<a.n;i++)unidades.push({precio:q.total,det:'Handroll '+(unidades.length+1)+' · '+a.raw,cargos:q.cargos||[]});
   }
@@ -251,7 +251,7 @@ function quoteRow(p,row,romo,ctx){
  }
  if(cantidad>p.rolls)return {total:null,info,invalid:true,ask:'Hay más rolls que los que trae esta promo. Corrige las cantidades.'};
  const clave=[];
- const vegetalesCobrados=new Map();
+ const vegetalesCobrados=new Map(),manualPendientes=new Map();
  const scope=!romo&&esHandroll(p)?'handroll':p.kind;
  const grupo=nombresArmado(romo,ctx,scope);
  for(const a of row.rollLines){
@@ -259,10 +259,15 @@ function quoteRow(p,row,romo,ctx){
   if(a.wrap)clave.push(a.n+' envoltura '+a.wrap);
   if(a.veg){
    const names=a.veg.replace(/^vegetal\s+/,'').split(/\s+y\s+|\s*\+\s*/);
-   if(names.length>(p.kind==='premium'?2:1)||names.some((x,i)=>names.indexOf(x)!==i||!grupo.vegetal.some(y=>norm(y)===x)))
+   if(names.length>(p.kind==='premium'?2:1)||names.some((x,i)=>!x||x.length>100||names.indexOf(x)!==i))
     return {total:null,info,ask:'Revisa el vegetal o adicional anotado en «'+a.raw+'» y confirma el precio.'};
    for(const name of names){
     const match=romo?ctx?.[p.kind]?.vegetales?.find(y=>norm(y.name)===name):ctx?.find(y=>y.category==='vegetal'&&y.surfaces?.includes(scope)&&norm(y.name)===name);
+    if(match?.available===false)return {total:null,info,ask:'El vegetal «'+name+'» no está disponible en la carta.'};
+    if(!grupo.vegetal.some(y=>norm(y)===name)){
+     manualPendientes.set(name,(manualPendientes.get(name)||0)+a.n);
+     continue;
+    }
     const valor=match?Number(romo?match.price:match.surcharge):0;
     if(!Number.isSafeInteger(valor)||valor<0)return {total:null,info,ask:'Revisa el precio del vegetal «'+name+'».'};
     if(valor)vegetalesCobrados.set(lab(name),(vegetalesCobrados.get(lab(name))||0)+valor*a.n);
@@ -270,9 +275,18 @@ function quoteRow(p,row,romo,ctx){
   }
  }
  const q=quote(p,[...clave,row.det].filter(Boolean).join(', '),romo,ctx);
- if(!Number.isSafeInteger(q.total)||!vegetalesCobrados.size)return q;
+ if(!Number.isSafeInteger(q.total))return q;
+ const manualExtras=[...manualPendientes].map(([name,cant])=>({name,cant}));
+ if(!manualExtras.length&&!vegetalesCobrados.size)return q;
+ for(const {name,cant} of manualExtras){
+  const raw=Object.hasOwn(manualVegetales,name)?String(manualVegetales[name]):'';
+  if(!/^\d{1,7}$/.test(raw)||Number(raw)>1000000)
+   return {...q,total:null,manualExtras,ask:'Confirma el adicional manual por roll. Escribe 0 si está incluido.'};
+  const amount=Number(raw)*cant;
+  if(amount)vegetalesCobrados.set(lab(name),(vegetalesCobrados.get(lab(name))||0)+amount);
+ }
  return {...q,total:q.total+[...vegetalesCobrados.values()].reduce((a,b)=>a+b,0),
-  cargos:[...(q.cargos||[]),...vegetalesCobrados]};
+  cargos:[...(q.cargos||[]),...vegetalesCobrados],...(manualExtras.length?{manualExtras}:{})};
 }
 function quote(p,det,romo=false,ctx=null){
  const info=benefits(p,romo), base=p.precio;
