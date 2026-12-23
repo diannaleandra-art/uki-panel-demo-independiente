@@ -145,11 +145,11 @@
     "firebase/uki-regalos-consumo-v1.js": "23203e25cde4a483c6c6f32515b4257431c23e9c",
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
-    "firebase/uki-retiro-rapido.js": "2acd806bab5893048767ef8c5763f7f0d1d7ccaf",
+    "firebase/uki-retiro-rapido.js": "551d757db076cdd70ee9fe3aed513be7af854ef8",
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "cf31649e25215ba2b2321b302ede3ddd3e925904",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "8fe1511b2a713ce5fb5d18e195e20207693e8ad7",
+    "firebase/uki-sushi-local.html": "c1294aa7ac8d92787982053dceb4788d7c33fad3",
     "firebase/uki-sushi-nube.js": "200f2fab9e40618ca6c7cbeb070e1cff59051c5d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -199,7 +199,8 @@
     "firebase/uki-mp-native-arrival.mjs": "6840e69d26147c99beb106250674fa54409f2d1b",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "8e93a65c5b508c3950de8e8961d5f7147a768865",
-    "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30"
+    "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30",
+    "tests/uki-retiro-adicional-manual-20261223.test.cjs": "c9b64b7feed801270d4484ceb82e0586732b79bb"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -233,6 +234,7 @@
     "tests/cierre-ambos-paneles-20261222.test.mjs",
     "tests/nav24-edicion-cocina.test.mjs",
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs",
-    "tests/uki-mp-prioridad-20261223.test.cjs"
+    "tests/uki-mp-prioridad-20261223.test.cjs",
+    "tests/uki-retiro-adicional-manual-20261223.test.cjs"
   ]
 }
