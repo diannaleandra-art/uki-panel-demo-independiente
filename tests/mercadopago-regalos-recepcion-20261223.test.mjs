@@ -44,3 +44,14 @@ test('automatic worker polls and resumes without requiring heartbeat success',()
  assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+8000/);
  for(const event of ['online','focus'])assert.ok(html.includes("window.addEventListener('"+event+"',()=>void window.ukiProcesarMPNative?.());"));
 });
+
+test('post-payment WhatsApp notice cannot be imported or saved as a new sale',()=>{
+ const start=html.indexOf('function ukiEsAvisoPagoMP('),end=html.indexOf('function ukiProcesarTextoPedido(',start);
+ const guard=runInThisContext(html.slice(start,end)+'\n;({ukiEsAvisoPagoMP,ukiBloquearAvisoPagoMP})');
+ const notice='*AVISO MERCADO PAGO — NO CREAR OTRO PEDIDO*\nPedido MP-ARICA-123\n*COCINA*';
+ let errors=0;assert.equal(guard.ukiBloquearAvisoPagoMP(notice,()=>errors++),true);assert.equal(errors,1);
+ assert.equal(guard.ukiBloquearAvisoPagoMP('UKI SUSHI\nPedido normal\nPago: Efectivo',()=>errors++),false);
+ assert.match(html,/if\(ukiBloquearAvisoPagoMP\(t,mostrarError\)\)return false/);
+ assert.match(html,/if\(!D.editando&&ukiBloquearAvisoPagoMP\(D.texto\)\)return/);
+ assert.match(html,/if\(romoForm\)\{if\(ukiBloquearAvisoPagoMP/);
+});
