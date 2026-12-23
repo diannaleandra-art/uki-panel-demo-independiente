@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.36</title>
+<title>Uki Sushi · Panel de locales v8.16.37</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -314,6 +314,7 @@ dialog.uki-romo-cierre-dialogo{width:min(94vw,620px);height:84vh;height:84dvh;ma
 </style>
 <link rel="manifest" href="./avisos-pedidos.webmanifest"><link rel="apple-touch-icon" href="./avisos-pedidos-192.png">
 <script>
+if(location.protocol==="https:"&&location.hostname==="diannaleandra-art.github.io"){window.UKI_MP_NATIVE_QA_ENABLED=true;window.UKI_MP_NATIVE_ARRIVAL_QA_ENABLED=true;window.UKI_NAV24_LEDGER_QA_ENABLED=true;}
 /* Native panel candidate. This module never accepts WhatsApp text as proof of payment. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.UkiNav24Operacion=api})(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
@@ -396,7 +397,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-retiro-rapido.js?v=20261206-retiro-beneficios-v6"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
 <script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
-<script src="./uki-regalos-cocina-v1.js?v=20261216-productos-regalo-v3"></script>
+<script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
 <script src="./uki-cotizar-delivery.js?v=20261218-tarifa-unificada-v1"></script>
@@ -458,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.36 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.37 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -4285,6 +4286,7 @@ function togglePagado(id){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(!p||p.esPremio||p.estado==="Cancelado")return;
+ if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pago ya fue acreditado por Mercado Pago. No lo marques como impago ni lo cobres otra vez.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el respaldo de este total en la nube.');
  if(ukiCierreConfirmadoPedido(p)){
   aviso("Este pedido pertenece a un cierre confirmado. Usa Editar para dejar constancia sin modificar su cierre.");return;
@@ -4362,6 +4364,7 @@ function ukiPlanCancelarCobro(p,tipo){
 async function cancelarPedido(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p){aviso("Pedido no encontrado en esta sucursal.");return;}
+ if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pedido tiene un cobro acreditado. Confirma primero la devolución con administración; no se modificó la caja.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el estado de este pedido en la nube.');
  if(!ukiFormularioCancelarDisponible(p)){
   ukiErrorCancelarPedido(id,ukiAyudaCancelarPedido(p)||"Esta cancelación necesita revisión.");
@@ -7653,6 +7656,13 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
     aviso("Este pedido ya tiene una propina manual registrada. No agregues otra desde Editar pedido porque se duplicaría. Revisa su importe en Caja → Movimientos → Propinas.");return;
   }
   let total=sub+envio+propina;
+  if(originalQR?.mpReference&&originalQR.nav24CobrosV1?.length&&
+     (!D.pagado||D.medio!=="Mercado Pago"||D.medioEnvio!=="Mercado Pago"||sub!==originalQR.subtotal||envio!==originalQR.envio||total!==originalQR.total||
+       D.productosPagadosOtroLocal||D.envioPagadoOtroLocal||
+       (D.mixtoProductos&&(D.pagosProductos||[]).some(x=>x.medio!=="Mercado Pago"))||
+       (D.mixtoEnvio&&(D.pagosEnvio||[]).some(x=>x.medio!=="Mercado Pago")))){
+    aviso("Puedes editar los ingredientes y datos sin alterar el importe ya acreditado. Para cambiar el cobro, concilia primero con administración.");return;
+  }
   if(D.modalidad==="Delivery"&&String(D.kmRecorrido??"").trim()){
     const km=Number(String(D.kmRecorrido).trim().replace(",","."));
     if(!Number.isFinite(km)||km<=0||km>1000){aviso("Kilómetros inválidos. Escribe, por ejemplo, 4,5 o deja el campo vacío.");return;}
@@ -9174,7 +9184,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 }
 </script>
 <script src="./uki-tarjeta-cliente.js?v=imagen-en-pedido-romo-v3" defer></script>
-<script src="./uki-cierre-detallado.js" defer></script>
+<script src="./uki-cierre-detallado.js?v=20261223-mp-v1" defer></script>
 <script src="./avisos-pedidos-panel.js?v=20261202-prueba-romo" defer></script>
 <script src="./uki-resumen-turno-live.js?v=1" defer></script>
 <script src="./uki-regalos-consumo-v1.js?v=20261216-regalos-inventario-v1" defer></script>
@@ -9238,14 +9248,21 @@ const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,getDocFromCache
  codec:{nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque},
  controlGuardado:{
   activo:()=>UKI_OPERACION_HABILITADA&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&
-   window.UKI_SEGUIMIENTO_GUARDADO_NUBE_AUTORIZADO===true,
-  validar:({anterior,nuevo,sucursal})=>verificarGuardadoUki({
+   (window.UKI_SEGUIMIENTO_GUARDADO_NUBE_AUTORIZADO===true||mpNativeWriting===true),
+  validar:async({anterior,nuevo,sucursal})=>{
+   if(mpNativeWriting){
+    await verifyNativeReceipts({anterior,nuevo,sucursal,model:window.UkiNav24Operacion,verifyServerReceipt:r=>mpNativeGateway.proof(r)});
+    if(window.UKI_SEGUIMIENTO_GUARDADO_NUBE_AUTORIZADO!==true)return {ok:true};
+    const other=p=>!p.nav24CobrosV1&&!p.mpIngresoPendienteV1;
+    anterior={...anterior,pedidos:anterior.pedidos.filter(other)};
+    nuevo={...nuevo,pedidos:nuevo.pedidos.filter(other)};
+   }
+   return verificarGuardadoUki({
    anterior,nuevo,sucursal,importes:ukiSeguimientoImportesCajaQA,
    hayTransferencia:ukiSeguimientoHayTransferenciaQA,
    leerLineasPago:ukiLineasPago,
    leerLineasPagoAnterior:ukiPagoAnteriorRectificacion,
    verificarRectificacion:prueba=>window.ukiVerificarRectificacionPagoV2(prueba),
-   verificarCobrosConfirmados:args=>verifyNativeReceipts({...args,model:window.UkiNav24Operacion,verifyServerReceipt:r=>mpNativeGateway.proof(r)}),
    manualValido:(p,monto,id)=>window.ukiQAGet?.()?.suc===sucursal&&ukiSeguimientoManualValidaQA(p,monto,id),
    consultar:async({storeId,id,pedidoInterno,requiereTransferencia})=>{
     if(window.ukiQAGet?.()?.suc!==sucursal)throw Error('Cambió la sucursal');
@@ -9261,7 +9278,7 @@ const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,getDocFromCache
     if(!r.ok)throw Error('No se confirmó el pago');
     return result;
    }
-  })
+  });}
  }});
 const el=id=>document.getElementById(id);
 let revision=null,sucursalCargada=null,ocupado=false,desuscribir=null;
@@ -9396,7 +9413,7 @@ let recargaRemotaEnCurso=false;
 // Require the existing protected payment guard as well as both new flags.
 const mpNativeEnabled=()=>UKI_OPERACION_HABILITADA&&window.UKI_MP_NATIVE_QA_ENABLED===true&&
  window.UKI_MP_NATIVE_ARRIVAL_QA_ENABLED===true&&window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&
- window.UKI_SEGUIMIENTO_GUARDADO_NUBE_AUTORIZADO===true;
+ (window.UKI_SEGUIMIENTO_GUARDADO_NUBE_AUTORIZADO===true||window.UKI_MP_NATIVE_ARRIVAL_QA_ENABLED===true);
 const mpNativeGateway=createReceiptGateway({
  endpoint:'https://uki-sushi-pedidos.vercel.app/api/carta-solicitudes-live?modo=mp-recibos',
  token:()=>mpNativeEnabled()?auth.currentUser?.getIdToken():null,
@@ -9415,8 +9432,9 @@ const mpNativeWorker=createNativeFirebaseArrival({
   cli.movimientos.push({tipo:'venta',fecha,vence:fechaVencimiento(fecha),pedidoId:p.id});
  }finally{S=previo}}
 });
-let mpNativeRunning=false;
+let mpNativeRunning=false,mpNativeWriting=false;
 const mpNativeCursor={arica:null,serena:null};
+const mpNativeHeartbeat={arica:null,serena:null};
 window.ukiProcesarMPNative=async()=>{
  if(!mpNativeEnabled()||mpNativeRunning||ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre||document.visibilityState==='hidden'||
   !auth.currentUser||window.ukiCancelacionNubeLista?.()!==true||window.ukiPuedeRecargarRemoto?.()!==true)return;
@@ -9428,6 +9446,16 @@ window.ukiProcesarMPNative=async()=>{
   window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecargarRemoto?.()===true&&
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
  try{
+  let ready=mpNativeHeartbeat[branch];
+  if(!ready||ready.revision!==auto.resumen().revision||Date.now()-ready.at>35000){
+  const snapshot=await cloud.cargar(suc,claveNube());
+  if(!vigente()||!snapshot.estado||snapshot.revision!==auto.resumen().revision)return;
+  const manifest=await cloud.inspeccionar(suc);
+  if(!vigente()||manifest.revision!==snapshot.revision||! /^[a-f0-9]{32}$/.test(manifest.generacion||''))return;
+  const response=await mpNativeGateway.heartbeat(branch,manifest.revision,manifest.generacion);
+  ready=mpNativeHeartbeat[branch]={...response,at:Date.now(),revision:manifest.revision};
+  }
+  if(!vigente()||ready?.ready!==true||ready.enabled!==true)return;
   const ids=await mpNativeGateway.list(branch);
   if(!Array.isArray(ids)||!ids.length||!vigente()||recargaRemotaEnCurso)return;
   const password=claveNube();
@@ -9436,8 +9464,8 @@ window.ukiProcesarMPNative=async()=>{
   let result;
   const last=mpNativeCursor[branch],index=ids.indexOf(last);
   const target=ids[(index+1)%ids.length];mpNativeCursor[branch]=target;
-  try{result=await mpNativeWorker.receive({suc,password,vigente},target)}
-  catch(e){console.warn('Mercado Pago: ingreso pendiente de comprobación')}
+  try{mpNativeWriting=true;result=await mpNativeWorker.receive({suc,password,vigente},target)}
+  catch(e){console.warn('Mercado Pago: ingreso pendiente de comprobación')}finally{mpNativeWriting=false;}
   // Always re-read the encrypted state. A failed/ambiguous request may have
   // saved a revision; simply never recreate the order or overwrite local edits.
   if(!vigente())return;

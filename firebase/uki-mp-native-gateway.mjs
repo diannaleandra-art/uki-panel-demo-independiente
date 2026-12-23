@@ -10,6 +10,7 @@ export function createReceiptGateway({endpoint,token,change,inspect,fetcher=fetc
   const j=await r.json().catch(()=>null);if(!r.ok||j?.ok!==true)throw Error(j?.error||'Recibo pendiente de confirmación');return j;
  }
  return {
+  heartbeat:async (branch,revision,generacion)=>request('heartbeat',{branch,revision,generacion}),
   list:async branch=>(await request('list',{branch})).ids,
   readVerified:async args=>(await request('read',args)).job,
   reserve:async({branch,id,claimToken})=>{

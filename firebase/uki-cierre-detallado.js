@@ -35,7 +35,7 @@ function notaPagoPedido(p){
  }
  return notas.join("; ");
 }
-function capturar(S,caja,delSucHoy){
+function capturar(S,caja,delSucHoy,nav24Cobros=null){
  const copia=(arr,campos)=>delSucHoy(arr||[]).map(x=>{
   const o={};for(const k of campos)o[k]=x[k]??"";return o;
  });
@@ -66,7 +66,7 @@ function capturar(S,caja,delSucHoy){
   }))
  }));
  return {
-  version:1,pedidos,
+  version:1,pedidos,...(nav24Cobros?{nav24Movimientos:nav24Cobros.entries.map(e=>({...e})),nav24Ids:(S.pedidos||[]).filter(p=>p.nav24CobrosV1!==undefined).map(p=>p.id)}:{}),
   gastos:copia(S.gastos,["id","fechaISO","concepto","monto","medio"]),
   retiros:copia(S.retiros,["id","fechaISO","motivo","monto"]),
   propinas:copia(S.propinas,["id","pedidoId","fechaISO","monto","medio"]),
@@ -168,6 +168,7 @@ function agruparPagosHistoricos(c){
  const d=c?.detalle;
  if(!d||d.version!==1)return grupos;
  for(const p of d.pedidos||[]){
+  if(d.nav24Ids?.includes(p.id))continue;
   if(!p.pagado||p.estado==="Cancelado"||p.esPremio)continue;
   const sub=Math.max(0,Number(p.subtotal)||0),env=p.modalidad==="Delivery"?Math.max(0,Number(p.envio)||0):0;
   const externo=pagoExternoDetalle(p,sub,env);
@@ -181,6 +182,7 @@ function agruparPagosHistoricos(c){
    }else agregar(medio,esperado,base+" · "+tipo);
   }
  }
+ for(const e of d.nav24Movimientos||[])agregar(e.method,e.amount,(e.kind==="completo"?"Mercado Pago":"Reserva 24 · "+(e.kind==="abono"?"Abono":"Saldo"))+" · Pedido #"+e.pedidoId);
  for(const [medio,monto]of Object.entries(d.apps||{}))
   agregar(medio,monto,"Aplicación manual · sin pedido individual");
  for(const x of d.deliveriesManuales||[])
