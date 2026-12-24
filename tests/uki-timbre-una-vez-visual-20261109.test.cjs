@@ -1,10 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {loadBrand,loadGiftGuard}=require('./panel-context-helpers.cjs');
 const html=fs.readFileSync('firebase/uki-sushi-local.html','utf8');
 const chunk=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+a.length);assert.ok(i>=0&&j>i,'bloque '+a);return html.slice(i,j)};
 const norm=t=>{let n=String(t||'').replace(/\D/g,'');if(/^9\d{8}$/.test(n))n='56'+n;return n;};
 const ctx={S:{suc:'Uki Regimiento Arica'},ukiTelefonoNormalizado:norm};
-vm.createContext(ctx);
+vm.createContext(ctx);loadBrand(ctx,html);
 vm.runInContext(chunk('function ukiTimbreYaEnviadoPedido(p){','function ukiTimbreTextoPedido('),ctx);
 const base=()=>({pagado:true,telefono:'+56 9 1234 5678',cliente:'Carolina',editando:null,
  modalidad:'Retiro',productosPagadosOtroLocal:false,fecha:'2026-11-09T12:30',items:[{nombre:'Sushi 24',precio:7500,cant:1,det:''}],propinaModo:'ninguna'});
@@ -54,7 +55,7 @@ test('Confirmación de timbre se anota una sola vez en el pedido y conserva even
  assert.equal(p.timbreEventos.length,2);
 });
 test('Cambio de estado del pago se realiza a través de editar y exige responsable',()=>{
- const calls=[],context={S:{suc:'Uki Regimiento Arica',vista:'pedidos',pedidos:[
+ const calls=[],context={window:{ukiEstadoGuardadoPedido:{ocupado:()=>false}},S:{suc:'Uki Regimiento Arica',vista:'pedidos',pedidos:[
   {id:77,suc:'Uki Regimiento Arica',pagado:true,timbreEnviadoEn:'2026-11-09T15:00:00Z',estado:'Pendiente'}
  ]},D:{},ukiCierreConfirmadoPedido:()=>null,editarPedido(id){
  calls.push(['editar',id]);context.D={editando:id,pagado:true};context.S.vista='nuevo';
@@ -62,7 +63,7 @@ test('Cambio de estado del pago se realiza a través de editar y exige responsab
  ukiTimbreYaEnviadoPedido:ctx.ukiTimbreYaEnviadoPedido,
  ukiTimbreObligatorioGuardar:ctx.ukiTimbreObligatorioGuardar};
  // Los métodos del mock se ejecutan como identificadores del entorno VM.
- vm.createContext(context);
+ vm.createContext(context);loadGiftGuard(context,html);
  vm.runInContext(chunk('function togglePagado(id){','// Cancelación operativa:'),context);
  context.togglePagado(77);
  assert.equal(context.D.pagado,false);
