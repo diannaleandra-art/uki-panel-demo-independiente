@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.46</title>
+<title>Uki Sushi · Panel de locales v8.16.47</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.46 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.47 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -3961,6 +3961,51 @@ function ukiCompartirCuenta(id){
  }else ukiCopiarCuenta(id);
 }
 
+// Mercado Pago conserva una sola compra y una sola confirmación de timbre.
+function ukiEsPedidoMPNativo(p){
+ return !!(p&&(p.mpReference||p.mpIngresoPendienteV1||p.mercadoPago?.reference));
+}
+function ukiMpReciboLocalValido(p){
+ if(!ukiEsPedidoMPNativo(p)||p.pagado!==true||p.estado==='Cancelado'||p.esPremio)return false;
+ try{
+  const rows=window.UkiNav24Operacion.ledger(p),r=rows?.[0],mp=p.mercadoPago;
+  return rows.length===1&&r.method==='Mercado Pago'&&r.source==='mp-server-confirmed'&&
+   r.reference===p.mpReference&&r.reference===mp?.reference&&r.providerId===mp?.providerId&&
+   r.amount===p.total&&mp.amount===p.total&&mp.approvedAt===r.verifiedAt;
+ }catch{return false}
+}
+function ukiMpTimbreMovimientoUnico(p){
+ if(!ukiMpReciboLocalValido(p))return false;
+ const coincide=m=>m.tipo==='venta'&&Number(m.pedidoId)===Number(p.id);
+ const raw=Object.values(S.clientes||{}).flatMap(c=>c.movimientos||[]).filter(coincide);
+ const cli=getCliente(p.cliente,p.codigoCliente,p.telefono);
+ return raw.length===1&&!!cli&&ukiMovimientosVinculados(cli).filter(coincide).length===1;
+}
+function ukiMpTimbreEstado(p){
+ if(!ukiEsPedidoMPNativo(p)||!ukiPedidoDaTimbre(p))return '';
+ if(p.timbreEnviadoEn)return 'enviado';
+ if(!ukiMpTimbreMovimientoUnico(p))return 'revision';
+ if(!ukiNumeroTimbreWhatsApp(p.telefono))return 'sin-whatsapp';
+ return 'pendiente';
+}
+function ukiMpTimbreResumen(p){
+ const estado=ukiMpTimbreEstado(p);
+ const label={enviado:'✓ Timbre enviado',pendiente:'🎫 Timbre pendiente de enviar',revision:'⚠️ Timbre por revisar','sin-whatsapp':'Timbre ganado · sin WhatsApp'}[estado];
+ if(!label)return '';
+ const color=estado==='enviado'?'#166534':estado==='revision'?'#991b1b':'#92400e';
+ return '<p class="muted" style="margin:6px 0 0;color:'+color+';font-weight:700">'+label+'</p>';
+}
+const ukiMpOperacionesEnCurso=new Set();
+const ukiMpOperacionClave=p=>p.suc+':'+p.id;
+async function ukiMpConfirmarRespaldo(p,verificar,mensaje){
+ const suc=p.suc,id=p.id,clave=ukiMpOperacionClave(p);let ok=false;
+ try{
+  ok=await guardarEnLocalStorage()&&await window.ukiConfirmarRetiroNube?.(suc,id,verificar)===true;
+ }catch{}
+ finally{ukiMpOperacionesEnCurso.delete(clave);}
+ if(S.suc===suc)aviso(ok?mensaje:'Cambio registrado localmente; respaldo en nube pendiente. Revisa la conexión antes de repetir. No vuelvas a cobrar ni a enviar el timbre.');
+ return ok;
+}
 // WhatsApp solo abre un borrador: el empleado confirma el envío real del timbre.
 function ukiPedidoDaTimbre(p){
  return !!p&&p.suc===S.suc&&p.pagado&&p.estado!=="Cancelado"&&!p.esPremio&&
@@ -3979,29 +4024,49 @@ function ukiAnotarEventoTimbre(p,tipo){
  if(p.timbreEventos.length>60)p.timbreEventos=p.timbreEventos.slice(-60);
  return {fecha,responsable};
 }
-function ukiMarcarTimbreEnviado(id){
+function ukiMarcarTimbreEnviado(id,desmarcar=false){
  const p=(S.pedidos||[]).find(p=>p.suc===S.suc&&p.id===Number(id));
  if(!ukiPedidoDaTimbre(p)){aviso("Solo se confirma el timbre de una compra pagada que suma timbres.");return;}
+ const native=ukiEsPedidoMPNativo(p),clave=ukiMpOperacionClave(p);
+ if(native){
+  if(ukiMpOperacionesEnCurso.has(clave))return;
+  if(p.timbreEnviadoEn&&!desmarcar)return aviso('✓ Timbre ya confirmado. No se vuelve a enviar.');
+  if(!p.timbreEnviadoEn&&desmarcar)return;
+  if(!ukiMpTimbreMovimientoUnico(p))return aviso('Revisa el recibo y el movimiento único del timbre. No lo agregues otra vez.');
+  if(!desmarcar&&!ukiNumeroTimbreWhatsApp(p.telefono))return aviso('Este cliente no tiene WhatsApp válido.');
+  if(!desmarcar&&!p.timbreWhatsAppAbiertoEn&&!p.timbreImagenPreparadaEn)return aviso('Primero prepara el envío del timbre por WhatsApp o como imagen.');
+ }
  if(p.timbreEnviadoEn){
   if(!window.confirm("¿Quitar la confirmación manual de envío de este timbre? Quedará un registro del cambio."))return;
   ukiAnotarEventoTimbre(p,"confirmacion_retirada");
   p.timbreEnviadoEn=null;p.timbreEnviadoPor=null;
+  if(native){
+   // Desmarcar es una acción explícita; no acredita otro timbre.
+   ukiMpOperacionesEnCurso.add(clave);render();
+   return ukiMpConfirmarRespaldo(p,x=>!!x&&!x.timbreEnviadoEn,'Confirmación de envío retirada. El timbre ganado no cambió.');
+  }
   aviso("El timbre del "+ukiReferenciaConCarta(p)+" vuelve a quedar pendiente; se conservó el historial del cambio.");
   return;
  }
  const confirmado=ukiAnotarEventoTimbre(p,"declarado_enviado");
  p.timbreEnviadoEn=confirmado.fecha;p.timbreEnviadoPor=confirmado.responsable;
+ if(native){
+  ukiMpOperacionesEnCurso.add(clave);render();
+  return ukiMpConfirmarRespaldo(p,x=>x?.timbreEnviadoEn===confirmado.fecha,'✓ Timbre enviado confirmado. No se agregó otro timbre.');
+ }
  void guardarEnLocalStorage();render();
  aviso("✅ Envío DECLARADO por personal (no verificado por WhatsApp) · "+ukiReferenciaConCarta(p)+".");
 }
 
 function ukiTimbreMovimientoRegistrado(p){
+ if(ukiEsPedidoMPNativo(p))return ukiMpTimbreMovimientoUnico(p);
  return Object.values(S.clientes||{}).some(c=>
   (c.movimientos||[]).some(m=>m.tipo==='venta'&&Number(m.pedidoId)===Number(p?.id)));
 }
 function ukiAbrirTimbrePedido(id,comoImagen=false){
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(ukiTimbreYaEnviadoPedido(p))return aviso("✅ Este pedido ya tiene timbre enviado. No se vuelve a enviar por una edición.");
+ if(ukiEsPedidoMPNativo(p)&&ukiMpOperacionesEnCurso.has(ukiMpOperacionClave(p)))return;
  if(!ukiPedidoDaTimbre(p))return aviso("Este pedido no genera un timbre enviado.");
  const numero=ukiNumeroTimbreWhatsApp(p.telefono);
  if(!numero)return aviso("Este cliente no tiene WhatsApp válido. Completa o corrige el número desde Editar.");
@@ -4014,16 +4079,35 @@ function ukiAbrirTimbrePedido(id,comoImagen=false){
   const vigente=()=>S.suc===sucursal&&(S.pedidos||[]).includes(p)&&
    ukiPedidoDaTimbre(p)&&!ukiTimbreYaEnviadoPedido(p)&&
    ukiNumeroTimbreWhatsApp(p.telefono)===numero&&ukiTimbreMovimientoRegistrado(p);
-  return ukiMostrarImagenTimbrePedidoQA(p,cantidad,numero,vigente,()=>{});
+  return ukiMostrarImagenTimbrePedidoQA(p,cantidad,numero,vigente,()=>{
+   if(!ukiEsPedidoMPNativo(p)||!vigente())return;
+   const evento=ukiAnotarEventoTimbre(p,'imagen_preparada');
+   p.timbreImagenPreparadaEn=evento.fecha;
+   void guardarEnLocalStorage();
+   if(['pedidos','clientes'].includes(S.vista))render();
+  });
  }
  const evento=ukiAnotarEventoTimbre(p,"whatsapp_abierto");
  p.timbreWhatsAppAbiertoEn=evento.fecha;p.timbreWhatsAppAbiertoPor=evento.responsable;
  void guardarEnLocalStorage();
  window.open("https://wa.me/"+numero+"?text="+encodeURIComponent(ukiTimbreTextoPedido(p.cliente,cantidad,ukiTimbreMarcaPedido(p))),"_blank","noopener,noreferrer");
+ if(ukiEsPedidoMPNativo(p)&&['pedidos','clientes'].includes(S.vista))render();
 }
 function ukiTimbrePedidoUI(p){
  if(!ukiPedidoDaTimbre(p))return "";
  const enviado=!!p.timbreEnviadoEn;
+ if(ukiEsPedidoMPNativo(p)){
+  const estado=ukiMpTimbreEstado(p),id=Number(p.id);
+  if(estado==='revision'||estado==='sin-whatsapp'||estado==='enviado')
+   return '<div class="card" style="margin:8px 0">'+ukiMpTimbreResumen(p)+
+    (estado==='revision'?'<p class="muted">Revisa la compra y su timbre existente. No se agrega otro manualmente.</p>':estado==='sin-whatsapp'?'<p class="muted">No bloquea la entrega.</p>':'')+'</div>';
+  if(estado==='pendiente')return '<div class="card" style="margin:8px 0">'+ukiMpTimbreResumen(p)+
+   '<p class="muted">El timbre ya está acumulado. Solo falta enviar la tarjeta al cliente.</p>'+
+   '<button type="button" class="sm ok" onclick="ukiAbrirTimbrePedido('+id+')">Enviar timbre por WhatsApp</button> '+
+   '<button type="button" class="sm" onclick="ukiAbrirTimbrePedido('+id+',true)">Compartir imagen</button> '+
+   '<button type="button" class="sm" onclick="ukiMarcarTimbreEnviado('+id+')">✓ Confirmar que lo envié</button></div>';
+  return '';
+ }
  return '<div style="padding:10px;border:1px solid var(--line);border-radius:10px;margin:10px 0">'+
   '<b>'+(enviado?'✅ Timbre enviado':'🎫 Recuerda enviar el timbre al cliente')+'</b>'+
   (enviado?'<p class="muted">Declarado por personal: '+esc(new Date(p.timbreEnviadoEn).toLocaleString('es-CL'))+
@@ -4903,17 +4987,19 @@ function vClientes(){
     <div class="card" style="margin:0"><h2 style="font-size:12px">Clientes del día</h2><b>${lista.length}</b></div>
     <div class="card" style="margin:0"><h2 style="font-size:12px">Timbres ganados</h2><b>${movimientosDelDia.length}</b></div>
     <div class="card" style="margin:0"><h2 style="font-size:12px">Premios 10</h2><b>${lista.filter(c=>ventasValidas(c)>=10).length}</b></div></div></div>
-  <details class="card"><summary style="cursor:pointer"><b>🎫 Timbres del ${esc(fecha)} · ${movimientosDelDia.length} ganados · ${pendientesTimbreDelDia} por enviar</b></summary>
+  <details class="card" ${pendientesTimbreDelDia?'open':''}><summary style="cursor:pointer"><b>🎫 Timbres del ${esc(fecha)} · ${movimientosDelDia.length} ganados · ${pendientesTimbreDelDia} por enviar</b></summary>
     <p class="muted">Primero el último pedido registrado; debajo los anteriores, incluso de turnos ya cerrados. Un registro por compra. Confirmar envío no modifica el cobro.</p>
     ${movimientosDelDia.map(m=>'<div style="padding:11px 0;border-bottom:1px solid var(--line)"><div class="row"><span><b>'+esc(m.cliente)+'</b>'+
       (m.codigo?' · Código '+esc(m.codigo):'')+
       (m.pedidoId?' · Pedido #'+esc(m.pedidoId):'')+'</span><b>'+
       esc(m.fecha?new Date(m.fecha).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',timeZone:'America/Santiago'}):'Sin hora')+
       '</b></div><p class="muted" style="margin:6px 0">'+
-      (!m.pedido?'⚠️ Sin pedido vinculado: revisar':m.pedido.timbreEnviadoEn?'✅ Declarado enviado':
+      (!m.pedido?'⚠️ Sin pedido vinculado: revisar':ukiEsPedidoMPNativo(m.pedido)?'':m.pedido.timbreEnviadoEn?'✅ Declarado enviado':
        ukiNumeroTimbreWhatsApp(m.pedido.telefono)?'⚪ Pendiente de enviar':'ℹ️ Cliente sin WhatsApp registrado')+
       '</p>'+
-      (m.pedido&&ukiNumeroTimbreWhatsApp(m.pedido.telefono)?
+      (m.pedido&&ukiEsPedidoMPNativo(m.pedido)?ukiTimbrePedidoUI(m.pedido)+
+       (m.pedido.timbreEnviadoEn?'<button type="button" class="sm" onclick="ukiMarcarTimbreEnviado('+Number(m.pedido.id)+',true)">Corregir confirmación de envío</button>':''):
+       m.pedido&&ukiNumeroTimbreWhatsApp(m.pedido.telefono)?
         '<button type="button" class="sm ok" onclick="ukiAbrirTimbrePedido('+Number(m.pedido.id)+')">📲 Abrir WhatsApp</button> '+
         (!m.pedido.timbreEnviadoEn?'<button type="button" class="sm" onclick="ukiAbrirTimbrePedido('+Number(m.pedido.id)+',true)">Compartir imagen del timbre</button> ':'')+
         '<button type="button" class="sm" onclick="ukiMarcarTimbreEnviado('+Number(m.pedido.id)+')">'+
@@ -6537,6 +6623,23 @@ function seguimientoMontoPropinaQA(order,subtotal){
   }
  }
 
+async function ukiEntregarPedidoMP(p,confirmar,vigente){
+ const clave=ukiMpOperacionClave(p);
+ if(ukiMpOperacionesEnCurso.has(clave))return;
+ if(!ukiMpReciboLocalValido(p)||window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true)
+  return aviso('Mercado Pago: comprueba el pago original antes de entregar. No vuelvas a cobrar.');
+ ukiMpOperacionesEnCurso.add(clave);
+ try{
+  // El servidor comprueba el recibo acreditado y el número interno.
+  if(!await ukiSeguimientoPermitirCerrarQA(p)||!vigente())return;
+  if(!await confirmar()||!vigente())return;
+  const fecha=new Date().toISOString(),recibo=p.mpReference;
+  p.estado='Entregado';p.entregadoEn=fecha;p.entregadoPor=ukiTimbreResponsableActual();
+  render();
+  return await ukiMpConfirmarRespaldo(p,x=>x?.estado==='Entregado'&&x.entregadoEn===fecha&&x.pagado===true&&x.mpReference===recibo,
+   p.timbreEnviadoEn?'✓ Pedido entregado. Pago y timbre conservados.':'✓ Pedido entregado. Pago conservado; revisa el estado del timbre.');
+ }finally{ukiMpOperacionesEnCurso.delete(clave)}
+}
 async function ukiMarcarPedidoEntregado(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p||p.estado!=='Pendiente'||p.esPremio)return aviso('Solo puedes confirmar la entrega de un pedido pendiente.');
@@ -6550,6 +6653,7 @@ async function ukiMarcarPedidoEntregado(id){
   (!desdeRomo||window.ukiCancelacionNubeLista?.()===true);
  if(p.timbreReglaObligatoria&&p.pagado&&ukiNumeroTimbreWhatsApp(p.telefono)&&!p.timbreEnviadoEn)
   return aviso('Antes de finalizar este pedido, envía y confirma su timbre por WhatsApp.');
+ if(ukiEsPedidoMPNativo(p))return ukiEntregarPedidoMP(p,confirmar,vigente);
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
   const comprobacionManual={...p};
   if(p.pagado&&!ukiSeguimientoPrepararManualQA(comprobacionManual))return;
@@ -7305,7 +7409,7 @@ function vPedidos(){
     ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),total:p.total,
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':'$ Por cobrar')+
-       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)})}
+       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)})}
     ${ukiNav24UI(p)}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
     ${ukiRegaloCuentaUIV1(p)}
@@ -9522,8 +9626,11 @@ const mpNativeWorker=createNativeFirebaseArrival({
  planPayment:planNativePayment,live:true,
  folioNative:state=>{const previo=S;try{S=state;return ukiTurnoFolioActual()}finally{S=previo}},
  loyalty:(state,p,ms)=>{const previo=S;try{
-  S=state;const cli=asegurarCliente(p.cliente,p.codigoCliente,p.telefono);
-  if(!cli||cli.movimientos.some(m=>m.tipo==='venta'&&Number(m.pedidoId)===p.id))return;
+  S=state;
+  // Un folio de esta caja no acredita otra compra, aunque cambiara el perfil.
+  if(Object.values(S.clientes||{}).some(c=>(c.movimientos||[]).some(m=>m.tipo==='venta'&&Number(m.pedidoId)===Number(p.id))))return;
+  const cli=asegurarCliente(p.cliente,p.codigoCliente,p.telefono);
+  if(!cli)return;
   const fecha=new Date(ms).toISOString();cli.gastado+=p.subtotal;cli.pedidos+=1;
   cli.ultimo=new Date(ms).toLocaleDateString("es-CL",{timeZone:"America/Santiago"});
   cli.movimientos.push({tipo:'venta',fecha,vence:fechaVencimiento(fecha),pedidoId:p.id});
