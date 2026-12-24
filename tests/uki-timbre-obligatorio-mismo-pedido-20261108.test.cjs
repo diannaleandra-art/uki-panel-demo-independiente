@@ -1,5 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {loadBrand}=require('./panel-context-helpers.cjs');
 const html=fs.readFileSync('firebase/uki-sushi-local.html','utf8');
 const from=html.indexOf('function ukiNumeroTimbreWhatsApp('),to=html.indexOf('function vNuevo(){',from);
 assert.ok(from>0&&to>from,'está incluido el flujo manual en Nuevo pedido');
@@ -13,7 +14,7 @@ const alerts=[],ctx={
  aviso:m=>alerts.push(m),render:()=>{},
  window:{open:()=>({})}
 };
-vm.createContext(ctx);vm.runInContext(block,ctx);
+vm.createContext(ctx);loadBrand(ctx,html);vm.runInContext(block,ctx);
 const base=()=>({
  cliente:"Camila",telefono:"+56 9 1234 5678",pagado:true,editando:null,
  modalidad:"Retiro",fecha:"2026-11-08T20:00",medio:"Efectivo",
