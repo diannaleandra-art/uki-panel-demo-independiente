@@ -11,7 +11,8 @@ export function createReceiptGateway({endpoint,token,change,inspect,fetcher=fetc
  }
  return {
   heartbeat:async (branch,revision,generacion)=>request('heartbeat',{branch,revision,generacion}),
-  list:async branch=>(await request('list',{branch})).ids,
+  list:async (branch,omit=[]) => (await request('list',{branch,omit})).ids,
+  notices:async (branch,omit=[]) => (await request('list',{branch,omit})).notices,
   readVerified:async args=>(await request('read',args)).job,
   reserve:async({branch,id,claimToken})=>{
    const fase=await change(id,'prevalidar','',{claimToken},branch);

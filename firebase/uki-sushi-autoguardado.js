@@ -25,6 +25,14 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   throw Error("Faltan funciones de guardado");
  let sucursal=null,revision=null,huellaGuardada=null,timer=null;
  let activo=false,bloqueado=false,ocupado=false,estado="desactivado",token=0,remotoPendiente=null;
+ let aceptacionesMP=new Map();
+ function registrarAceptacionesMP(copia){
+  aceptacionesMP=new Map((copia?.pedidos||[]).filter(p=>p.pagado===true&&p.mpAceptacionPendienteV1===false&&p.mpAceptadoEnV1&&p.mpReference).map(p=>[p.id,[p.mpReference,p.mpAceptadoEnV1]]));
+ }
+ function aceptacionMPConfirmada(p){
+  const a=aceptacionesMP.get(p?.id);
+  return !!(activo&&p?.suc===sucursal&&a&&a[0]===p.mpReference&&a[1]===p.mpAceptadoEnV1);
+ }
  let guardados=0,enCurso=null,sesionEnCurso=null,enRecuperacion=null,fallido=null,timerReconexion=null,intentosRed=0,avisoRecuperacionPendiente=false;
  // Sin el limite de 10 de QA. Conserva deduplicacion, debounce y parada por conflicto.
  function informar(nuevo,detalle="",recuperado=false){
@@ -40,14 +48,14 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  }
  function desactivar(){
   token++;pararTimer();detenerReconexion();fallido=null;intentosRed=0;avisoRecuperacionPendiente=false;activo=false;bloqueado=false;
-  sucursal=null;revision=null;huellaGuardada=null;remotoPendiente=null;informar("desactivado");
+  sucursal=null;revision=null;huellaGuardada=null;aceptacionesMP.clear();remotoPendiente=null;informar("desactivado");
  }
  function activar({suc,rev,estadoBase}){
   if(typeof suc!=="string"||!suc||!Number.isSafeInteger(rev)||rev<0)
    throw Error("Primero cargar una revisión segura");
   if(estadoBase?.suc!==suc)throw Error("Sucursal incorrecta");
   desactivar();sucursal=suc;revision=rev;
-  huellaGuardada=huellaOperativa(estadoBase);
+  huellaGuardada=huellaOperativa(estadoBase);registrarAceptacionesMP(estadoBase);
   activo=true;informar("sincronizado","Nube verificada");
  }
  function cambioLocal(){
@@ -100,7 +108,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
     }
     if(remoto.revision===intento.revision+1&&intento.generacion&&remoto.generacion===intento.generacion){
      fallido=null;bloqueado=false;intentosRed=0;guardados++;
-     revision=remoto.revision;huellaGuardada=intento.huella;
+     revision=remoto.revision;huellaGuardada=intento.huella;registrarAceptacionesMP(JSON.parse(intento.huella));
      if(huellaOperativa(getEstado())===huellaGuardada){
       avisoRecuperacionPendiente=false;
       informar("sincronizado","Guardado comprobado al recuperar la conexión.",true);
@@ -162,7 +170,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
    if(id!==token||!activo||sucursal!==copia.suc)return;
    if(!Number.isSafeInteger(r?.revision)||r.revision!==revisionOriginal+1)
     throw Object.assign(Error("Revisión de guardado inesperada"),{code:"REVISION"});
-   revision=r.revision;huellaGuardada=huella;guardados++;intentosRed=0;
+   revision=r.revision;huellaGuardada=huella;registrarAceptacionesMP(copia);guardados++;intentosRed=0;
    const recuperado=reintento||avisoRecuperacionPendiente;
    avisoRecuperacionPendiente=false;
    informar("sincronizado","Guardado confirmado en Firebase",recuperado);
@@ -205,5 +213,6 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   actualRespaldado:estadoActualRespaldado(),recuperable:!!fallido});}
  // Copia independiente de la revisión exacta confirmada, para conciliar sin pisar cambios.
  function baseConfirmada(){return activo&&huellaGuardada!==null?JSON.parse(huellaGuardada):null;}
- return Object.freeze({activar,desactivar,cambioLocal,revisionRemota,enviar,confirmar,recuperar,resumen,baseConfirmada});
+ return Object.freeze({activar,desactivar,cambioLocal,revisionRemota,enviar,confirmar,recuperar,resumen,baseConfirmada,aceptacionMPConfirmada});
 }
+

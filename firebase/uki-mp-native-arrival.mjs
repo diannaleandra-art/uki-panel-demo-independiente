@@ -27,7 +27,7 @@ function validateJob(job,suc){
  if(!validateGift(job.gift??null,job.grossSubtotal??job.subtotal,job.subtotal))fail('regalo_mp_no_verificado');
  if(job.special==='reservation'||job.giftRequiresManual===true)fail('reserva_o_beneficio_requiere_revision');
 }
-function createOriginal(state,job,{parseNative,folioNative,now}){
+function createOriginal(state,job,{parseNative,folioNative,now,manualAcceptance=false}){
  const d=parseNative(job.message);
  if(!d||d.codigoCarta!==job.code||String(d.cliente).trim()!==job.customer||String(d.telefono).trim()!==job.phone||d.productos!==(job.grossSubtotal??job.subtotal)||Number(d.delivery||0)!==job.delivery||d.total!=null&&d.total!==job.total||d.modalidad!==job.mode||d.pago!=='Mercado Pago'||!d.lineasCocina?.length||!d.items?.length)fail('detalle_original_no_coincide');
  state=structuredClone(state);
@@ -36,16 +36,16 @@ function createOriginal(state,job,{parseNative,folioNative,now}){
  const produtos=d.items.map(x=>({nombre:x.nombre,cantidad:x.cant,precioUnit:x.precio,detalle:x.det||'',...Object.fromEntries(Object.entries(x).filter(([k])=>['nav24PromoV1','nav24PromoOriginalV1','catalogoId','catalogoTipo'].includes(k)))}));
  if(produtos.reduce((n,x)=>n+x.cantidad*x.precioUnit,0)!==(job.grossSubtotal??job.subtotal))fail('productos_no_coinciden');
  const fechaMs=now(),parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(fechaMs)).map(x=>[x.type,x.value])),fecha=parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute;
- const p={id,numeroTurno:folio.numero,turnoClave:folio.clave,suc:state.suc,fechaISO:fecha,registradoEn:fechaMs,cliente:job.customer,telefono:job.phone,codigoCarta:job.code,codigoCliente:String(d.codigoCliente||'').slice(-4),cartaSolicitudRemotaId:job.id,cartaReservaToken:job.claimToken,qrSolicitudes:[],sucursalCarta:d.sucursal||state.suc,mesaReferencia:job.tableReference||'',modalidad:job.mode,envio:job.delivery,kmRecorrido:job.km??'',medio:'Mercado Pago',medioEnvio:'Mercado Pago',pagado:false,estado:'Pendiente',productos:produtos,total:job.total,subtotal:job.subtotal,propina:0,propinaModo:'ninguna',medioPropina:'Efectivo',textoOriginal:job.message,esPremio:false,marcaCarta:job.store.split(':')[0],mpReference:job.receipt.reference,mpIngresoPendienteV1:true,...(job.gift?{regaloPilotoV1:job.gift,mpRegaloConfirmadoV1:{orderId:job.id,reference:job.receipt.reference,grossSubtotal:job.grossSubtotal}}:{})};
+ const p={id,numeroTurno:folio.numero,turnoClave:folio.clave,suc:state.suc,fechaISO:fecha,registradoEn:fechaMs,cliente:job.customer,telefono:job.phone,codigoCarta:job.code,codigoCliente:String(d.codigoCliente||'').slice(-4),cartaSolicitudRemotaId:job.id,cartaReservaToken:job.claimToken,qrSolicitudes:[],sucursalCarta:d.sucursal||state.suc,mesaReferencia:job.tableReference||'',modalidad:job.mode,envio:job.delivery,kmRecorrido:job.km??'',medio:'Mercado Pago',medioEnvio:'Mercado Pago',pagado:false,estado:'Pendiente',productos:produtos,total:job.total,subtotal:job.subtotal,propina:0,propinaModo:'ninguna',medioPropina:'Efectivo',textoOriginal:job.message,esPremio:false,marcaCarta:job.store.split(':')[0],mpReference:job.receipt.reference,mpIngresoPendienteV1:true,...(manualAcceptance?{mpAceptacionPendienteV1:true}:{}),...(job.gift?{regaloPilotoV1:job.gift,mpRegaloConfirmadoV1:{orderId:job.id,reference:job.receipt.reference,grossSubtotal:job.grossSubtotal}}:{})};
  return {...state,nextId:id+1,pedidos:[...state.pedidos,p]}
 }
-export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0,splitStages=false,commitOnlyLock=false,deferAck=false}){
+export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0,splitStages=false,commitOnlyLock=false,deferAck=false,manualAcceptance=false}){
  if(!cloud||!source||!model||[parseNative,folioNative,planPayment,loyalty].some(x=>typeof x!=='function'))fail('configuracion_incompleta');
  // Re-read after any possible commit, including a network failure after write.
  const saveAndRead=async(ctx,base,state)=>{
   if(!ctx.vigente())fail('panel_no_disponible');
   let confirmed;
-  try{confirmed=await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
+  try{confirmed=await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,mpBaseConfirmada:base,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
   catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
   // El protocolo cifrado confirma los lotes inmutables ANTES de publicar el
@@ -111,7 +111,7 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
     if(claim?.id!==job.id||claim.estado!=='reservada')return {state:'waiting'};
    }
    for(let i=0;i<4&&!p;i++){
-    const proposed=createOriginal(base.estado,job,{parseNative,folioNative,now});
+    const proposed=createOriginal(base.estado,job,{parseNative,folioNative,now,manualAcceptance});
     base=await saveAndRead(ctx,base,proposed);p=relevant(base.estado,job);
    }
    if(!p)return {state:'waiting'};
@@ -141,6 +141,7 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   }
   if(!p?.pagado||!model.ledger(p)?.some(e=>e.id===job.receipt.id))return {state:'waiting'};
   if(!ctx.vigente())return {state:'waiting'};
+  if(p.mpAceptacionPendienteV1===true)return {state:'awaiting_acceptance',order:p,revision:base.revision,estado:base.estado,generacion:base.generacion};
   const schedule=model.fromOrder(p);
   const result={state:'saved',order:p,revision:base.revision,estado:base.estado,generacion:base.generacion,schedule};
   pendingAcks.set(result,{ctx,args:{id:job.id,store:job.store,pedidoId:String(p.id),receiptId:job.receipt.id,revision:base.revision}});

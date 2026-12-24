@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.52</title>
+<title>Uki Sushi · Panel de locales v8.16.53</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -399,7 +399,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261223-adicional-manual-v7"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
-<script src="./uki-cocina-delivery.js?v=20261224-recepcion-mp-qa50"></script>
+<script src="./uki-cocina-delivery.js?v=20261224-aceptacion-qa53"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
@@ -462,7 +462,8 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.52 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.53 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -2887,7 +2888,7 @@ function ukiRetiroValidarAntesGuardar(){
 }
 function ukiTiempoPedidoUI(p){
  const r=window.UkiRetiroRapido;
- if(!r||p.esPremio||p.estado==='Cancelado')return '';
+ if(!r||p.esPremio||p.estado==='Cancelado'||ukiMpEsperaAceptacion(p))return '';
  const id=Number(p.id),t=r.eta(p);
  if(p.estado!=='Pendiente'||ukiCierreConfirmadoPedido(p)||!Number.isSafeInteger(id))return '';
  return '<details class="uki-eta-editor" style="flex-basis:100%"><summary style="cursor:pointer">'+esc(t.estimada)+' · Cambiar</summary><div class="mini-help"><p>Ingreso '+esc(t.ingreso)+'</p>'+ukiTiempoSelect('rrTiempo'+id,p.cocinaMinutos,'ukiTiempoControl(this)')+'<button type="button" class="sm" onclick="ukiTiempoGuardarPedido('+id+',this)">Guardar tiempo</button><span role="status" style="margin-left:5px"></span></div></details>';
@@ -2901,7 +2902,7 @@ function ukiComandaHoras(p){
 async function ukiTiempoGuardarPedido(id,boton){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===id);
- if(!p||p.esPremio||p.estado!=='Pendiente'||ukiCierreConfirmadoPedido(p))return;
+ if(!p||p.esPremio||p.estado!=='Pendiente'||ukiCierreConfirmadoPedido(p)||ukiMpEsperaAceptacion(p))return;
  const select=$('rrTiempo'+id),n=UkiRetiroRapido.minutes(select.value==='otro'?$(select.id+'Extra').value:select.value);
  if((select.value==='otro'&&!n)||Number.isNaN(n)){boton.nextElementSibling.textContent='Indica entre 30 y 1440 minutos.';return;}
  if((p.cocinaMinutos??null)===n){boton.nextElementSibling.textContent='Sin cambios en el tiempo.';return;}
@@ -4173,7 +4174,7 @@ function ukiCambioComandaCocina(p){
 function ukiEtiquetaComandaCocina(p){return (ukiCambioComandaCocina(p)?'⚠️ Copiar comanda actualizada':'📋 Copiar comanda cocina')+' · '+ukiModalidadComanda(p);}
 
 function ukiTextoComandaCocina(p){
- if(p?.mpIngresoPendienteV1===true&&p.pagado!==true)return '';
+ if(ukiMpEsperaAceptacion(p)||p?.mpIngresoPendienteV1===true&&p.pagado!==true)return '';
  const items=(p.productos||[]).filter(x=>x&&x.nombre);
  const original=extraerMensajeCartaUki(String(p.textoOriginal||''));
  const firma=(nombre,cantidad,detalle)=>JSON.stringify([String(nombre||'').trim(),Number(cantidad),String(detalle||'').trim()]);
@@ -4292,7 +4293,7 @@ function ukiRepartidorMensaje(p,datos){
 }
 function ukiRepartidorPlano(texto){return texto.replace(/^(?:🛵 )?\*([^*\n]+)\*/gm,'$1');}
 function ukiRepartidorAccion(p){
- if(!ukiRepartidorHabilitado(p))return '';
+ if(ukiMpEsperaAceptacion(p)||!ukiRepartidorHabilitado(p))return '';
  if(ukiRegaloCuentaBloqueaV1(p))return '<div class="uki-documento uki-documento-repartidor"><div class="uki-documento-cabecera"><strong>🛵 Comanda del repartidor</strong></div><p class="uki-entrega-resumen">Confirma el respaldo del pedido antes de compartir la comanda de entrega.</p></div>';
  const datos=ukiRepartidorDatos(p);
  const saldo=ukiRepartidorSaldo(p),texto=ukiRepartidorMensaje(p,datos),id=Number(p.id);
@@ -6653,6 +6654,7 @@ async function ukiEntregarPedidoMP(p,confirmar,vigente){
 }
 async function ukiMarcarPedidoEntregado(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
+ if(ukiMpEsperaAceptacion(p))return aviso('Acepta primero el pedido pagado.');
  if(!p||p.estado!=='Pendiente'||p.esPremio)return aviso('Solo puedes confirmar la entrega de un pedido pendiente.');
  const desdeRomo=window.UkiContextoSerena?.enabled===true;
  if(desdeRomo&&window.ukiCancelacionNubeLista?.()!==true)
@@ -6679,6 +6681,20 @@ async function ukiMarcarPedidoEntregado(id){
  p.entregadoPor=ukiTimbreResponsableActual();
  void guardarEnLocalStorage();render();
  aviso('✓ Pedido entregado. El pago y la caja no cambiaron.');
+}
+const ukiMpAceptandoAhora=new Set();
+function ukiMpEsperaAceptacion(p){return !!p&&p.estado==='Pendiente'&&(p.mpAceptacionPendienteV1===true||ukiMpAceptandoAhora.has(ukiMpOperacionClave(p))||!!p.mpAceptadoEnV1&&window.ukiMpAceptacionConfirmada?.(p)!==true);}
+async function ukiMpAceptarPagado(id){
+ const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
+ if(p?.mpAceptacionPendienteV1!==true||!ukiMpReciboLocalValido(p)||window.ukiCancelacionNubeLista?.()!==true)return aviso('Espera la confirmación de caja. No cobres de nuevo.');
+ const clave=ukiMpOperacionClave(p);if(ukiMpOperacionesEnCurso.has(clave))return;
+ ukiMpOperacionesEnCurso.add(clave);ukiMpAceptandoAhora.add(clave);const fecha=new Date().toISOString();
+ p.mpAceptacionPendienteV1=false;p.mpAceptadoEnV1=fecha;p.mpAceptadoPorV1=ukiTimbreResponsableActual();
+ const ok=await ukiMpConfirmarRespaldo(p,x=>x?.mpAceptacionPendienteV1===false&&x.mpAceptadoEnV1===fecha&&ukiMpReciboLocalValido(x),'✓ Pedido aceptado. Ya estaba pagado; no se registró otro cobro.');
+ ukiMpAceptandoAhora.delete(clave);
+ // No deshacer una aceptación posiblemente confirmada en nube. La vista se mantiene
+ // bloqueada para cocina hasta que la revisión confirmada contenga exactamente esta aceptación.
+ if(S.suc===p.suc){render();if(ok)void window.ukiProcesarMPNative?.();}
 }
 function ukiMpIngresoEnVerificacion(p){return p?.mpIngresoPendienteV1===true&&p.pagado!==true&&!!p.mpReference&&!!p.cartaSolicitudRemotaId;}
 function ukiCoincideCategoriaPedido(p,categoria,errores){
@@ -7194,6 +7210,7 @@ setInterval(()=>{if(ukiMesas.used&&!ukiMesas.busy&&S.suc&&S.vista==='pedidos')uk
 
 function ukiSeguimientoAccesoVisibleQA(p){
  if(ukiMpIngresoEnVerificacion(p))return '';
+ if(ukiMpEsperaAceptacion(p))return '';
  if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!p||p.suc!==S.suc||p.estado==='Cancelado')return '';
  const id=String(p.cartaSolicitudRemotaId||p.seguimientoSolicitudId||'');
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return '';
@@ -7239,7 +7256,7 @@ function vPedidos(){
   if(!S.suc) return vInicio();
   if(!window.ukiCocinaDelivery&&window.ukiCrearCocinaDelivery){
    window.ukiCocinaDelivery=window.ukiCrearCocinaDelivery({
-    sucursal:()=>S.suc,pedidos:()=>S.pedidos||[],periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
+    sucursal:()=>S.suc,pedidos:()=>(S.pedidos||[]).filter(p=>!ukiMpEsperaAceptacion(p)),periodo:esDelPeriodo,esRomo:ukiMarcaPedidoRomo,
     esTransferencia:ukiSeguimientoHayTransferenciaQA,referencia:ukiReferenciaConCarta,
     comanda:ukiTextoComandaCocina,entrega:ukiRepartidorDatos,compartir:ukiRepartidorAccion,
     comandaBloqueada:ukiRegaloCuentaBloqueaV1,imprimir:ukiImprimirDocumentoPedido,
@@ -7260,7 +7277,7 @@ function vPedidos(){
   const buscando=!!(filtroCodigoCarta||filtroDiaPedidos);
   const apartados=buscando||pedidosArchivoDia?new Set():ukiPruebasRegimientoApartadas(S.suc,pedidos);
   const todos=pedidos.filter(p=>{
-    if(ukiMpIngresoEnVerificacion(p))return false;
+    if(ukiMpIngresoEnVerificacion(p)||ukiMpEsperaAceptacion(p))return false;
     if(filtroCategoriaPedidos==="nav24"&&!buscando&&!pedidosArchivoDia)return p.estado!=="Cancelado"&&!!ukiNav24Meta(p);
     if(buscando)return ukiPedidoCoincideBusqueda(p,filtroCodigoCarta)&&
       (!filtroDiaPedidos||fechaTurnoRegistro(p)===filtroDiaPedidos||String(p.fechaISO||"").slice(0,10)===filtroDiaPedidos);
@@ -7358,7 +7375,8 @@ function vPedidos(){
     visibles.map(p=>({p,marca:'uki'}));
   const cuentaRomo=id=>romoSeleccion.filter(p=>ukiRomoCategoriaRegistrado(p,id)).length+
     romoSolicitudes.filter(r=>solicitudRemotaEnCategoria(r,id)).length;
-  const mpPagadoPorEntregar=p=>!!(p?.mpReference&&p?.mercadoPago?.reference===p.mpReference&&p.pagado===true&&p.estado==='Pendiente'&&!p.esPremio&&!ukiNav24Meta(p));
+  const mpAceptaciones=pedidosSuc().filter(p=>ukiMpEsperaAceptacion(p)&&ukiMpReciboLocalValido(p));
+  const mpPagadoPorEntregar=p=>!!(!ukiMpEsperaAceptacion(p)&&p?.mpReference&&p?.mercadoPago?.reference===p.mpReference&&p.pagado===true&&p.estado==='Pendiente'&&!p.esPremio&&!ukiNav24Meta(p));
   const mpPrioritarios=!buscando&&!pedidosArchivoDia?todos.filter(mpPagadoPorEntregar):[];
   if(mpPrioritarios.length&&['todos','pendientes','pagados'].includes(filtroCategoriaPedidos))
    unificados.sort((a,b)=>Number(mpPagadoPorEntregar(b.p))-Number(mpPagadoPorEntregar(a.p)));
@@ -7379,6 +7397,8 @@ function vPedidos(){
   return `${operacion?.pestanas()||''}<div class="section-head"><h2>Pedidos</h2><p>${esc(titulo)} · ${todos.length+romoSeleccion.length} registrados · ${pagados+romoSeleccion.filter(r=>r.pagado&&r.estadoCaja!=='Cancelado').length} pagados · ${solicitudesActivas.length+remotasActivas.length+romoSolicitudes.length} solicitudes pendientes o rechazadas · ${borradoresEnAtencion.length} en atención</p></div>
   ${serena?`<div class="card"><div class="chips" role="group" aria-label="Filtrar pedidos por marca">${[['uki','Uki La Serena'],['romo','Romo'],['todas','Ambas marcas']].map(([m,l])=>`<button class="chip${marca===m?' on':''}" type="button" aria-pressed="${marca===m}" onclick="ukiFiltrarMarcaPedidos('${m}')">${l}</button>`).join('')}</div></div>`:''}
   ${!ukiRomoCajaUnicaActiva&&(mostrarRomo&&diaConsultado?ukiRomoAvisoDiaPedidos(diaConsultado):mostrarRomo&&ukiCartaRemotas.used&&!ukiCartaRemotas.busy&&!ukiRomoTurnoCompleto?'<p class="muted" role="status">No se pudo confirmar la lista anterior de Romo.</p>':'')||''}
+  <section id="ukiMpBandejaVerificada" class="card" hidden aria-live="polite" style="border:2px solid #15803d;background:#f0fdf4"></section>
+  ${mpAceptaciones.length?`<section class="card" style="border:2px solid #15803d;background:#f0fdf4"><h3>🔔 Pagados · por aceptar (${mpAceptaciones.length})</h3><p class="muted">Cobro registrado. Acepta para enviar a cocina, sin cobrar otra vez.</p>${mpAceptaciones.map(p=>`<div style="border-top:1px solid #b4d8bb;padding:10px 0"><b>${esc(ukiMarcaPedidoRomo(p)?'ROMO':'UKI')} · ${esc(p.cliente)} · ${fmt(p.total)}</b><p class="muted">${esc(p.codigoCarta)}</p>${p.mpAceptacionPendienteV1===true?' <button type="button" class="sm ok" onclick="ukiMpAceptarPagado('+Number(p.id)+')">Aceptar pedido pagado</button>':'<p class="muted" role="status">Confirmando aceptación en nube. No repetir.</p>'}</div>`).join('')}</section>`:''}
   ${pedidos.some(ukiMpIngresoEnVerificacion)?'<p class="card muted" role="status">Mercado Pago: verificando respaldo. No cobrar ni ingresar otro pedido.</p>':''}
   ${mpPrioritarios.length?`<section class="card" style="border:2px solid #15803d;background:#f0fdf4"><b>🔔 ${mpPrioritarios.length} pedido(s) pagado(s) por Mercado Pago · por entregar</b><p class="muted">Ya registrados. No volver a cobrar ni ingresar.</p><button type="button" class="sm ok" onclick="ukiCambiarCategoriaPedidos('pendientes');requestAnimationFrame(()=>document.querySelector('.uki-mp-prioritario')?.scrollIntoView({block:'start',behavior:'smooth'}))">Ver pedidos pagados pendientes</button></section>`:''}
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
@@ -7423,7 +7443,7 @@ function vPedidos(){
   ${unificados.map(({p,marca})=>marca==='romo'?ukiRomoCardRegistrada(p):`<details data-uki-pedido-id="${p.id}" class="card order-card ${mpPagadoPorEntregar(p)?'uki-mp-prioritario ':''}${p.estado==="Cancelado"?"uki-pedido-cancelado":p.esPremio?"uki-pedido-premio":p.estado==="Entregado"&&p.pagado?"uki-pedido-entregado":p.pagado?"uki-pedido-pagado":ukiMpIngresoEnVerificacion(p)?"uki-pedido-verificando-mp":"uki-pedido-cobrar"}">
     ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),total:p.total,
-      leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':ukiMpIngresoEnVerificacion(p)?'Mercado Pago · verificando · no cobrar':'$ Por cobrar')+
+      leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':ukiMpEsperaAceptacion(p)?'Mercado Pago · pagado · por aceptar':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':ukiMpIngresoEnVerificacion(p)?'Mercado Pago · verificando · no cobrar':'$ Por cobrar')+
        (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)})}
     ${ukiNav24UI(p)}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
@@ -9428,15 +9448,15 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.52-flujo2";
-import {createReceiptGateway} from "./uki-mp-native-gateway.mjs";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.53-revision-flujo3";
+import {createReceiptGateway} from "./uki-mp-native-gateway.mjs?v=20261224-aceptacion-qa53";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=qa52-20261224-mp-recepcion";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=qa53-20261224-base-confirmada";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
-import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261215-sesion-segura-v1";
+import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261224-aceptacion-confirmada-qa53";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
@@ -9637,7 +9657,7 @@ const mpNativeGateway=createReceiptGateway({
 });
 const mpNativeWorker=createNativeFirebaseArrival({
  cloud,readDeadline:p=>mpConPlazo(p,20000),preparacionMpMs:30000,source:mpNativeGateway,parseNative:extraerMensajeCartaUki,model:window.UkiNav24Operacion,
- planPayment:planNativePayment,live:true,splitStages:true,commitOnlyLock:true,deferAck:true,
+ planPayment:planNativePayment,live:true,splitStages:true,commitOnlyLock:true,deferAck:true,manualAcceptance:true,
  folioNative:state=>{const previo=S;try{S=state;return ukiTurnoFolioActual()}finally{S=previo}},
  loyalty:(state,p,ms)=>{const previo=S;try{
   S=state;
@@ -9728,7 +9748,7 @@ function mpVigenciaConexion(){
 }
 function mpMostrarConexion(texto){
  const el=document.getElementById('ukiEstadoMP');if(!el)return;
- el.hidden=!window.ukiQAGet?.()?.suc;el.textContent=el.hidden?'':'Mercado Pago: '+texto;
+ el.hidden=!S.suc;const label=el.hidden?'':'Mercado Pago: '+texto;if(el.textContent!==label)el.textContent=label;
 }
 // La revisión sincronizada ya fue descifrada o guardada. Para renovar la
 // conexión basta comprobar su manifiesto real y el servidor de recibos.
@@ -9770,8 +9790,11 @@ async function mpActualizarConexion(){
 window.ukiProcesarMPNative=async()=>{
  if(!mpNativeEnabled()){mpMostrarConexion('no habilitado en esta versión');return;}
  void mpActualizarConexion();
+ if(typeof mpInboxPoll==='function')void mpInboxPoll();
  mpVigenciaConexion();
  if(mpNativeRunning)return;
+ // Una bandeja vacía recién comprobada no requiere copiar ni cifrar toda la caja.
+ if(typeof mpInboxEmptyConfirmed==='function'&&mpInboxEmptyConfirmed()&&!mpRefrescoPendiente.has(ukiMesaBranch())&&!mpAvisosPendientes.has(ukiMesaBranch()))return;
  if(ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre){mpMostrarConexion('en pausa durante una operación');return;}
  if(!auth.currentUser){mpMostrarConexion('inicia sesión con Google');return;}
  if(window.ukiCancelacionNubeLista?.()!==true){mpMostrarConexion('esperando respaldo sincronizado');return;}
@@ -9788,7 +9811,8 @@ window.ukiProcesarMPNative=async()=>{
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
  try{
   if(!vigente())return;
-  const ids=await mpConPlazo(mpNativeGateway.list(branch),22000);
+  const omit=(local.estado.pedidos||[]).filter(p=>p.mpAceptacionPendienteV1===true&&p.pagado===true).map(p=>p.cartaSolicitudRemotaId).filter(Boolean).slice(-500);
+  const ids=(await mpConPlazo(mpNativeGateway.list(branch,omit),22000))?.filter(id=>!omit.includes(id));
   if(!Array.isArray(ids)||!ids.length||!vigente()||recargaRemotaEnCurso)return;
   // La escritura sí exige comprobar una revisión vigente de la caja.
   const manifest=await mpConPlazo(cloud.inspeccionar(suc),8000);
@@ -9819,14 +9843,14 @@ window.ukiProcesarMPNative=async()=>{
   let result;
   try{result=await mpNativeWorker.receive(ctx,target,preparado)}
   catch(e){console.warn('Mercado Pago: ingreso pendiente de comprobación')}
-  if(!detenida&&(!result?.estado||!['saved','staged','kitchen','scheduled'].includes(result.state)))return;
+  if(!detenida&&(!result?.estado||!['saved','staged','kitchen','scheduled','awaiting_acceptance'].includes(result.state)))return;
   // Always re-read the encrypted state. A failed/ambiguous request may have
   // saved a revision; simply never recreate the order or overwrite local edits.
   if(!vigente())return;
   // receive() ya releyó y verificó esta revisión, y el servidor aceptó el recibo.
   // Reutilizar esa lectura solo si el manifiesto servidor confirma que sigue siendo la última.
   let data;
-  if(result?.estado&&['kitchen','scheduled','staged','saved'].includes(result.state)&&Number.isSafeInteger(result.revision)){
+  if(result?.estado&&['kitchen','scheduled','staged','saved','awaiting_acceptance'].includes(result.state)&&Number.isSafeInteger(result.revision)){
    if(/^[a-f0-9]{32}$/.test(result.generacion||''))data={estado:result.estado,revision:result.revision,generacion:result.generacion};
    else{
     const actual=await mpConPlazo(cloud.inspeccionar(suc),8000).catch(()=>null);
@@ -9846,12 +9870,12 @@ window.ukiProcesarMPNative=async()=>{
    // No reconstruir la interfaz mientras el bloqueo de caja está activo.
   }
   // El pedido ya está en la caja respaldada. La respuesta al cliente no bloquea al equipo.
-  if(result?.state==='saved'){
+  if(result?.state==='saved'||result?.state==='awaiting_acceptance'){
    const recibidosAhora=(data.estado.pedidos||[]).some(p=>p.id===result.order.id&&p.pagado===true)&&
     !(local.estado.pedidos||[]).some(p=>p.id===result.order.id&&p.pagado===true);
    if(recibidosAhora){mpAvisosPendientes.add(branch);mpPresentarNuevos(branch);}
    liberarCommit();mpRefrescarSiSeguro(branch);
-   result=await mpNativeWorker.acknowledge(ctx,result);
+   if(result.state==='saved')result=await mpNativeWorker.acknowledge(ctx,result);else continuarCola=ids.length>1;
    if(!ctx.ackVigente())return;
   }
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc){
@@ -9876,6 +9900,49 @@ window.ukiProcesarMPNative=async()=>{
   if(continuarCola&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)setTimeout(()=>void window.ukiProcesarMPNative?.(),0);
  }
 };
+
+
+// Bandeja de lectura independiente: no clonar ni cifrar el historial de caja para mostrar un aviso.
+const MP_INBOX_MS=2500;
+let mpInboxRunning=false,mpInboxKey='',mpInboxData=[],mpInboxLastStart=-Infinity,mpInboxEmpty=null;
+function mpInboxOmit(){
+ return (S.pedidos||[]).filter(p=>p.suc===S.suc&&p.pagado===true&&p.mpAceptacionPendienteV1===true).map(p=>p.cartaSolicitudRemotaId).filter(Boolean).slice(-500);
+}
+function mpInboxEmptyConfirmed(){
+ if(!mpInboxEmpty||!auth.currentUser?.uid||navigator.onLine===false)return false;
+ return mpInboxEmpty.key===auth.currentUser.uid+':'+ukiMesaBranch()&&Date.now()-mpInboxEmpty.at<MP_INBOX_MS&&
+  mpInboxEmpty.omit===JSON.stringify(mpInboxOmit());
+}
+function mpInboxPaint(){
+ const badge=document.getElementById('ukiMpAvisoVerificados'),box=document.getElementById('ukiMpBandejaVerificada');
+ if(!badge&&!box)return;
+ const branch=ukiMesaBranch(),uid=auth.currentUser?.uid,key=uid+':'+branch;
+ const orders=uid&&branch?(S.pedidos||[]).filter(p=>p.suc===S.suc):[];
+ const localPaid=new Set(orders.filter(p=>p.pagado===true).map(p=>p.cartaSolicitudRemotaId));
+ const notices=uid&&branch&&mpInboxKey===key?mpInboxData.filter(n=>!localPaid.has(n.id)):[];
+ const count=orders.filter(p=>p.mpAceptacionPendienteV1===true&&p.pagado===true&&p.estado==='Pendiente').length+notices.length;
+ if(badge){badge.hidden=!count;const label=count?'🔔 '+count+' pedido(s) pagado(s) por revisar':'';if(badge.textContent!==label)badge.textContent=label;}
+ if(box){box.hidden=!notices.length;const firma=JSON.stringify(notices);if(box.dataset.firma!==firma){box.dataset.firma=firma;box.replaceChildren();const h=document.createElement('strong');h.textContent='Pagos confirmados · sincronizando caja';box.append(h);for(const n of notices){const p=document.createElement('p');p.textContent=(n.store==='romo:serena'?'ROMO':'UKI')+' · '+n.customer+' · '+fmt(n.amount)+' · '+n.code+' · No cobrar';box.append(p)}}}
+}
+async function mpInboxPoll(){
+ if(!mpNativeGateway.notices)return;
+ const branch=ukiMesaBranch(),uid=auth.currentUser?.uid;
+ const key=uid&&branch?uid+':'+branch:'';
+ if(mpInboxKey!==key){mpInboxKey=key;mpInboxData=[];mpInboxEmpty=null;mpInboxLastStart=-Infinity;mpInboxPaint();}
+ if(!key||mpInboxRunning||!mpNativeEnabled()||!mpNativeGateway.notices||navigator.onLine===false||Date.now()-mpInboxLastStart<MP_INBOX_MS)return;
+ mpInboxRunning=true;mpInboxLastStart=Date.now();
+ try{
+ const omit=mpInboxOmit();
+ const notices=await mpConPlazo(mpNativeGateway.notices(branch,omit),8000);
+ if(auth.currentUser?.uid!==uid||ukiMesaBranch()!==branch||mpInboxKey!==key||!Array.isArray(notices))return;
+ mpInboxEmpty=notices.length===0?{key,at:Date.now(),omit:JSON.stringify(omit)}:null;
+ const allowed=branch==='arica'?['uki:arica']:['uki:serena','romo:serena'];
+ const previous=new Set(mpInboxData.map(n=>n.id));
+ mpInboxData=[...new Map(notices.filter(n=>n&&allowed.includes(n.store)&&typeof n.id==='string'&&Number.isSafeInteger(n.amount)&&n.amount>0&&typeof n.code==='string'&&typeof n.customer==='string').map(n=>[n.id,n])).values()];
+ mpInboxPaint();
+ if(mpInboxData.some(n=>!previous.has(n.id)))void window.ukiProcesarMPNative?.();
+ }catch{}finally{mpInboxRunning=false;}
+}
 
 async function recuperarLiquidacionConRevision(){
  const a=auto.resumen(),local=window.ukiQAGet?.(),uid=auth.currentUser?.uid;
@@ -10292,6 +10359,7 @@ window.ukiRegistrarRectificacionDelivery=async datos=>{
 };
 window.ukiConfirmarEntregaNube=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>
  estado?.suc===sucursal&&estado.pedidos?.some(p=>p.suc===sucursal&&p.id===id&&JSON.stringify(p)===huella));
+window.ukiMpAceptacionConfirmada=p=>auto.aceptacionMPConfirmada(p);
 window.ukiConfirmarRetiroNube=(sucursal,id,valida)=>auto.confirmar(sucursal,estado=>
  estado?.suc===sucursal&&valida((estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id)));
 window.ukiConfirmarLiquidacionRepartidor=(sucursal,key,huella,idParcial)=>auto.confirmar(sucursal,estado=>{
@@ -10416,6 +10484,7 @@ function mpRetomarRecepcion(){
   void window.ukiProcesarMPNative?.();
  },150);
 }
+setInterval(()=>{if(mpNativeEnabled()){mpInboxPaint();void mpInboxPoll();}},MP_INBOX_MS);
 setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false){void mpReintentarConflictoLimpio();void window.ukiProcesarMPNative?.();}}},MP_CHECK_MS);
 window.addEventListener('online',mpRetomarRecepcion);
 window.addEventListener('offline',mpVigenciaConexion);

@@ -41,6 +41,10 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!auth.currentUser||!auth.currentUser.uid)fail("LOGIN","Primero ingresa con Google");
    return auth.currentUser.uid;
  };
+ // Solo resultados de cargar() de esta misma instancia pueden acreditar la
+ // lectura anterior. No confiar en estados/revisiones suministrados por el panel.
+ // Copia independiente: la propuesta de pago puede modificar objetos anidados.
+ const basesMP=new WeakMap();
  const refManifiesto=branch=>api.doc(db,"uki_operacion_v1",branch);
  const refBloque=(branch,generation,index)=>api.doc(db,"uki_operacion_v1",branch,"bloques",generation+"_"+String(index).padStart(4,"0"));
  const validarManifest=(data,branch)=>{
@@ -106,7 +110,10 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    quedoVigente();
    const estado=blocks.reunirEstado(resultados,sucursal);
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos corresponden a otra sucursal");
-   return {revision,estado};
+   const resultado={revision,estado};
+   if(reutilizarBloquesMP&&manifestSnap.metadata?.fromCache===false&&manifestSnap.metadata?.hasPendingWrites===false)
+     basesMP.set(resultado,{uid,sucursal,revision,generacion:manifest.generacion,estado:structuredClone(estado)});
+   return resultado;
  }
  async function inspeccionar(sucursal){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
@@ -117,7 +124,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const {revision,manifest}=validarManifest(snap.exists()?snap.data():null,branch);
    return {sucursal,revision,generacion:manifest?.generacion??null};
  }
- async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null,mpAntesCommit=null}){
+ async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null,mpAntesCommit=null,mpBaseConfirmada=null}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
@@ -146,6 +153,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    // Si ya hay una generación, conservar su SAL. Así otra persona con la misma
    // contraseña puede descifrarla. No se publica la contraseña ni la clave.
    const manifestSnap=await esperarMP(api.getDocFromServer(refManifiesto(branch)));
+   if(mpPreparacion&&(manifestSnap.metadata?.fromCache||manifestSnap.metadata?.hasPendingWrites))fail('PENDIENTE','Esperando la revisión confirmada del servidor.');
    const origen=validarManifest(manifestSnap.exists()?manifestSnap.data():null,branch);
    if(origen.revision!==revisionEsperada)
      fail("CONFLICTO","Otro equipo guardó cambios. Recarga antes de intentar guardar.");
@@ -156,9 +164,15 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
-     const base=await esperarMP(cargar(sucursal,password,{reutilizarBloquesMP:mpPreparacion}));
-     if(base.revision!==revisionEsperada||!base.estado)fail('CONFLICTO','La caja cambió durante la comprobación');
-     anterior=base.estado;
+     const acreditada=mpPreparacion&&mpBaseConfirmada&&basesMP.get(mpBaseConfirmada);
+     if(acreditada&&acreditada.uid===uid&&acreditada.sucursal===sucursal&&
+       acreditada.revision===revisionEsperada&&acreditada.generacion===origen.manifest.generacion){
+       comprobarMP();anterior=structuredClone(acreditada.estado);
+     }else{
+       const base=await esperarMP(cargar(sucursal,password,{reutilizarBloquesMP:mpPreparacion}));
+       if(base.revision!==revisionEsperada||!base.estado)fail('CONFLICTO','La caja cambió durante la comprobación');
+       anterior=base.estado;
+     }
      const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal,operacionMP:mpPreparacion}));
      if(checked?.ok!==true||JSON.stringify(estado)!==firmaPropuesta)fail('TRANSFERENCIA_PENDIENTE','No se confirmó el estado propuesto');
    }
@@ -208,10 +222,6 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    // Commit final de solo un documento. Firestore reintenta la transacción
    // y vuelve a leer la revisión, impidiendo perder modificaciones concurrentes.
    comprobarMP();
-   if(mpPreparacion&&typeof mpAntesCommit==="function"){
-     if(mpAntesCommit()!==true)fail("PENDIENTE","Recepción MP aplazada por un cambio local.");
-     comprobarMP();
-   }
    try{
      const committed=await api.runTransaction(db,async t=>{
        comprobarMP();
@@ -220,6 +230,13 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
        const now=validarManifest(live.exists()?live.data():null,branch);
        if(now.revision!==revisionEsperada)
          fail("CONFLICTO","Otro equipo guardó primero. Tus datos no han sobrescrito los suyos.");
+       // La lectura de la transacción puede tardar por la red. No bloquear
+       // la interfaz hasta que exista una revisión comprobada y se vaya a
+       // publicar el manifiesto. No hay await entre el guardia y la escritura.
+       if(mpPreparacion&&typeof mpAntesCommit==="function"){
+         if(mpAntesCommit()!==true)fail("PENDIENTE","Recepción MP aplazada por un cambio local.");
+         comprobarMP();
+       }
        const rev=revisionEsperada+1;
        t.set(refManifiesto(branch),{branch,schemaVersion:2,rev,generacion,
          salt,totalBloques:encrypted.length,actualizadoPor:uid});

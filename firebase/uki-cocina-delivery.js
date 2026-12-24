@@ -7,7 +7,7 @@
  const CAMPO='operacionCocinaDeliveryV1';
  const estado=p=>p?.[CAMPO]?.modalidad===p?.modalidad?p?.[CAMPO]?.estado||'nuevo':'nuevo';
  const bloqueaPago=(p,esTransferencia)=>{
-  if(!p)return true;
+  if(!p||p.mpAceptacionPendienteV1===true)return true;
   const nativo=p.mpIngresoPendienteV1===true||!!p.mpReference||!!p.mercadoPago?.reference;
   if(nativo){
    const registros=p.nav24CobrosV1,recibo=registros?.[0],mp=p.mercadoPago;
@@ -142,3 +142,4 @@
   return {pestanas,render,abrir,actuar,accionImpresora:event=>impresora?.accion(event),reiniciar:()=>{tipo='';}};
  };
 })(typeof window!=='undefined'?window:globalThis);
+
