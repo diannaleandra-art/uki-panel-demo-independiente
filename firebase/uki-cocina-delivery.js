@@ -6,7 +6,20 @@
  const esMarcaRomo=(p,esRomo)=>p?.marcaCarta==='romo'||esRomo(p);
  const CAMPO='operacionCocinaDeliveryV1';
  const estado=p=>p?.[CAMPO]?.modalidad===p?.modalidad?p?.[CAMPO]?.estado||'nuevo':'nuevo';
- const bloqueaPago=(p,esTransferencia)=>esTransferencia(p)&&p.pagado!==true;
+ const bloqueaPago=(p,esTransferencia)=>{
+  if(!p)return true;
+  const nativo=p.mpIngresoPendienteV1===true||!!p.mpReference||!!p.mercadoPago?.reference;
+  if(nativo){
+   const registros=p.nav24CobrosV1,recibo=registros?.[0],mp=p.mercadoPago;
+   const tienda=p.marcaCarta==='romo'?'romo:serena':p.suc===REGIMIENTO?'uki:arica':'uki:serena';
+   return !(p.pagado===true&&Array.isArray(registros)&&registros.length===1&&recibo?.source==='mp-server-confirmed'&&
+    recibo.method==='Mercado Pago'&&recibo.kind==='completo'&&recibo.store===tienda&&
+    !!p.mpReference&&recibo.reference===p.mpReference&&mp?.reference===p.mpReference&&
+    !!recibo.providerId&&mp.providerId===recibo.providerId&&Number.isSafeInteger(p.total)&&p.total>0&&
+    recibo.amount===p.total&&mp.amount===p.total&&mp.approvedAt===recibo.verifiedAt);
+  }
+  return (p.medio==='Mercado Pago'||esTransferencia(p))&&p.pagado!==true;
+ };
  function puedeOperar(p,{sucursal,periodo,esRomo}){
   return Boolean(p&&habilitada(sucursal)&&p.suc===sucursal&&p.estado==='Pendiente'&&
    !p.esPremio&&(sucursal===SUCURSAL||!esMarcaRomo(p,esRomo))&&periodo(p)&&Number.isSafeInteger(p.id)&&p.id>0&&
@@ -22,7 +35,7 @@
  }
  function documentosParaImpresion(p,ctx,bloqueado){
   if(!p||!habilitada(ctx.sucursal)||p.suc!==ctx.sucursal||!['Pendiente','Entregado'].includes(p.estado)||p.esPremio||
-     (ctx.sucursal!==SUCURSAL&&esMarcaRomo(p,ctx.esRomo))||!ctx.periodo(p)||bloqueado?.(p)||
+     (ctx.sucursal!==SUCURSAL&&esMarcaRomo(p,ctx.esRomo))||!ctx.periodo(p)||bloqueado?.(p)||bloqueaPago(p,ctx.esTransferencia)||
      !Array.isArray(p.productos)||!p.productos.some(x=>x?.nombre))return [];
   const documentos=[];
   const carril=vista(p,ctx);
@@ -93,7 +106,7 @@
    return pestanas()+'<div class="section-head"><h2>'+(tipo==='cocina'?'Cocina':'Delivery')+' · '+escapar(ctx.sucursal)+'</h2><p>'+(ctx.sucursal===SUCURSAL?'Uki y Romo · Caja compartida':'Pedidos de esta sucursal')+'</p></div>'+
     (tipo==='cocina'&&impresora?impresora.html():'')+
     (!deps.sincronizado()?'<p class="card" role="status">Esperando la sincronización. No cambies el estado hasta que vuelva la conexión.</p>':'')+
-    (tipo==='cocina'&&pendientes?'<p class="muted">'+pendientes+' pedido(s) con transferencia por verificar en Pedidos. Aún no pasan a cocina.</p>':'')+
+    (tipo==='cocina'&&pendientes?'<p class="muted">'+pendientes+' pedido(s) con pago en verificación. Aún no pasan a cocina; no volver a cobrar Mercado Pago.</p>':'')+
     (lista.map(p=>tarjeta(p,tipo)).join('')||'<p class="card">No hay pedidos en esta vista.</p>')+
     (listos.length?'<h3>Listos para retirar o servir</h3>'+listos.map(p=>tarjeta(p,'retiro')).join(''):'');
   }
