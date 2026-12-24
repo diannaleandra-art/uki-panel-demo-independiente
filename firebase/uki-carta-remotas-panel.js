@@ -2833,15 +2833,21 @@ async function ukiRomoAbrirEventos(){
   }
  }
 }
-// La lectura se puede hacer durante un cobro; el refresco visual espera.
-setInterval(()=>{
- if(!S.suc||document.visibilityState==='hidden')return;
+// Consulta compacta de las tres cartas en equipos activos. No hace un
+// guardado ni cambia de pantalla; ante fallos volver a consulta conservadora.
+const UKI_CARTA_POLL_MS=5000,UKI_CARTA_RETRY_MS=30000;
+let ukiCartaReintentarDesde=0;
+function ukiCartaRecepcionAutomatica(){
+ if(!S.suc||document.visibilityState==='hidden'||navigator.onLine===false)return;
  void ukiRomoAbrirEventos();
- if(!ukiCartaRemotas.busy)
-  void ukiCartaRemotasActualizar(true,{soloUki:ukiMesaBranch()==='serena'&&
-   (ukiRomoCanal?.enLinea===true||Date.now()-ukiRomoUltimaConsulta<120000)});
-},30000);
+ if(ukiCartaRemotas.busy||Date.now()<ukiCartaReintentarDesde)return;
+ void ukiCartaRemotasActualizar(true,{soloUki:ukiMesaBranch()==='serena'&&
+   (ukiRomoCajaUnicaActiva||ukiRomoCanal?.enLinea===true||Date.now()-ukiRomoUltimaConsulta<120000)})
+  .then(()=>{if(ukiCartaRemotas.status.startsWith('Recepción de carta no disponible'))ukiCartaReintentarDesde=Date.now()+UKI_CARTA_RETRY_MS;});
+}
+setInterval(ukiCartaRecepcionAutomatica,UKI_CARTA_POLL_MS);
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='hidden')ukiRomoDetenerEventos();
- else void ukiRomoAbrirEventos();
+ else{ukiCartaReintentarDesde=0;ukiCartaRecepcionAutomatica();}
 });
+window.addEventListener('online',()=>{ukiCartaReintentarDesde=0;ukiCartaRecepcionAutomatica();});

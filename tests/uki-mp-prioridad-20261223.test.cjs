@@ -43,3 +43,18 @@ test('waiting acceptance is visible once in Todos, Por aceptar or Pagados; never
  assert.doesNotMatch(render(confirming),/onclick=/);assert.match(render(confirming),/Confirmando aceptación en nube/);
  assert.equal(JSON.stringify(rows),before);
 });
+test('only the verified remote id is removed from ordinary requests; WhatsApp does not create a new paid order',()=>{
+ const fn=html.match(/function ukiMpSolicitudEnRecepcion\(r,pedidos\)\{[\s\S]*?\n\}/)[0];
+ const check=new Function('window','ukiEsPedidoMPNativo','ukiMpIngresoEnVerificacion','ukiMpReciboLocalValido',fn+'return ukiMpSolicitudEnRecepcion;')({ukiMpSolicitudVerificada:id=>id==='server'},p=>p.native,p=>p.staged,p=>p.paid);
+ const rows=[{cartaSolicitudRemotaId:'native',native:true,staged:true},{cartaSolicitudRemotaId:'ordinary',native:false,staged:true}];
+ assert.equal(check({estado:'pendiente',id:'native'},rows),true);
+ assert.equal(check({estado:'pendiente',id:'server'},rows),true);
+ assert.equal(check({estado:'pendiente',id:'ordinary'},rows),false);
+ assert.equal(check({estado:'rechazada',id:'server'},rows),false);
+ assert.equal(check({estado:'pendiente',id:'different',codigo_pedido:'MP-ROMO-test'},rows),false);
+ assert.match(html,/!ukiMpSolicitudEnRecepcion\(r,pedidos\)/);
+ const carta=fs.readFileSync(path.join(__dirname,'../firebase/uki-carta-remotas-panel.js'),'utf8');
+ assert.match(carta,/UKI_CARTA_POLL_MS=5000,UKI_CARTA_RETRY_MS=30000/);
+ assert.match(carta,/setInterval\(ukiCartaRecepcionAutomatica,UKI_CARTA_POLL_MS\)/);
+ assert.match(carta,/if\(ukiCartaRemotas.busy\|\|Date.now\(\)<ukiCartaReintentarDesde\)return/);
+});

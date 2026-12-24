@@ -16,6 +16,7 @@ export class ErrorSnapshotUki extends Error {
 const RAMAS=Object.freeze({"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"});
 const LIMITE_BLOQUES=180;
 const TAMANO_BLOQUE_ENCRIPTADO=350000;
+const MAX_PARALELO_MP_LOTES=4; // Lotes independientes; todos deben confirmar antes del manifiesto.
 const BATCH_SIZE=8; // Asegurar margen para el límite de 20 lecturas de reglas por lote.
 const MAX_PARALELO_LECTURA=6;
 const fail=(codigo,mensaje)=>{throw new ErrorSnapshotUki(codigo,mensaje)};
@@ -45,6 +46,16 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
  // lectura anterior. No confiar en estados/revisiones suministrados por el panel.
  // Copia independiente: la propuesta de pago puede modificar objetos anidados.
  const basesMP=new WeakMap();
+ // Caché de memoria de una sola generación confirmada por sucursal. Nunca
+ // almacena la contraseña ni se usa si cambia usuario, revisión o manifiesto.
+ const memoriaMP=new Map();
+ function reconocerBaseMP(resultado,uid,sucursal,manifest,primerPaquete){
+   const copia=structuredClone(resultado.estado);
+   const base={uid,sucursal,revision:resultado.revision,generacion:manifest.generacion,estado:copia};
+   basesMP.set(resultado,base);
+   memoriaMP.set(sucursal,{...base,salt:manifest.salt,totalBloques:manifest.totalBloques,primerPaquete});
+   return resultado;
+ }
  const refManifiesto=branch=>api.doc(db,"uki_operacion_v1",branch);
  const refBloque=(branch,generation,index)=>api.doc(db,"uki_operacion_v1",branch,"bloques",generation+"_"+String(index).padStart(4,"0"));
  const validarManifest=(data,branch)=>{
@@ -66,12 +77,26 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      fail("PENDIENTE","No se confirmó la revisión vigente desde el servidor.");
    const {revision,manifest}=validarManifest(manifestSnap.exists()?manifestSnap.data():null,branch);
    if(!manifest)return {revision:0,estado:null};
+   const servidorConfirmado=manifestSnap.metadata?.fromCache===false&&manifestSnap.metadata?.hasPendingWrites===false;
+   const previa=reutilizarBloquesMP&&servidorConfirmado?memoriaMP.get(sucursal):null;
+   if(previa&&previa.uid===uid&&previa.revision===revision&&previa.generacion===manifest.generacion&&previa.salt===manifest.salt&&previa.totalBloques===manifest.totalBloques){
+     // Verificar de nuevo la contraseña contra el ciphertext autenticado de
+     // ESTA generación. No se confía en la memoria si el descifrado falla.
+     try{
+       const clave=await codec.derivarClave(password,manifest.salt);quedoVigente();
+       await codec.descifrarBloque({clave,branch,generacion:manifest.generacion,registro:JSON.parse(previa.primerPaquete)});quedoVigente();
+       const resultado={revision,estado:structuredClone(previa.estado),generacion:manifest.generacion};
+       basesMP.set(resultado,{uid,sucursal,revision,generacion:manifest.generacion,estado:structuredClone(previa.estado)});
+       informa?.(manifest.totalBloques,manifest.totalBloques);
+       return resultado;
+     }catch{quedoVigente();}
+   }
    informa?.(0,manifest.totalBloques);
    const derivando=Promise.resolve(codec.derivarClave(password,manifest.salt));
    if(rapida)void derivando.catch(()=>{}); // La clave y las lecturas pueden avanzar a la vez.
    else await derivando;
    const resultados=new Array(manifest.totalBloques);
-   let siguiente=0,leidos=0;
+   let siguiente=0,leidos=0,primerPaquete=null;
    async function abrirBloque(snap,i){
      quedoVigente();
      if(!snap.exists())fail("INCOMPLETO","Falta parte "+i+" del respaldo remoto");
@@ -80,6 +105,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
         doc.indice!==i||doc.formato!=="uki-cloud-chunk-v1"||
         typeof doc.paquete!=="string"||doc.paquete.length>TAMANO_BLOQUE_ENCRIPTADO)
        fail("FORMATO","Bloque remoto no coincide");
+     if(i===0)primerPaquete=doc.paquete;
      const clave=await derivando;
      quedoVigente();
      return codec.descifrarBloque({clave,branch,generacion:manifest.generacion,registro:JSON.parse(doc.paquete)});
@@ -111,8 +137,8 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const estado=blocks.reunirEstado(resultados,sucursal);
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos corresponden a otra sucursal");
    const resultado={revision,estado};
-   if(reutilizarBloquesMP&&manifestSnap.metadata?.fromCache===false&&manifestSnap.metadata?.hasPendingWrites===false)
-     basesMP.set(resultado,{uid,sucursal,revision,generacion:manifest.generacion,estado:structuredClone(estado)});
+   if(reutilizarBloquesMP&&servidorConfirmado&&primerPaquete)
+     reconocerBaseMP(resultado,uid,sucursal,manifest,primerPaquete);
    return resultado;
  }
  async function inspeccionar(sucursal){
@@ -147,7 +173,8 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      }finally{clearTimeout(timer);}
    };
    comprobarMP();
-   const piezas=blocks.dividirEstado(estado,sucursal);
+   const estadoCifrado=mpPreparacion?structuredClone(estado):estado;
+   const piezas=blocks.dividirEstado(estadoCifrado,sucursal);
    if(!piezas.length||piezas.length>LIMITE_BLOQUES)
      fail("CUOTA","Demasiados bloques. Descarga un respaldo y consulta antes de continuar.");
    // Si ya hay una generación, conservar su SAL. Así otra persona con la misma
@@ -163,6 +190,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(proteger){
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
+     if(mpPreparacion&&JSON.stringify(estadoCifrado)!==firmaPropuesta)fail("PENDIENTE","La propuesta cambió antes de cifrar.");
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
      const acreditada=mpPreparacion&&mpBaseConfirmada&&basesMP.get(mpBaseConfirmada);
      if(acreditada&&acreditada.uid===uid&&acreditada.sucursal===sucursal&&
@@ -202,12 +230,23 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    })));
    // Subir bloques inmutables. Los fallos dejan una generación huérfana,
    // NUNCA publican un manifiesto parcial.
-   for(let start=0;start<encrypted.length;start+=BATCH_SIZE){
+   const subirLote=async start=>{
      verificarSesion();comprobarMP();
      const batch=api.writeBatch(db);
      for(let j=start;j<Math.min(start+BATCH_SIZE,encrypted.length);j++)
        batch.set(refBloque(branch,generacion,j),encrypted[j]);
      await esperarMP(batch.commit());
+   };
+   const paralelo=mpPreparacion?MAX_PARALELO_MP_LOTES:1;
+   for(let inicio=0;inicio<encrypted.length;inicio+=BATCH_SIZE*paralelo){
+     const lotes=[];
+     for(let n=0;n<paralelo&&inicio+n*BATCH_SIZE<encrypted.length;n++)
+       lotes.push(subirLote(inicio+n*BATCH_SIZE));
+     // Incluso si falla un lote, no publicar ni intentar otro grupo.
+     const resultados=await Promise.allSettled(lotes);
+     const fallo=resultados.find(x=>x.status==='rejected');
+     if(fallo)throw fallo.reason;
+     comprobarMP();
    }
    // Verificación final de solo lectura; ninguna confirmación de banco se
    // solicita aquí ni se vuelve a cobrar. No hacer llamadas externas dentro
@@ -242,6 +281,12 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
          salt,totalBloques:encrypted.length,actualizadoPor:uid});
        return rev;
      },...(mpPreparacion?[{maxAttempts:1}]:[]));
+     if(mpPreparacion){
+       // Los lotes y la publicación del manifiesto ya fueron confirmados.
+       // La siguiente lectura comprueba el manifiesto servidor y la clave.
+       const resultado={revision:committed,estado:estadoCifrado};
+       reconocerBaseMP(resultado,uid,sucursal,{generacion,salt,totalBloques:encrypted.length},encrypted[0].paquete);
+     }
      return {revision:committed,generacion,bloques:encrypted.length};
    }catch(e){
      const code=String(e?.code||"").split("/").at(-1);

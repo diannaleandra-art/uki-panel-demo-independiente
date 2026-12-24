@@ -58,7 +58,7 @@ for(const branch of ['arica','serena']){
   assert.equal(model.movementProjection(e.state().pedidos,e.suc,0).totals['Mercado Pago'],2500);
   e.draft.nota+=' + 1 salsa';ack.resolve();await until(()=>!e.context.mpNativeRunning);
   while(e.queued.length){e.queued.shift()();await until(()=>!e.context.mpNativeRunning)}
-  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);assert.equal(e.stats().fullReads,4,"una lectura confirmada por etapa; no relectura redundante");
+  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);assert.equal(e.stats().fullReads,1,"una lectura inicial; siguientes generaciones confirmadas reutilizan memoria cifrada verificada");
   assert.equal(e.state().pedidos.length,3);assert.deepEqual(e.state().pedidos[0],e.manual);
   const caja=model.movementProjection(e.state().pedidos,e.suc,0);assert.equal(caja.totals['Mercado Pago'],5500);assert.equal(caja.entries.length,2);
   if(branch==='serena'){assert.equal(caja.byBrand.uki['Mercado Pago'],2500);assert.equal(caja.byBrand.romo['Mercado Pago'],3000);}
@@ -95,4 +95,31 @@ for(const branch of ['arica','serena'])test(branch+' acceptance: verified cash b
  await e.window.ukiProcesarMPNative();assert.equal(e.acks.length,2);
  assert.equal(JSON.stringify(e.state().clientes.qa.movimientos),original);
  assert.equal(e.state().pedidos.length,3);assert.deepEqual(e.state().pedidos[0],e.manual);
+});
+
+test('respaldo MP de 40 bloques: cuatro lotes paralelos, manifiesto solo tras completar y caché restringida a revisión y clave',async()=>{
+ const suc='Uki La Serena',branch='la-serena',root='uki_operacion_v1/'+branch;
+ const state={suc,marker:1},originalGen='a'.repeat(32),newGen='b'.repeat(32),salt='x'.repeat(24);
+ const db=new Map([[root,{branch,rev:1,schemaVersion:2,generacion:originalGen,salt,totalBloques:1}],[root+'/bloques/'+originalGen+'_0000',{branch,generacion:originalGen,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(state)}]]);
+ const snap=k=>({exists:()=>db.has(k),data:()=>structuredClone(db.get(k)),metadata:{fromCache:false,hasPendingWrites:false}});
+ let active=0,peak=0,done=0,reassembled=0,commits=0,failUpload=false;
+ const api={doc:(_, ...p)=>p.join('/'),getDocFromServer:async k=>snap(k),getDocFromCache:async k=>snap(k),
+  writeBatch:()=>{const pending=[];return {set:(k,v)=>pending.push([k,v]),commit:async()=>{active++;peak=Math.max(peak,active);try{await tick();if(failUpload)throw Error('net');for(const [k,v] of pending)db.set(k,v);done++;}finally{active--;}}}},
+  runTransaction:async(_,fn)=>{assert.equal(active,0);assert.equal(done,5);const writes=[];const r=await fn({get:async k=>snap(k),set:(k,v)=>writes.push([k,v])});for(const [k,v] of writes)db.set(k,v);commits++;return r;}};
+ const auth={currentUser:{uid:'qa'}};
+ const cloud=crearSnapshotsUki({db,auth,api,blocks:{dividirEstado:s=>Array.from({length:40},()=>structuredClone(s)),reunirEstado:p=>{reassembled++;return p[0]}},codec:{nuevaSal:()=>salt,nuevaGeneracion:()=>newGen,derivarClave:async p=>p,cifrarBloque:async({clave,bloque})=>{assert.equal(clave,'correct');return bloque},descifrarBloque:async({clave,registro})=>{if(clave!=='correct')throw Error('clave');return registro}},controlGuardado:{activo:()=>true,validar:async()=>({ok:true})}});
+ const base=await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true});
+ assert.equal(reassembled,1);
+ failUpload=true;
+ await assert.rejects(cloud.guardar({sucursal:suc,password:'correct',revisionEsperada:1,estado:{suc,marker:2},preparacionMpMs:1000,mpVigente:()=>true,mpBaseConfirmada:base,mpAntesCommit:()=>true}));
+ assert.equal(commits,0);assert.equal(db.get(root).rev,1);
+ failUpload=false;done=0;
+ const result=await cloud.guardar({sucursal:suc,password:'correct',revisionEsperada:1,estado:{suc,marker:2},preparacionMpMs:1000,mpVigente:()=>true,mpBaseConfirmada:base,mpAntesCommit:()=>true});
+ assert.equal(result.revision,2);assert.equal(peak,4);assert.equal(commits,1);
+ const cached=await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true});assert.equal(cached.estado.marker,2);assert.equal(reassembled,1);
+ cached.estado.marker=123;
+ assert.equal((await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true})).estado.marker,2);
+ await assert.rejects(cloud.cargar(suc,'wrong',{reutilizarBloquesMP:true}));
+ auth.currentUser={uid:'other'};
+ assert.equal((await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true})).estado.marker,2);assert.equal(reassembled,2);
 });

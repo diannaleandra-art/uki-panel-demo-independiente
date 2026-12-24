@@ -68,13 +68,13 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return null;
   // source.readVerified must be authenticated and return immutable server quote
   // generated from the cart, NOT text/price/approved flags from public browser.
-  const job=await source.readVerified({branch:branches[ctx.suc],id:jobId});
+  // Consulta autenticada y lectura cifrada son independientes y de solo lectura.
+  const [job,base]=await Promise.all([source.readVerified({branch:branches[ctx.suc],id:jobId}),readBase(ctx)]);
   validateJob(job,ctx.suc);
   if(job.receipt.live!==live)fail("entorno_de_pago_no_coincide");
   if(job.id!==jobId)fail('pedido_no_coincide');
   // Read and reserve the immutable request before blocking the operator.
   if(!ctx.vigente())return null;
-  const base=await readBase(ctx);
   if(!base.estado||!ctx.vigente())return null;
   const existing=relevant(base.estado,job);
   let reserved=false;

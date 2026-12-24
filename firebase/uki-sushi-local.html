@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.55</title>
+<title>Uki Sushi · Panel de locales v8.16.56</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.55 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.56 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -6711,6 +6711,12 @@ function ukiCoincideCategoriaPedido(p,categoria,errores){
  return true;
 }
 // Los pagos acreditados aún no aceptados tienen una sola ficha, dentro de Pedidos por estado.
+function ukiMpSolicitudEnRecepcion(r,pedidos){
+ if(r?.estado!=='pendiente'||!r.id)return false;
+ return pedidos.some(p=>p.cartaSolicitudRemotaId===r.id&&ukiEsPedidoMPNativo(p)&&
+   (ukiMpIngresoEnVerificacion(p)||ukiMpReciboLocalValido(p)))||
+  window.ukiMpSolicitudVerificada?.(r.id)===true;
+}
 function ukiMpAceptacionesEnCategoria(categoria,aceptaciones){
  return ['todos','mp-por-aceptar','pagados'].includes(categoria)?aceptaciones:[];
 }
@@ -7328,7 +7334,8 @@ function vPedidos(){
   // Los rechazos de jornadas anteriores no ocupan la bandeja del turno abierto.
   // Los pendientes viejos siguen visibles hasta que se resuelvan, sin transformarse en ventas.
   const remotasTodas=(!buscando&&!pedidosArchivoDia?ukiCartaRemotasSucursal():[]).filter(r=>
-    (r.marca_carta==='romo'?mostrarRomo:mostrarUki)&&(r.estado==='pendiente'||r.estado==='rechazada'));
+    (r.marca_carta==='romo'?mostrarRomo:mostrarUki)&&(r.estado==='pendiente'||r.estado==='rechazada')&&
+    !ukiMpSolicitudEnRecepcion(r,pedidos));
   const solicitudesConPedido=remotasTodas.map(r=>({r,p:ukiCartaPedidoRespaldadoCajaCompartida(r)})).filter(x=>x.p);
   const yaRespaldadas=new Set(solicitudesConPedido.map(x=>x.r.id));
   const remotasTurno=remotasTodas.filter(r=>{
@@ -7355,7 +7362,7 @@ function vPedidos(){
   const visiblesRemotas=remotasActivas.filter(r=>solicitudRemotaEnCategoria(r,filtroCategoriaPedidos));
   const urgentesCarta=remotasActivas.filter(r=>r.estado==='pendiente');
   const romoPrioridad=mostrarRomo&&!buscando&&!pedidosArchivoDia&&ukiMesaBranch()==='serena'&&
-    typeof ukiRomoResumenSerena!=='undefined'?ukiRomoResumenSerena:[];
+    typeof ukiRomoResumenSerena!=='undefined'?ukiRomoResumenSerena.filter(r=>!ukiMpSolicitudEnRecepcion(r,pedidos)):[];
   const prioridadCarta=typeof ukiCartaOrdenPrioridad==='function'?
     ukiCartaOrdenPrioridad(urgentesCarta,romoPrioridad):urgentesCarta.map(p=>({p,marca:'uki'}));
   const urgentesManuales=solicitudesActivas.filter(r=>r.estado==='pendiente');
@@ -9447,7 +9454,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=20261222-cierre-verificado-v1" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=8.16.56-recepcion-5s" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261224-seguimiento-mp-v2"></script>
@@ -9461,11 +9468,11 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.53-revision-flujo3";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.56-recepcion";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs?v=20261224-aceptacion-qa53";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=qa53-20261224-base-confirmada";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.56-lotes-mp";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
@@ -9940,6 +9947,10 @@ function mpInboxEmptyConfirmed(){
  return mpInboxEmpty.key===auth.currentUser.uid+':'+ukiMesaBranch()&&Date.now()-mpInboxEmpty.at<MP_INBOX_MS&&
   mpInboxEmpty.omit===JSON.stringify(mpInboxOmit());
 }
+window.ukiMpSolicitudVerificada=id=>{
+ const uid=auth.currentUser?.uid,branch=ukiMesaBranch();
+ return !!uid&&!!branch&&mpInboxKey===uid+':'+branch&&mpInboxData.some(n=>n.id===id);
+};
 function mpInboxPaint(){
  const badge=document.getElementById('ukiMpAvisoVerificados'),box=document.getElementById('ukiMpBandejaVerificada');
  if(!badge&&!box)return;
@@ -9949,7 +9960,7 @@ function mpInboxPaint(){
  const notices=uid&&branch&&mpInboxKey===key?mpInboxData.filter(n=>!localPaid.has(n.id)):[];
  const count=orders.filter(p=>p.mpAceptacionPendienteV1===true&&p.pagado===true&&p.estado==='Pendiente').length+notices.length;
  if(badge){badge.hidden=!count;const label=count?'🔔 '+count+' pedido(s) pagado(s) por revisar':'';if(badge.textContent!==label)badge.textContent=label;}
- if(box){box.hidden=!notices.length;const firma=JSON.stringify(notices);if(box.dataset.firma!==firma){box.dataset.firma=firma;box.replaceChildren();const h=document.createElement('strong');h.textContent='Pagos confirmados · sincronizando caja';box.append(h);for(const n of notices){const p=document.createElement('p');p.textContent=(n.store==='romo:serena'?'ROMO':'UKI')+' · '+n.customer+' · '+fmt(n.amount)+' · '+n.code+' · No cobrar';box.append(p)}}}
+ if(box){box.hidden=!notices.length;const firma=JSON.stringify(notices);if(box.dataset.firma!==firma){box.dataset.firma=firma;box.replaceChildren();const h=document.createElement('strong');h.textContent='✓ Pago confirmado · sincronizando caja';box.append(h);for(const n of notices){const p=document.createElement('p');p.textContent=(n.store==='romo:serena'?'ROMO':'UKI')+' · '+n.customer+' · '+fmt(n.amount)+' · '+n.code+' · No cobrar';box.append(p)}}}
 }
 async function mpInboxPoll(){
  if(!mpNativeGateway.notices)return;
@@ -9967,7 +9978,13 @@ async function mpInboxPoll(){
  const previous=new Set(mpInboxData.map(n=>n.id));
  mpInboxData=[...new Map(notices.filter(n=>n&&allowed.includes(n.store)&&typeof n.id==='string'&&Number.isSafeInteger(n.amount)&&n.amount>0&&typeof n.code==='string'&&typeof n.customer==='string').map(n=>[n.id,n])).values()];
  mpInboxPaint();
- if(mpInboxData.some(n=>!previous.has(n.id)))void window.ukiProcesarMPNative?.();
+ if(mpInboxData.some(n=>!previous.has(n.id))){
+   // Remove the duplicated ordinary request immediately when the view is
+   // safe; no forced navigation or redraw while editing another order.
+   mpRefrescoPendiente.add(branch);if(!recargaRemotaEnCurso)mpRefrescarSiSeguro(branch);
+   mpInboxPaint();
+   void window.ukiProcesarMPNative?.();
+ }
  }catch{}finally{mpInboxRunning=false;}
 }
 
