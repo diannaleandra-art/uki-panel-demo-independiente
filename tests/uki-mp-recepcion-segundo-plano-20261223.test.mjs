@@ -27,7 +27,7 @@ function entorno(branch='serena'){
   cloud:{cargar:async()=>receives?{estado:actualizado,revision:12}:{estado:base,revision:10},
    inspeccionar:async()=>({revision,generacion:'a'.repeat(32)})},
   mpNativeGateway:{heartbeat:async()=>({ok:true}),list:async()=>['id']},
-  mpNativeWorker:{receive:async({vigente})=>{assert.ok(vigente());receives++;return {firstAck:true,order:pedido}}},
+  mpNativeWorker:{prepare:async({vigente},id)=>{assert.ok(vigente());assert.equal(locks.size,0);return {id}},receive:async({vigente},id,preparado)=>{assert.ok(vigente());assert.equal(preparado?.id,id);assert.ok(locks.has('uki-mp-recibiendo'));receives++;return {firstAck:true,order:pedido}}},
   claveNube:()=> 'fake',dejarDeVigilar(){},vigilarRevisiones(){},actualizarBloqueo:()=>locks.clear(),
   ukiReferenciaConCarta:()=> 'prueba',console,
   document:{visibilityState:'visible',getElementById:()=>null,querySelector:()=>btn,
