@@ -48,9 +48,9 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!camposManifiesto(data)||data.branch!==branch)fail("FORMATO","Manifiesto remoto incorrecto");
    return {revision:data.rev,manifest:data};
  };
- async function cargar(sucursal,password,{signal,informa,reutilizarBloques=false}={}){
+ async function cargar(sucursal,password,{signal,informa,reutilizarBloques=false,reutilizarBloquesMP=false}={}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
-   const rapida=reutilizarBloques&&branch==='regimiento'&&typeof api.getDocFromCache==='function';
+   const rapida=(reutilizarBloquesMP||(reutilizarBloques&&branch==='regimiento'))&&typeof api.getDocFromCache==='function';
    const quedoVigente=()=>{
      if(signal?.aborted)fail('CARGA_CANCELADA','Se interrumpió la lectura de la nube.');
      if(rapida&&auth.currentUser?.uid!==uid)fail('LOGIN','La sesión Google cambió durante la lectura.');
@@ -156,7 +156,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
-     const base=await esperarMP(cargar(sucursal,password));
+     const base=await esperarMP(cargar(sucursal,password,{reutilizarBloquesMP:mpPreparacion}));
      if(base.revision!==revisionEsperada||!base.estado)fail('CONFLICTO','La caja cambió durante la comprobación');
      anterior=base.estado;
      const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal}));
@@ -230,3 +230,4 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
  }
  return Object.freeze({cargar,guardar,inspeccionar});
 }
+
