@@ -201,7 +201,7 @@
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "98c59212ad1548961ba56ed797ddd6e7c4a2d35e",
     "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30",
     "tests/uki-retiro-adicional-manual-20261223.test.cjs": "da929966b44ed00d2dadba49ce003a28c2b35e76",
-    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "af7a3d7007f7c714a8542bab9d4992f55cd19cd1",
+    "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "b7209869fe78ea7df9d7b765607a1713e1ee4a04",
     "tests/uki-precierre-mercadopago-20261223.test.mjs": "463094efeaf8cdd21eb6f5f1d47c88a1b26c6438",
     "tests/mercadopago-entrega-timbres-20261223.test.cjs": "91c7734bb43820ba55e79816318d7276ef1ff5fb"
   },
