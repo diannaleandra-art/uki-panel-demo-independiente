@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),vm=require('node:vm');
+const {loadBrand}=require('./panel-context-helpers.cjs');
 const romo=fs.existsSync('public/romo-panel-qa/romo-logo-original.jpeg'),folder=romo?'public/romo-panel-qa':'firebase';
 const suc=romo?'Romo’s Sushi La Serena':'Uki Regimiento Arica';
 const html=fs.readFileSync(folder+'/'+(romo?'index.html':'uki-sushi-local.html'),'utf8');
@@ -14,6 +15,7 @@ test('La imagen del pedido usa el saldo del texto y la misma confirmación de en
   aviso:msg=>errores.push(msg),render(){},window:{open:()=>abiertos++,ukiTarjetaMostrar:(datos,acciones)=>{solicitud={datos,acciones}}}};
  S.cajasDiarias={[suc+'|2026-11-26']:{turnoAbierto:true,baseConfirmada:true,turnoId:'2026-11-26:P'}};
  const ctx=vm.createContext(contexto);
+ loadBrand(ctx,html,folder);
  vm.runInContext(parte('function ukiTimbreYaEnviadoPedido(','function ukiRevisionBancoFirmaQA('),ctx);
  ctx.ukiAbrirTimbreBorrador(true);
  assert.equal(solicitud.datos.timbres,8);
