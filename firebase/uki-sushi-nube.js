@@ -224,7 +224,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
        t.set(refManifiesto(branch),{branch,schemaVersion:2,rev,generacion,
          salt,totalBloques:encrypted.length,actualizadoPor:uid});
        return rev;
-     });
+     },...(mpPreparacion?[{maxAttempts:1}]:[]));
      return {revision:committed,generacion,bloques:encrypted.length};
    }catch(e){
      const code=String(e?.code||"").split("/").at(-1);
