@@ -2160,9 +2160,10 @@ async function ukiCartaApiSesion(){
  if(!token)throw Error('Este equipo necesita autorización para recibir pedidos. Utiliza la autorización QR existente.');
  return token;
 }
-async function ukiCartaApiCambio(id,estado,motivo='',extra={},branch=ukiMesaBranch()){
+async function ukiCartaApiCambio(id,estado,motivo='',extra={},branch=ukiMesaBranch(),sesion=ukiCartaApiSesion){
  if(branch!==ukiMesaBranch())throw Error('Cambió la sucursal. Revisa la bandeja.');
- const token=await ukiCartaApiSesion();
+ const token=await sesion();
+ if(!token)throw Error('Sesión Google no disponible para confirmar el pago.');
  if(branch!==ukiMesaBranch())throw Error('Cambió la sucursal. Revisa la bandeja.');
  const r=await fetch(UKI_CARTA_REMOTAS_API,{
   method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},

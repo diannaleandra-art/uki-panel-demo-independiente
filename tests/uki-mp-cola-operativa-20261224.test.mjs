@@ -136,3 +136,22 @@ test('respaldo real cifra solicitudes WhatsApp y conserva texto Unicode',async()
  const recuperados=await Promise.all(bloques.map(async bloque=>descifrarBloque({clave,branch,generacion,registro:await cifrarBloque({clave,branch,generacion,bloque})})));
  assert.deepEqual(reunirEstado(recuperados,suc),estado);
 });
+
+test('MP reserva y vincula con identidad Google aunque el equipo disponga de QR; pedidos normales conservan QR',async()=>{
+ const remotas=readFileSync(new URL('../firebase/uki-carta-remotas-panel.js',import.meta.url),'utf8');
+ const a=remotas.indexOf('async function ukiCartaApiCambio('),b=remotas.indexOf('async function ukiCartaReservarRegistro(',a);
+ const calls=[];
+ const ctx={ukiMesaBranch:()=> 'serena',ukiCartaApiSesion:async()=> 'qr-equipo',UKI_CARTA_REMOTAS_API:'https://example.test/carta',window:{},AbortSignal,fetch:async(_,opts)=>{calls.push({token:opts.headers.Authorization,body:JSON.parse(opts.body)});return{ok:true,json:async()=>({ok:true,id:'original',estado:'aceptada'})}}};
+ vm.createContext(ctx);vm.runInContext(remotas.slice(a,b),ctx);
+ const gateway=html.slice(html.indexOf('const mpNativeGateway=createReceiptGateway({'),html.indexOf('const mpNativeWorker=createNativeFirebaseArrival'));
+ Object.assign(ctx,{auth:{currentUser:{uid:'qa',getIdToken:async()=> 'google-staff'}},mpNativeEnabled:()=>true,createReceiptGateway:opts=>opts,cloud:{}});
+ vm.runInContext(gateway+';globalThis.mpGateway=mpNativeGateway;',ctx);
+ await ctx.ukiCartaApiCambio('normal','aceptada','',{},'serena');
+ await ctx.mpGateway.change('original','prevalidar','',{claimToken:'same'},'serena');
+ await ctx.mpGateway.change('original','aceptada','',{claimToken:'same',pedidoId:'42'},'serena');
+ assert.deepEqual(calls.map(x=>x.token),['Bearer qr-equipo','Bearer google-staff','Bearer google-staff']);
+ assert.equal(calls[2].body.pedidoId,'42');
+ ctx.auth.currentUser=null;
+ await assert.rejects(ctx.mpGateway.change('original','aceptada','',{claimToken:'same',pedidoId:'42'},'serena'));
+ assert.equal(calls.length,3);
+});

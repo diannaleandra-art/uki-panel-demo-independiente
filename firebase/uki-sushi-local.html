@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.57</title>
+<title>Uki Sushi · Panel de locales v8.16.58</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.57 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.58 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -9454,7 +9454,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=8.16.56-recepcion-5s" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=8.16.58-google-mp" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261224-seguimiento-mp-v2"></script>
@@ -9672,7 +9672,13 @@ const mpNativeEnabled=()=>UKI_OPERACION_HABILITADA&&window.UKI_MP_NATIVE_QA_ENAB
 const mpNativeGateway=createReceiptGateway({
  endpoint:'https://uki-sushi-pedidos.vercel.app/api/carta-solicitudes-live?modo=mp-recibos',
  token:()=>mpNativeEnabled()?auth.currentUser?.getIdToken():null,
- change:(...args)=>ukiCartaApiCambio(...args),
+ // La ruta MP requiere Google; el token QR del equipo solo sirve para pedidos normales.
+ change:(id,estado,motivo,extra,branch)=>ukiCartaApiCambio(id,estado,motivo,extra,branch,async()=>{
+  const user=auth.currentUser;
+  if(!mpNativeEnabled()||!user)return null;
+  const token=await user.getIdToken();
+  return auth.currentUser?.uid===user.uid&&ukiMesaBranch()===branch?token:null;
+ }),
  inspect:store=>cloud.inspeccionar(store==='uki:arica'?'Uki Regimiento Arica':'Uki La Serena')
 });
 const mpNativeWorker=createNativeFirebaseArrival({
@@ -9712,7 +9718,7 @@ const mpDiagnostico={arica:null,serena:null};
 function mpMotivoSeguro(e){
  const code=String(e?.code||'').split('/').at(-1);
  if(['CONFLICTO','PENDIENTE','MP_PREPARACION_TIMEOUT','deadline-exceeded','unavailable'].includes(code))return 'Esperando confirmación de la nube; reintento automático.';
- if(['permission-denied','unauthenticated','LOGIN','CLAVE'].includes(code))return 'El respaldo requiere comprobar la sesión de nube.';
+ if(['permission-denied','unauthenticated','LOGIN','CLAVE'].includes(code)||/gestión automática|Sesión Google no disponible/i.test(e?.message||''))return 'El respaldo requiere comprobar la sesión de nube.';
  if(['CUOTA','LIMITE','FORMATO','INCOMPLETO'].includes(code)||e?.message==='Bloque inválido')return 'El respaldo requiere revisión de formato.';
  if(['detalle_original_no_coincide','productos_no_coinciden','folio_no_disponible','pedido_existente_revisar','folio_existente_revisar'].includes(e?.message))return 'El detalle del pedido requiere revisión.';
  return 'Guardado pendiente de comprobación; no ingresar ni cobrar nuevamente.';
@@ -9849,7 +9855,7 @@ window.ukiProcesarMPNative=async()=>{
  if(window.ukiPuedeRecargarRemoto?.()===true&&S.vista==='pedidos')mpAvisosPendientes.delete(branch);
  mpPresentarNuevos(branch);
  mpNativeRunning=true;
- let detenida=false,continuarCola=false,proyeccionMP=null,mpAvisoCommit=null,liberarCommit=()=>{};const huella=huellaOperativa(local.estado);
+ let detenida=false,continuarCola=false,proyeccionMP=null,mpAvisoCommit=null,liberarCommit=()=>{},target=null;const huella=huellaOperativa(local.estado);
  const vigente=()=>{
   if(!mpNativeEnabled()||auth.currentUser?.uid!==uid||ocupado||window.ukiPuedeRecibirMP?.()!==true)return false;
   const actual=window.ukiQAGet?.();
@@ -9866,7 +9872,7 @@ window.ukiProcesarMPNative=async()=>{
      ! /^[a-f0-9]{32}$/.test(manifest.generacion||''))return;
   const password=claveNube();
   const last=mpNativeCursor[branch],index=ids.indexOf(last);
-  const target=ids[(index+1)%ids.length];mpNativeCursor[branch]=target;
+  target=ids[(index+1)%ids.length];mpNativeCursor[branch]=target;
   const bloquearCommit=()=>{
    if(!vigente()||(!detenida&&recargaRemotaEnCurso))return false;
    if(!detenida){recargaRemotaEnCurso=true;detenida=true;dejarDeVigilar();
@@ -9935,7 +9941,7 @@ window.ukiProcesarMPNative=async()=>{
   }
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)
    mpMostrarConexion('pedido pagado recibido · '+ukiReferenciaConCarta(result.order)+' · Ver Pedidos');
- }catch(e){mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
+ }catch(e){if(target){mpDiagnostico[branch]={uid,target,msg:mpMotivoSeguro(e)};if(typeof mpInboxPaint==='function')mpInboxPaint();}mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
  finally{
   const huboCommit=detenida;
   try{if(detenida)liberarCommit();}
