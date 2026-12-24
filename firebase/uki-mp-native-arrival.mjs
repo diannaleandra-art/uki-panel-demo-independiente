@@ -39,7 +39,7 @@ function createOriginal(state,job,{parseNative,folioNative,now}){
  const p={id,numeroTurno:folio.numero,turnoClave:folio.clave,suc:state.suc,fechaISO:fecha,registradoEn:fechaMs,cliente:job.customer,telefono:job.phone,codigoCarta:job.code,codigoCliente:String(d.codigoCliente||'').slice(-4),cartaSolicitudRemotaId:job.id,cartaReservaToken:job.claimToken,qrSolicitudes:[],sucursalCarta:d.sucursal||state.suc,mesaReferencia:job.tableReference||'',modalidad:job.mode,envio:job.delivery,kmRecorrido:job.km??'',medio:'Mercado Pago',medioEnvio:'Mercado Pago',pagado:false,estado:'Pendiente',productos:produtos,total:job.total,subtotal:job.subtotal,propina:0,propinaModo:'ninguna',medioPropina:'Efectivo',textoOriginal:job.message,esPremio:false,marcaCarta:job.store.split(':')[0],mpReference:job.receipt.reference,mpIngresoPendienteV1:true,...(job.gift?{regaloPilotoV1:job.gift,mpRegaloConfirmadoV1:{orderId:job.id,reference:job.receipt.reference,grossSubtotal:job.grossSubtotal}}:{})};
  return {...state,nextId:id+1,pedidos:[...state.pedidos,p]}
 }
-export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0}){
+export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0,splitStages=false}){
  if(!cloud||!source||!model||[parseNative,folioNative,planPayment,loyalty].some(x=>typeof x!=='function'))fail('configuracion_incompleta');
  // Re-read after any possible commit, including a network failure after write.
  const saveAndRead=async(ctx,base,state)=>{
@@ -70,7 +70,13 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
    if(claim?.id!==job.id||claim.estado!=='reservada'||!ctx.vigente())return null;
    reserved=true;
   }
-  const token={};preparedJobs.set(token,{ctx,jobId,job,base,reserved});return token;
+  let linked=false;
+  if(splitStages&&existing){
+   const r=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(existing.id)});
+   if(r?.id!==job.id||r.estado!=='aceptada'||String(r.pedido_interno)!==String(existing.id)||!ctx.vigente())return null;
+   linked=true;
+  }
+  const token={};preparedJobs.set(token,{ctx,jobId,job,base,reserved,linked});return token;
  }
  async function receive(ctx,jobId,prepared){
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return {state:'waiting'};
@@ -106,8 +112,11 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!p||recoverableQaGift(p,job))return {state:'waiting'};
   // The same order is initially unpaid. No kitchen or customer success before
   // the second, verified payment save and the original request acknowledgement.
-  const linked=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(p.id)});
-  if(linked?.id!==job.id||linked.estado!=='aceptada'||String(linked.pedido_interno)!==String(p.id))return {state:'waiting'};
+  if(splitStages&&!entry.linked)return {state:'staged',order:p,revision:base.revision,estado:base.estado};
+  if(!entry.linked){
+   const linked=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(p.id)});
+   if(linked?.id!==job.id||linked.estado!=='aceptada'||String(linked.pedido_interno)!==String(p.id))return {state:'waiting'};
+  }
   for(let i=0;i<4;i++){
    const applied=planPayment(base.estado.pedidos,job.receipt,{live:job.receipt.live});
    if(applied.state==='already_applied'){p=applied.p;break}
