@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.51</title>
+<title>Uki Sushi · Panel de locales v8.16.52</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,7 +77,7 @@ button.sm.ok{background:var(--accent);border-color:var(--accent);color:#fff}
 .uki-solicitud-acciones .uki-separador-acciones:before,.uki-solicitud-acciones .uki-separador-acciones:after{content:"";height:1px;background:#eee4db;flex:1}
 .uki-solicitud-acciones button.uki-accion-aceptar{min-height:45px}
 </style>
-<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *,body.uki-mp-recibiendo.uki-operativo-bloqueado #app :is(#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]){pointer-events:auto;user-select:text}</style>
+<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="inicio"],body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="pedidos"],body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *,body.uki-mp-recibiendo.uki-operativo-bloqueado #app :is(#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]){pointer-events:auto;user-select:text}</style>
 
 <style id="uki-v88-layout">
 :root{--bg:#fcf9f5;--card:#fff;--ink:#30251f;--muted:#87776b;--accent:#ef820e;--accent-dark:#b65d00;--line:#eee5dc}
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.51 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.52 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9428,11 +9428,11 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.51-flujo2";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.52-flujo2";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=qa51-20261224-recepcion-mp-qa50";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=qa52-20261224-mp-recepcion";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
@@ -9652,9 +9652,14 @@ const mpNativeWorker=createNativeFirebaseArrival({
 });
 // Solo campos de borrador sin escritura de caja y búsqueda durante el
 // pequeño bloqueo transaccional. Bloquea también activación por teclado.
+function mpNavegacionConsulta(e){
+ const boton=e.target?.closest?.('#nav [data-uki-nav]');
+ return !!boton&&['inicio','pedidos'].includes(boton.dataset.ukiNav)&&
+  ['inicio','pedidos'].includes(S.vista)&&window.ukiPuedeRecargarRemoto?.()===true;
+}
 const mpBorradorSeguro='.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
 document.addEventListener('click',e=>{
- if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')&&!e.target.closest(mpBorradorSeguro)){
+ if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')&&!e.target.closest(mpBorradorSeguro)&&!mpNavegacionConsulta(e)){
   e.preventDefault();e.stopImmediatePropagation();
  }
 },true);
@@ -9777,7 +9782,7 @@ window.ukiProcesarMPNative=async()=>{
  if(window.ukiPuedeRecargarRemoto?.()===true&&S.vista==='pedidos')mpAvisosPendientes.delete(branch);
  mpPresentarNuevos(branch);
  mpNativeRunning=true;
- let detenida=false,continuarCola=false,proyeccionMP=null;const huella=huellaOperativa(local.estado);
+ let detenida=false,continuarCola=false,proyeccionMP=null,mpAvisoCommit=null,liberarCommit=()=>{};const huella=huellaOperativa(local.estado);
  const vigente=()=>mpNativeEnabled()&&auth.currentUser?.uid===uid&&!ocupado&&
   window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecibirMP?.()===true&&
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
@@ -9795,14 +9800,16 @@ window.ukiProcesarMPNative=async()=>{
   const bloquearCommit=()=>{
    if(!vigente()||(!detenida&&recargaRemotaEnCurso))return false;
    if(!detenida){recargaRemotaEnCurso=true;detenida=true;dejarDeVigilar();
-    document.body.classList.add('uki-operativo-bloqueado','uki-mp-recibiendo');}
+    document.body.classList.add('uki-operativo-bloqueado','uki-mp-recibiendo');
+    mpAvisoCommit=setTimeout(()=>{if(detenida)mpMostrarConexion('confirmando guardado · puedes consultar pedidos');},1800);}
    return true;
   };
-  const liberarCommit=()=>{
+  liberarCommit=()=>{
    if(!detenida)return;
+   if(mpAvisoCommit!==null){clearTimeout(mpAvisoCommit);mpAvisoCommit=null;}
    document.body.classList.remove('uki-mp-recibiendo');recargaRemotaEnCurso=false;detenida=false;
-   if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);
-   actualizarBloqueo();
+   try{if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);}
+   finally{actualizarBloqueo();}
   };
   const ctx={suc,password,vigente,antesCommit:bloquearCommit,ackVigente:()=>mpNativeEnabled()&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc};
   // La consulta del recibo no modifica caja: realizarla antes del bloqueo.
@@ -9820,8 +9827,11 @@ window.ukiProcesarMPNative=async()=>{
   // Reutilizar esa lectura solo si el manifiesto servidor confirma que sigue siendo la última.
   let data;
   if(result?.estado&&['kitchen','scheduled','staged','saved'].includes(result.state)&&Number.isSafeInteger(result.revision)){
-   const actual=await mpConPlazo(cloud.inspeccionar(suc),8000).catch(()=>null);
-   if(actual?.revision===result.revision&&/^[a-f0-9]{32}$/.test(actual.generacion||''))data={estado:result.estado,revision:result.revision,generacion:actual.generacion};
+   if(/^[a-f0-9]{32}$/.test(result.generacion||''))data={estado:result.estado,revision:result.revision,generacion:result.generacion};
+   else{
+    const actual=await mpConPlazo(cloud.inspeccionar(suc),8000).catch(()=>null);
+    if(actual?.revision===result.revision&&/^[a-f0-9]{32}$/.test(actual.generacion||''))data={estado:result.estado,revision:result.revision,generacion:actual.generacion};
+   }
   }
   if(!data)data=await mpConPlazo(cloud.cargar(suc,password,{reutilizarBloquesMP:true}),20000);
   if(!vigente()||!data.estado)return;
@@ -9833,7 +9843,7 @@ window.ukiProcesarMPNative=async()=>{
    revision=data.revision;sucursalCargada=suc;
    auto.activar({suc,rev:data.revision,estadoBase:window.ukiQAGet().estado});
    mpRefrescoPendiente.add(branch);
-   mpRefrescarSiSeguro(branch);
+   // No reconstruir la interfaz mientras el bloqueo de caja está activo.
   }
   // El pedido ya está en la caja respaldada. La respuesta al cliente no bloquea al equipo.
   if(result?.state==='saved'){
@@ -9857,9 +9867,11 @@ window.ukiProcesarMPNative=async()=>{
    mpMostrarConexion('pedido pagado recibido · '+ukiReferenciaConCarta(result.order)+' · Ver Pedidos');
  }catch(e){mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
  finally{
-  if(detenida){document.body.classList.remove('uki-mp-recibiendo');recargaRemotaEnCurso=false;if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);actualizarBloqueo();}
-  mpNativeRunning=false;
-  if(detenida)mpRefrescarSiSeguro(branch);
+  const huboCommit=detenida;
+  try{if(detenida)liberarCommit();}
+  catch{console.warn('Mercado Pago: se volverá a vigilar la revisión');}
+  finally{mpNativeRunning=false;}
+  if(huboCommit)mpRefrescarSiSeguro(branch);
   if(proyeccionMP)void window.ukiQAPublishSavedState?.(proyeccionMP);
   if(continuarCola&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)setTimeout(()=>void window.ukiProcesarMPNative?.(),0);
  }
@@ -9916,7 +9928,7 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
   if(!vigente())return;
   actualizarPresentacionNube();
   el("ukiEstadoOperativo").textContent="Nube: actualizando cambios de otro equipo…";
-  const data=await cloud.cargar(sucursal,claveNube());
+  const data=await mpConPlazo(cloud.cargar(sucursal,claveNube(),{reutilizarBloquesMP:soloMP}),25000);
   if(!data.estado||data.revision<revMinima||!vigente())return;
   if(soloMP&&!mpSoloCambiosRecepcion(window.ukiQAGet().estado,data.estado))return;
   const rama={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"}[sucursal];
@@ -9936,6 +9948,30 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
  }catch(e){msg("Atención: no se pudo actualizar sin riesgo. Conserva esta sesión y revisa la nube.");}
  finally{recargaRemotaEnCurso=false;actualizarBloqueo();
   const a=auto.resumen();if(a.estado==="conflicto")el("ukiEstadoOperativo").textContent="Nube: conflicto · revisión "+a.revision;}
+}
+let mpRecuperacionLimpiaEnCurso=false,mpUltimaRecuperacionLimpia=0;
+async function mpReintentarConflictoLimpio(){
+ if(!mpNativeEnabled()||mpNativeRunning||mpRecuperacionLimpiaEnCurso||ocupado||recargaRemotaEnCurso||
+    navigator.onLine===false||!auth.currentUser||ukiCierrePendiente||ukiRegistrandoIntentoCierre||
+    window.ukiPuedeRecibirMP?.()!==true)return;
+ const a=auto.resumen(),ctx=window.ukiQAGet?.(),base=auto.baseConfirmada?.();
+ if(!ctx||!base||!a.activo||!a.bloqueado||a.estado!=='conflicto'||a.ocupado||
+    a.sucursal!==ctx.suc||base.suc!==ctx.suc)return;
+ const huella=huellaOperativa(ctx.estado);
+ if(huella!==huellaOperativa(base))return; // Nunca sustituir cambios sin respaldo.
+ if(Date.now()-mpUltimaRecuperacionLimpia<12000)return;
+ mpUltimaRecuperacionLimpia=Date.now();mpRecuperacionLimpiaEnCurso=true;
+ const uid=auth.currentUser.uid,suc=ctx.suc;
+ try{
+  const actual=await mpConPlazo(cloud.inspeccionar(suc),8000);
+  const vigente=auto.resumen();
+  if(auth.currentUser?.uid!==uid||window.ukiQAGet?.()?.suc!==suc||vigente.revision!==a.revision||
+     vigente.estado!=='conflicto'||huellaOperativa(window.ukiQAGet().estado)!==huella||
+     !Number.isSafeInteger(actual.revision)||actual.revision<=a.revision)return;
+  // Solo conciliación MP si hay borrador; se conserva la prueba de compatibilidad.
+  await recargarRemotoLimpio(suc,actual.revision,a.revision,uid,huella,window.ukiPuedeRecargarRemoto?.()!==true);
+ }catch{/* No desactivar la protección; reintentar con la misma copia limpia. */}
+ finally{mpRecuperacionLimpiaEnCurso=false;}
 }
 function vigilarRevisiones(sucursal){
  dejarDeVigilar();
@@ -10380,7 +10416,7 @@ function mpRetomarRecepcion(){
   void window.ukiProcesarMPNative?.();
  },150);
 }
-setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false)void window.ukiProcesarMPNative?.();}},MP_CHECK_MS);
+setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false){void mpReintentarConflictoLimpio();void window.ukiProcesarMPNative?.();}}},MP_CHECK_MS);
 window.addEventListener('online',mpRetomarRecepcion);
 window.addEventListener('offline',mpVigenciaConexion);
 window.addEventListener('focus',mpRetomarRecepcion);
