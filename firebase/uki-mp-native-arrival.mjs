@@ -39,12 +39,12 @@ function createOriginal(state,job,{parseNative,folioNative,now}){
  const p={id,numeroTurno:folio.numero,turnoClave:folio.clave,suc:state.suc,fechaISO:fecha,registradoEn:fechaMs,cliente:job.customer,telefono:job.phone,codigoCarta:job.code,codigoCliente:String(d.codigoCliente||'').slice(-4),cartaSolicitudRemotaId:job.id,cartaReservaToken:job.claimToken,qrSolicitudes:[],sucursalCarta:d.sucursal||state.suc,mesaReferencia:job.tableReference||'',modalidad:job.mode,envio:job.delivery,kmRecorrido:job.km??'',medio:'Mercado Pago',medioEnvio:'Mercado Pago',pagado:false,estado:'Pendiente',productos:produtos,total:job.total,subtotal:job.subtotal,propina:0,propinaModo:'ninguna',medioPropina:'Efectivo',textoOriginal:job.message,esPremio:false,marcaCarta:job.store.split(':')[0],mpReference:job.receipt.reference,mpIngresoPendienteV1:true,...(job.gift?{regaloPilotoV1:job.gift,mpRegaloConfirmadoV1:{orderId:job.id,reference:job.receipt.reference,grossSubtotal:job.grossSubtotal}}:{})};
  return {...state,nextId:id+1,pedidos:[...state.pedidos,p]}
 }
-export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p}){
+export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0}){
  if(!cloud||!source||!model||[parseNative,folioNative,planPayment,loyalty].some(x=>typeof x!=='function'))fail('configuracion_incompleta');
  // Re-read after any possible commit, including a network failure after write.
  const saveAndRead=async(ctx,base,state)=>{
   if(!ctx.vigente())fail('panel_no_disponible');
-  try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state})}
+  try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente}:{})})}
   catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
   return readDeadline(cloud.cargar(ctx.suc,ctx.password));
