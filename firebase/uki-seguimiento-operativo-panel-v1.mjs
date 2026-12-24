@@ -404,11 +404,29 @@ window.ukiQAConfirmTransferBeforePayment=async function({storeId,id,total,monto,
  */
 const estadosPublicados=new Map();
 let publicandoEstado=false;
+// Native MP receipts already have an immutable payment entry. Do not run
+// the manual transfer validator (which deliberately does not recognize MP).
+function nativeTrackingDistribution(p){
+ if(!p?.mpReference&&!p?.mercadoPago?.reference&&!p?.mpIngresoPendienteV1)return undefined;
+ try{
+  const rows=window.UkiNav24Operacion.ledger(p),r=rows?.[0],mp=p.mercadoPago;
+  if(p.pagado!==true||p.esPremio||rows.length!==1||r.method!=='Mercado Pago'||r.source!=='mp-server-confirmed'||
+     r.kind!=='completo'||r.reference!==p.mpReference||r.reference!==mp?.reference||r.providerId!==mp?.providerId||
+     !Number.isSafeInteger(p.total)||p.total<=0||r.amount!==p.total||mp.amount!==p.total||mp.approvedAt!==r.verifiedAt||
+     Number(p.propina||0)!==0||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal)return null;
+  return {pagos:[],totalValidado:p.total,native:true};
+ }catch{return null}
+}
+let pendingSavedState=null;
 window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
  const shop=store();
  if(window.UKI_SEGUIMIENTO_ESTADO_GUARDADO_AUTORIZADO!==true||
-    window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||publicandoEstado||!shop||
+    window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!shop||
     !Number.isSafeInteger(revision)||revision<1||! /^[a-f0-9]{32}$/.test(generacion||'')||!Array.isArray(pedidos))return false;
+ if(publicandoEstado){
+  if(!pendingSavedState||revision>=pendingSavedState.revision)pendingSavedState={pedidos,revision,generacion,shop};
+  return false;
+ }
  publicandoEstado=true;let ok=true;
  try{
   for(const p of pedidos){
@@ -423,12 +441,13 @@ window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
     try{const prior=await query('GET',{},id);if(prior?.pedido?.pagoRegistrado!==true&&
      !['entregada','cancelada'].includes(prior?.pedido?.estadoPedido))continue;}catch{ok=false;continue;}
    }
-   const d=seguimientoDistribucionRealQA(p);
+   const native=nativeTrackingDistribution(p);
+   const d=native===undefined?seguimientoDistribucionRealQA(p):native;
    if(!d){ok=false;continue;}
    const monto=d.pagos.filter(x=>x.medio==='transferencia').reduce((sum,x)=>sum+x.monto,0)+Number(d.propinaTransferencia||0);
    const payload={id,revision,total:d.totalValidado,montoTransferencia:monto,estado:p.estado,pagado:p.pagado};
    const key=shop+'|'+id;
-   const firma=JSON.stringify([payload.total,monto,p.estado,p.pagado]);
+   const firma=JSON.stringify([payload.total,monto,p.estado,p.pagado,native?.native===true]);
    if(estadosPublicados.get(key)===firma)continue;
    try{
     // Una contingencia de caja solo confirma el seguimiento DESPUÉS de la
@@ -449,7 +468,7 @@ window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
   }
   if(!ok&&store()===shop&&notice)tell('El pedido ya se guardó en caja. El seguimiento aún necesita sincronizarse; no vuelvas a cobrar.');
   return ok;
- }finally{publicandoEstado=false;}
+ }finally{publicandoEstado=false;const next=pendingSavedState;pendingSavedState=null;if(next&&next.shop===store())queueMicrotask(()=>void window.ukiQAPublishSavedState(next));}
 };
 
 function line(title,body){
@@ -659,3 +678,4 @@ if(root&&dialog&&list&&detail&&notice){
  },5000);
  visibility();
 }
+
