@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.49</title>
+<title>Uki Sushi · Panel de locales v8.16.50</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -399,7 +399,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261223-adicional-manual-v7"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
-<script src="./uki-cocina-delivery.js?v=20261224-recepcion-mp-qa2"></script>
+<script src="./uki-cocina-delivery.js?v=20261224-recepcion-mp-qa50"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.49 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.50 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9419,11 +9419,11 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.49-flujo2";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.50-flujo2";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261224-recepcion-mp-qa2";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261224-recepcion-mp-qa50";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
@@ -9774,7 +9774,7 @@ window.ukiProcesarMPNative=async()=>{
   const target=ids[(index+1)%ids.length];mpNativeCursor[branch]=target;
   const ctx={suc,password,vigente};
   // La consulta del recibo no modifica caja: realizarla antes del bloqueo.
-  const preparado=await mpConPlazo(mpNativeWorker.prepare(ctx,target),22000);
+  const preparado=await mpConPlazo(mpNativeWorker.prepare(ctx,target),65000);
   if(!preparado||!vigente()||recargaRemotaEnCurso)return;
   recargaRemotaEnCurso=true;detenida=true;dejarDeVigilar();
   document.body.classList.add('uki-operativo-bloqueado','uki-mp-recibiendo');
@@ -9791,7 +9791,7 @@ window.ukiProcesarMPNative=async()=>{
    const actual=await mpConPlazo(cloud.inspeccionar(suc),8000).catch(()=>null);
    if(actual?.revision===result.revision&&/^[a-f0-9]{32}$/.test(actual.generacion||''))data={estado:result.estado,revision:result.revision};
   }
-  if(!data)data=await mpConPlazo(cloud.cargar(suc,password),20000);
+  if(!data)data=await mpConPlazo(cloud.cargar(suc,password,{reutilizarBloquesMP:true}),20000);
   if(!vigente()||!data.estado)return;
   if(data.revision>auto.resumen().revision){
    if(window.ukiPuedeRecargarRemoto?.()!==true&&!mpSoloCambiosRecepcion(local.estado,data.estado))return;
