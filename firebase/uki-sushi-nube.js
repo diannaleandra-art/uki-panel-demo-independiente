@@ -117,17 +117,35 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const {revision,manifest}=validarManifest(snap.exists()?snap.data():null,branch);
    return {sucursal,revision,generacion:manifest?.generacion??null};
  }
- async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento}){
+ async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos mezclan locales");
+   // Exclusivo de la recepción MP: limitar esperas ANTES de publicar el manifiesto.
+   // Un lote tardío solo puede dejar bloques huérfanos de una generación nueva.
+   // Nunca abandonar por timeout una transacción de manifiesto ya iniciada.
+   const mpPreparacion=Number.isFinite(preparacionMpMs)&&preparacionMpMs>0&&typeof mpVigente==='function';
+   const comprobarMP=()=>{
+     if(mpPreparacion&&(verificarSesion()!==uid||!mpVigente()))fail("PENDIENTE","Recepción MP interrumpida antes de publicar la caja.");
+   };
+   const esperarMP=async promesa=>{
+     if(!mpPreparacion)return promesa;
+     let timer;
+     try{
+       const resultado=await Promise.race([promesa,new Promise((_,reject)=>{
+         timer=setTimeout(()=>reject(new ErrorSnapshotUki("MP_PREPARACION_TIMEOUT","La preparación MP no respondió; se comprobará la revisión antes de reintentar.")),preparacionMpMs);
+       })]);
+       comprobarMP();return resultado;
+     }finally{clearTimeout(timer);}
+   };
+   comprobarMP();
    const piezas=blocks.dividirEstado(estado,sucursal);
    if(!piezas.length||piezas.length>LIMITE_BLOQUES)
      fail("CUOTA","Demasiados bloques. Descarga un respaldo y consulta antes de continuar.");
    // Si ya hay una generación, conservar su SAL. Así otra persona con la misma
    // contraseña puede descifrarla. No se publica la contraseña ni la clave.
-   const manifestSnap=await api.getDocFromServer(refManifiesto(branch));
+   const manifestSnap=await esperarMP(api.getDocFromServer(refManifiesto(branch)));
    const origen=validarManifest(manifestSnap.exists()?manifestSnap.data():null,branch);
    if(origen.revision!==revisionEsperada)
      fail("CONFLICTO","Otro equipo guardó cambios. Recarga antes de intentar guardar.");
@@ -138,44 +156,44 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
-     const base=await cargar(sucursal,password);
+     const base=await esperarMP(cargar(sucursal,password));
      if(base.revision!==revisionEsperada||!base.estado)fail('CONFLICTO','La caja cambió durante la comprobación');
      anterior=base.estado;
-     const checked=await controlGuardado.validar({anterior,nuevo:estado,sucursal});
+     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal}));
      if(checked?.ok!==true||JSON.stringify(estado)!==firmaPropuesta)fail('TRANSFERENCIA_PENDIENTE','No se confirmó el estado propuesto');
    }
    const salt=origen.manifest?origen.manifest.salt:codec.nuevaSal();
-   const clave=await codec.derivarClave(password,salt);
+   const clave=await esperarMP(codec.derivarClave(password,salt));
    // Comprobar que la clave sea correcta si ya existe un manifiesto. No basta
    // con derivar una clave cualquiera que cifraría información ilegible.
    if(origen.manifest && origen.manifest.totalBloques>0){
-     const oldSnap=await api.getDocFromServer(refBloque(branch,origen.manifest.generacion,0));
+     const oldSnap=await esperarMP(api.getDocFromServer(refBloque(branch,origen.manifest.generacion,0)));
      if(!oldSnap.exists())fail("INCOMPLETO","Falta el registro remoto inicial");
      const old=oldSnap.data();
      try{
-       await codec.descifrarBloque({clave,branch,generacion:origen.manifest.generacion,
-         registro:JSON.parse(old.paquete)});
-     }catch(e){fail("CLAVE","La contraseña no permite abrir los registros existentes")}
+       await esperarMP(codec.descifrarBloque({clave,branch,generacion:origen.manifest.generacion,
+         registro:JSON.parse(old.paquete)}));
+     }catch(e){if(mpPreparacion&&["MP_PREPARACION_TIMEOUT","PENDIENTE"].includes(e?.code))throw e;fail("CLAVE","La contraseña no permite abrir los registros existentes")}
    }
    const generacion=codec.nuevaGeneracion();
    if(!esGeneracion(generacion)||origen.manifest?.generacion===generacion)
       fail("GENERACION","Generación no válida");
    identificarIntento?.(generacion);
-   const encrypted=await Promise.all(piezas.map(async (p,i)=>{
+   const encrypted=await esperarMP(Promise.all(piezas.map(async (p,i)=>{
      const r=await codec.cifrarBloque({clave,branch,generacion,bloque:p});
      const paquete=JSON.stringify(r);
      if(paquete.length>TAMANO_BLOQUE_ENCRIPTADO)
        fail("CUOTA","Un bloque cifrado supera el tamaño permitido");
      return {branch,generacion,indice:i,formato:"uki-cloud-chunk-v1",paquete};
-   }));
+   })));
    // Subir bloques inmutables. Los fallos dejan una generación huérfana,
    // NUNCA publican un manifiesto parcial.
    for(let start=0;start<encrypted.length;start+=BATCH_SIZE){
-     verificarSesion();
+     verificarSesion();comprobarMP();
      const batch=api.writeBatch(db);
      for(let j=start;j<Math.min(start+BATCH_SIZE,encrypted.length);j++)
        batch.set(refBloque(branch,generacion,j),encrypted[j]);
-     await batch.commit();
+     await esperarMP(batch.commit());
    }
    // Verificación final de solo lectura; ninguna confirmación de banco se
    // solicita aquí ni se vuelve a cobrar. No hacer llamadas externas dentro
@@ -183,15 +201,18 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(proteger){
      if(controlGuardado.activo()!==true||JSON.stringify(estado)!==firmaPropuesta)
        fail('TRANSFERENCIA_PENDIENTE','El pedido cambió durante el guardado');
-     const checked=await controlGuardado.validar({anterior,nuevo:estado,sucursal});
+     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal}));
      if(checked?.ok!==true||JSON.stringify(estado)!==firmaPropuesta)
        fail('TRANSFERENCIA_PENDIENTE','No se pudo verificar el abono antes de confirmar la caja');
    }
    // Commit final de solo un documento. Firestore reintenta la transacción
    // y vuelve a leer la revisión, impidiendo perder modificaciones concurrentes.
+   comprobarMP();
    try{
      const committed=await api.runTransaction(db,async t=>{
+       comprobarMP();
        const live=await t.get(refManifiesto(branch));
+       comprobarMP();
        const now=validarManifest(live.exists()?live.data():null,branch);
        if(now.revision!==revisionEsperada)
          fail("CONFLICTO","Otro equipo guardó primero. Tus datos no han sobrescrito los suyos.");
