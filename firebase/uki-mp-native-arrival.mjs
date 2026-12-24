@@ -47,9 +47,10 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente}:{})})}
   catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
-  return readDeadline(cloud.cargar(ctx.suc,ctx.password));
+  return readBase(ctx);
  };
  const preparedJobs=new WeakMap();
+ const readBase=ctx=>readDeadline(cloud.cargar(ctx.suc,ctx.password,{reutilizarBloquesMP:true}));
  async function prepare(ctx,jobId){
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return null;
   // source.readVerified must be authenticated and return immutable server quote
@@ -58,21 +59,38 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   validateJob(job,ctx.suc);
   if(job.receipt.live!==live)fail("entorno_de_pago_no_coincide");
   if(job.id!==jobId)fail('pedido_no_coincide');
-  const token={};preparedJobs.set(token,{ctx,jobId,job});return token;
+  // Read and reserve the immutable request before blocking the operator.
+  if(!ctx.vigente())return null;
+  const base=await readBase(ctx);
+  if(!base.estado||!ctx.vigente())return null;
+  const existing=relevant(base.estado,job);
+  let reserved=false;
+  if(!existing&&typeof cloud.inspeccionar==='function'){
+   const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
+   if(claim?.id!==job.id||claim.estado!=='reservada'||!ctx.vigente())return null;
+   reserved=true;
+  }
+  const token={};preparedJobs.set(token,{ctx,jobId,job,base,reserved});return token;
  }
  async function receive(ctx,jobId,prepared){
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return {state:'waiting'};
   const token=prepared||await prepare(ctx,jobId),entry=token&&preparedJobs.get(token);
   if(!entry||entry.ctx!==ctx||entry.jobId!==jobId||!ctx.vigente())return {state:'waiting'};
   preparedJobs.delete(token);const job=entry.job;
-  let base=await readDeadline(cloud.cargar(ctx.suc,ctx.password));
+  let base=entry.base;
+  if(typeof cloud.inspeccionar==='function'){
+   const actual=await readDeadline(cloud.inspeccionar(ctx.suc));
+   if(actual.revision!==base.revision||!ctx.vigente())return {state:'waiting'};
+  }else base=await readBase(ctx);
   if(!base.estado||!ctx.vigente())return {state:'waiting'};
   let p=relevant(base.estado,job);
   if(!p){
    // same existing claim protocol used by the native manual import (server-side
    // prevalidar and reservar), with durable token for retry after a disconnect.
-   const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
-   if(claim?.id!==job.id||claim.estado!=='reservada')return {state:'waiting'};
+   if(!entry.reserved){
+    const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
+    if(claim?.id!==job.id||claim.estado!=='reservada')return {state:'waiting'};
+   }
    for(let i=0;i<4&&!p;i++){
     const proposed=createOriginal(base.estado,job,{parseNative,folioNative,now});
     base=await saveAndRead(ctx,base,proposed);p=relevant(base.estado,job);
