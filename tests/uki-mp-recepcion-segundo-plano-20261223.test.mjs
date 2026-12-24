@@ -85,3 +85,40 @@ test('la bandeja no espera una respuesta de conexión y puede trabajar en segund
  await e.window.ukiProcesarMPNative();assert.equal(e.receives(),1);assert.equal(e.draws(),0);
  resolver({ok:true});
 });
+
+
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {resolve,promise}};
+const tick=()=>new Promise(r=>setImmediate(r));
+for(const [branch,brand] of [['arica','uki'],['serena','uki'],['serena','romo']]){
+ test(branch+'/'+brand+' MP no bloquea mientras prepara respaldo o espera ACK; borrador intacto y venta visible antes de ACK',async()=>{
+  const e=entorno(branch),before=structuredClone(e.draft),preparing=deferred(),committing=deferred(),acking=deferred();
+  let entered=false,saved=false,ackStarted=false;
+  const result={state:'saved',revision:12,estado:structuredClone(actualizado),order:{...pedido,marcaCarta:brand}};
+  result.estado.pedidos[1]=result.order;
+  e.c.cloud.inspeccionar=async()=>({revision:saved?12:10,generacion:'a'.repeat(32)});
+  e.c.mpNativeWorker.commitOnlyLock=true;
+  e.c.mpNativeWorker.receive=async(ctx)=>{
+   assert.equal(e.locks.size,0);entered=true;
+   await preparing.promise;
+   assert.equal(ctx.antesCommit(),true);assert.ok(e.locks.has('uki-mp-recibiendo'));
+   await committing.promise;saved=true;return result;
+  };
+  e.c.mpNativeWorker.acknowledge=async(ctx,r)=>{
+   ackStarted=true;assert.equal(e.locks.size,0);assert.equal(ctx.ackVigente(),true);
+   assert.equal(e.estado().pedidos.filter(x=>x.pagado&&x.medio==='Mercado Pago').length,1);
+   await acking.promise;return {...r,state:'kitchen',firstAck:true};
+  };
+  const processing=e.window.ukiProcesarMPNative();await tick();assert.equal(entered,true);assert.equal(e.locks.size,0);
+  e.draft.texto+=' y una salsa';preparing.resolve();await tick();assert.ok(e.locks.has('uki-mp-recibiendo'));
+  committing.resolve();await tick();assert.equal(ackStarted,true);assert.equal(e.locks.size,0);assert.equal(e.draws(),0);
+  e.draft.items.push({nombre:'Soya'});acking.resolve();await processing;
+  assert.equal(e.draft.texto,before.texto+' y una salsa');assert.deepEqual(e.draft.items,[...before.items,{nombre:'Soya'}]);
+  assert.equal(e.estado().pedidos.length,2);assert.equal(e.estado().pedidos[0].total,1000);assert.equal(e.locks.size,0);
+ });
+}
+
+test('guardado normal y recepción MP llevan su propio contexto de validación',()=>{
+ assert.doesNotMatch(html,/\bmpNativeWriting\b/);
+ assert.match(html,/validar:async\(\{anterior,nuevo,sucursal,operacionMP=false\}\)=>\{/);
+ assert.match(html,/if\(operacionMP===true\)\{/);
+});

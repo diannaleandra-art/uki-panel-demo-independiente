@@ -39,17 +39,18 @@ function createOriginal(state,job,{parseNative,folioNative,now}){
  const p={id,numeroTurno:folio.numero,turnoClave:folio.clave,suc:state.suc,fechaISO:fecha,registradoEn:fechaMs,cliente:job.customer,telefono:job.phone,codigoCarta:job.code,codigoCliente:String(d.codigoCliente||'').slice(-4),cartaSolicitudRemotaId:job.id,cartaReservaToken:job.claimToken,qrSolicitudes:[],sucursalCarta:d.sucursal||state.suc,mesaReferencia:job.tableReference||'',modalidad:job.mode,envio:job.delivery,kmRecorrido:job.km??'',medio:'Mercado Pago',medioEnvio:'Mercado Pago',pagado:false,estado:'Pendiente',productos:produtos,total:job.total,subtotal:job.subtotal,propina:0,propinaModo:'ninguna',medioPropina:'Efectivo',textoOriginal:job.message,esPremio:false,marcaCarta:job.store.split(':')[0],mpReference:job.receipt.reference,mpIngresoPendienteV1:true,...(job.gift?{regaloPilotoV1:job.gift,mpRegaloConfirmadoV1:{orderId:job.id,reference:job.receipt.reference,grossSubtotal:job.grossSubtotal}}:{})};
  return {...state,nextId:id+1,pedidos:[...state.pedidos,p]}
 }
-export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0}){
+export function createNativeFirebaseArrival({cloud,source,parseNative,folioNative,planPayment,model,loyalty,live=false,now=Date.now,readDeadline=p=>p,preparacionMpMs=0,splitStages=false,commitOnlyLock=false,deferAck=false}){
  if(!cloud||!source||!model||[parseNative,folioNative,planPayment,loyalty].some(x=>typeof x!=='function'))fail('configuracion_incompleta');
  // Re-read after any possible commit, including a network failure after write.
  const saveAndRead=async(ctx,base,state)=>{
   if(!ctx.vigente())fail('panel_no_disponible');
-  try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente}:{})})}
+  try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
   catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
-  return readDeadline(cloud.cargar(ctx.suc,ctx.password));
+  return readBase(ctx);
  };
- const preparedJobs=new WeakMap();
+ const preparedJobs=new WeakMap(),pendingAcks=new WeakMap();
+ const readBase=ctx=>readDeadline(cloud.cargar(ctx.suc,ctx.password,{reutilizarBloquesMP:true}));
  async function prepare(ctx,jobId){
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return null;
   // source.readVerified must be authenticated and return immutable server quote
@@ -58,21 +59,44 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   validateJob(job,ctx.suc);
   if(job.receipt.live!==live)fail("entorno_de_pago_no_coincide");
   if(job.id!==jobId)fail('pedido_no_coincide');
-  const token={};preparedJobs.set(token,{ctx,jobId,job});return token;
+  // Read and reserve the immutable request before blocking the operator.
+  if(!ctx.vigente())return null;
+  const base=await readBase(ctx);
+  if(!base.estado||!ctx.vigente())return null;
+  const existing=relevant(base.estado,job);
+  let reserved=false;
+  if(!existing&&typeof cloud.inspeccionar==='function'){
+   const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
+   if(claim?.id!==job.id||claim.estado!=='reservada'||!ctx.vigente())return null;
+   reserved=true;
+  }
+  let linked=false;
+  if(splitStages&&existing){
+   const r=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(existing.id)});
+   if(r?.id!==job.id||r.estado!=='aceptada'||String(r.pedido_interno)!==String(existing.id)||!ctx.vigente())return null;
+   linked=true;
+  }
+  const token={};preparedJobs.set(token,{ctx,jobId,job,base,reserved,linked});return token;
  }
  async function receive(ctx,jobId,prepared){
   if(!ctx?.vigente?.()||!branches[ctx.suc]||!uuid(jobId))return {state:'waiting'};
   const token=prepared||await prepare(ctx,jobId),entry=token&&preparedJobs.get(token);
   if(!entry||entry.ctx!==ctx||entry.jobId!==jobId||!ctx.vigente())return {state:'waiting'};
   preparedJobs.delete(token);const job=entry.job;
-  let base=await readDeadline(cloud.cargar(ctx.suc,ctx.password));
+  let base=entry.base;
+  if(typeof cloud.inspeccionar==='function'){
+   const actual=await readDeadline(cloud.inspeccionar(ctx.suc));
+   if(actual.revision!==base.revision||!ctx.vigente())return {state:'waiting'};
+  }else base=await readBase(ctx);
   if(!base.estado||!ctx.vigente())return {state:'waiting'};
   let p=relevant(base.estado,job);
   if(!p){
    // same existing claim protocol used by the native manual import (server-side
    // prevalidar and reservar), with durable token for retry after a disconnect.
-   const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
-   if(claim?.id!==job.id||claim.estado!=='reservada')return {state:'waiting'};
+   if(!entry.reserved){
+    const claim=await source.reserve({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken});
+    if(claim?.id!==job.id||claim.estado!=='reservada')return {state:'waiting'};
+   }
    for(let i=0;i<4&&!p;i++){
     const proposed=createOriginal(base.estado,job,{parseNative,folioNative,now});
     base=await saveAndRead(ctx,base,proposed);p=relevant(base.estado,job);
@@ -88,8 +112,11 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!p||recoverableQaGift(p,job))return {state:'waiting'};
   // The same order is initially unpaid. No kitchen or customer success before
   // the second, verified payment save and the original request acknowledgement.
-  const linked=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(p.id)});
-  if(linked?.id!==job.id||linked.estado!=='aceptada'||String(linked.pedido_interno)!==String(p.id))return {state:'waiting'};
+  if(splitStages&&!entry.linked)return {state:'staged',order:p,revision:base.revision,estado:base.estado};
+  if(!entry.linked){
+   const linked=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(p.id)});
+   if(linked?.id!==job.id||linked.estado!=='aceptada'||String(linked.pedido_interno)!==String(p.id))return {state:'waiting'};
+  }
   for(let i=0;i<4;i++){
    const applied=planPayment(base.estado.pedidos,job.receipt,{live:job.receipt.live});
    if(applied.state==='already_applied'){p=applied.p;break}
@@ -101,10 +128,18 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   }
   if(!p?.pagado||!model.ledger(p)?.some(e=>e.id===job.receipt.id))return {state:'waiting'};
   if(!ctx.vigente())return {state:'waiting'};
-  const confirmed=await source.ack({id:job.id,store:job.store,pedidoId:String(p.id),receiptId:job.receipt.id,revision:base.revision});
-  if(confirmed?.ok!==true||confirmed.id!==job.id||String(confirmed.pedidoId)!==String(p.id)||confirmed.receiptId!==job.receipt.id)return {state:'waiting'};
   const schedule=model.fromOrder(p);
-  return {state:schedule?'scheduled':'kitchen',order:p,revision:base.revision,estado:base.estado,firstAck:confirmed.firstAck===true,schedule};
+  const result={state:'saved',order:p,revision:base.revision,estado:base.estado,schedule};
+  pendingAcks.set(result,{ctx,args:{id:job.id,store:job.store,pedidoId:String(p.id),receiptId:job.receipt.id,revision:base.revision}});
+  return deferAck?result:acknowledge(ctx,result);
  }
- return {receive,prepare}
+ async function acknowledge(ctx,result){
+  const entry=pendingAcks.get(result);
+  if(!entry||entry.ctx!==ctx||(deferAck?ctx.ackVigente?.()!==true:!ctx.vigente()))return {state:'waiting'};
+  pendingAcks.delete(result);
+  const args=entry.args,confirmed=await readDeadline(source.ack(args));
+  if(confirmed?.ok!==true||confirmed.id!==args.id||String(confirmed.pedidoId)!==args.pedidoId||confirmed.receiptId!==args.receiptId)return {state:'waiting'};
+  return {...result,state:result.schedule?'scheduled':'kitchen',firstAck:confirmed.firstAck===true};
+ }
+ return {receive,prepare,acknowledge,commitOnlyLock}
 }

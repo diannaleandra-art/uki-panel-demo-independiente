@@ -48,9 +48,9 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!camposManifiesto(data)||data.branch!==branch)fail("FORMATO","Manifiesto remoto incorrecto");
    return {revision:data.rev,manifest:data};
  };
- async function cargar(sucursal,password,{signal,informa,reutilizarBloques=false}={}){
+ async function cargar(sucursal,password,{signal,informa,reutilizarBloques=false,reutilizarBloquesMP=false}={}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
-   const rapida=reutilizarBloques&&branch==='regimiento'&&typeof api.getDocFromCache==='function';
+   const rapida=(reutilizarBloquesMP||(reutilizarBloques&&branch==='regimiento'))&&typeof api.getDocFromCache==='function';
    const quedoVigente=()=>{
      if(signal?.aborted)fail('CARGA_CANCELADA','Se interrumpió la lectura de la nube.');
      if(rapida&&auth.currentUser?.uid!==uid)fail('LOGIN','La sesión Google cambió durante la lectura.');
@@ -117,7 +117,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const {revision,manifest}=validarManifest(snap.exists()?snap.data():null,branch);
    return {sucursal,revision,generacion:manifest?.generacion??null};
  }
- async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null}){
+ async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null,mpAntesCommit=null}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
@@ -150,16 +150,16 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(origen.revision!==revisionEsperada)
      fail("CONFLICTO","Otro equipo guardó cambios. Recarga antes de intentar guardar.");
    // Usa la última revisión realmente almacenada, no el borrador visible.
-   const proteger=controlGuardado?.activo?.()===true;
+   const proteger=controlGuardado?.activo?.({operacionMP:mpPreparacion})===true;
    let anterior=null,firmaPropuesta=null;
    if(proteger){
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
-     const base=await esperarMP(cargar(sucursal,password));
+     const base=await esperarMP(cargar(sucursal,password,{reutilizarBloquesMP:mpPreparacion}));
      if(base.revision!==revisionEsperada||!base.estado)fail('CONFLICTO','La caja cambió durante la comprobación');
      anterior=base.estado;
-     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal}));
+     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal,operacionMP:mpPreparacion}));
      if(checked?.ok!==true||JSON.stringify(estado)!==firmaPropuesta)fail('TRANSFERENCIA_PENDIENTE','No se confirmó el estado propuesto');
    }
    const salt=origen.manifest?origen.manifest.salt:codec.nuevaSal();
@@ -199,15 +199,19 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    // solicita aquí ni se vuelve a cobrar. No hacer llamadas externas dentro
    // de la transacción reintentable de Firestore.
    if(proteger){
-     if(controlGuardado.activo()!==true||JSON.stringify(estado)!==firmaPropuesta)
+     if(controlGuardado.activo({operacionMP:mpPreparacion})!==true||JSON.stringify(estado)!==firmaPropuesta)
        fail('TRANSFERENCIA_PENDIENTE','El pedido cambió durante el guardado');
-     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal}));
+     const checked=await esperarMP(controlGuardado.validar({anterior,nuevo:estado,sucursal,operacionMP:mpPreparacion}));
      if(checked?.ok!==true||JSON.stringify(estado)!==firmaPropuesta)
        fail('TRANSFERENCIA_PENDIENTE','No se pudo verificar el abono antes de confirmar la caja');
    }
    // Commit final de solo un documento. Firestore reintenta la transacción
    // y vuelve a leer la revisión, impidiendo perder modificaciones concurrentes.
    comprobarMP();
+   if(mpPreparacion&&typeof mpAntesCommit==="function"){
+     if(mpAntesCommit()!==true)fail("PENDIENTE","Recepción MP aplazada por un cambio local.");
+     comprobarMP();
+   }
    try{
      const committed=await api.runTransaction(db,async t=>{
        comprobarMP();
@@ -230,3 +234,4 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
  }
  return Object.freeze({cargar,guardar,inspeccionar});
 }
+
