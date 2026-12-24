@@ -26,7 +26,7 @@ function fixture(branch){
  });
  const manual={id:7,suc,marcaCarta:'uki',estado:'Pendiente',modalidad:'Retiro',medio:'Efectivo',pagado:true,subtotal:1000,envio:0,total:1000,productos:[{nombre:'Pedido anterior',cantidad:1,precioUnit:1000}],pagosProductos:[{medio:'Efectivo',monto:1000}]};
  const original={suc,nextId:8,pedidos:[manual],clientes:{},cajasDiarias:{},vista:'nuevo'};
- let state=structuredClone(original),revision=1,genN=1,locks=new Set(),draws=0,applies=0,transactions=0,uploads=0,safe=false,guard=true;
+ let state=structuredClone(original),revision=1,genN=1,locks=new Set(),draws=0,applies=0,transactions=0,uploads=0,fullReads=0,safe=false,guard=true;
  const draft={nota:'Roll sin cebollín',extras:['Soya']}, ctxKitchen={sucursal:suc,periodo:()=>true,esRomo:p=>p.marcaCarta==='romo',esTransferencia:p=>p.medio==='Transferencia'};
  const manifest='uki_operacion_v1/'+dbBranch,gen='a'.repeat(32);
  const db=new Map([[manifest,{branch:dbBranch,rev:1,schemaVersion:2,generacion:gen,salt:'x'.repeat(24),totalBloques:1,actualizadoPor:'qa'}],[manifest+'/bloques/'+gen+'_0000',{branch:dbBranch,generacion:gen,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(original)}]]);
@@ -34,8 +34,8 @@ function fixture(branch){
  let uploadGate=null,ackGate=null;const events=[],queued=[],pending=new Set(jobs.map(j=>j.id)),acks=[],projections=[];
  const api={doc:(_, ...p)=>p.join('/'),getDocFromServer:async k=>snap(k),getDocFromCache:async k=>snap(k),
   writeBatch:()=>{const writes=[];return{set:(k,v)=>writes.push([k,v]),commit:async()=>{uploads++;assert.equal(locks.size,0);if(uploadGate){events.push('upload-wait');await uploadGate.promise;uploadGate=null}for(const [k,v] of writes)db.set(k,v)}}},
-  runTransaction:async(_,fn)=>{transactions++;assert.ok(locks.has('uki-mp-recibiendo'));const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>writes.push([k,v])});for(const [k,v] of writes)db.set(k,v);return ret}};
- const cloud=crearSnapshotsUki({db,auth:{currentUser:{uid:'qa'}},api,blocks:{dividirEstado:s=>[s],reunirEstado:([s])=>s},codec:{nuevaSal:()=> 'x'.repeat(24),nuevaGeneracion:()=>String(genN++).padStart(32,'0'),derivarClave:async()=> 'key',cifrarBloque:async ({bloque})=>bloque,descifrarBloque:async ({registro})=>registro},controlGuardado:{activo:()=>true,validar:async({anterior,nuevo,sucursal,operacionMP})=>{assert.equal(operacionMP,true);await verifyNativeReceipts({anterior,nuevo,sucursal,model,verifyServerReceipt:async r=>({ok:true,...r})});return{ok:true}}}});
+  runTransaction:async(_,fn,options)=>{transactions++;assert.equal(options?.maxAttempts,1);assert.ok(locks.has('uki-mp-recibiendo'));const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>writes.push([k,v])});for(const [k,v] of writes)db.set(k,v);return ret}};
+ const cloud=crearSnapshotsUki({db,auth:{currentUser:{uid:'qa'}},api,blocks:{dividirEstado:s=>[s],reunirEstado:([s])=>{fullReads++;return s}},codec:{nuevaSal:()=> 'x'.repeat(24),nuevaGeneracion:()=>String(genN++).padStart(32,'0'),derivarClave:async()=> 'key',cifrarBloque:async ({bloque})=>bloque,descifrarBloque:async ({registro})=>registro},controlGuardado:{activo:()=>true,validar:async({anterior,nuevo,sucursal,operacionMP})=>{assert.equal(operacionMP,true);await verifyNativeReceipts({anterior,nuevo,sucursal,model,verifyServerReceipt:async r=>({ok:true,...r})});return{ok:true}}}});
  const gateway={heartbeat:async()=>({ok:true}),list:async()=>[...pending],readVerified:async({id})=>jobs.find(j=>j.id===id),reserve:async({id})=>({id,estado:'reservada'}),
   link:async({id,pedidoId})=>{assert.equal(locks.size,0);return{id,estado:'aceptada',pedido_interno:pedidoId}},
   ack:async({id,pedidoId,receiptId,revision:expected})=>{assert.equal(locks.size,0);assert.equal((await cloud.inspeccionar(suc)).revision,expected);assert.equal(state.pedidos.find(p=>p.id===Number(pedidoId)).pagado,true);acks.push(id);if(ackGate){events.push('ack-wait');await ackGate.promise;ackGate=null}pending.delete(id);return{ok:true,id,pedidoId,receiptId,firstAck:true}}};
@@ -43,7 +43,7 @@ function fixture(branch){
  const window={ukiQAGet:()=>({suc,estado:structuredClone(state)}),ukiPuedeRecibirMP:()=>guard,ukiPuedeRecargarRemoto:()=>safe,ukiCancelacionNubeLista:()=>true,ukiAplicarRemotoLimpio:async(data,vigente)=>{assert.ok(vigente());state=structuredClone(data);applies++;return true},ukiRenderRemotoLimpio:()=>draws++,ukiQAPublishSavedState:s=>projections.push(s)};
  const context={window,huellaOperativa,S:{vista:'nuevo'},auth:{currentUser:{uid:'qa'}},mpNativeEnabled:()=>true,mpNativeRunning:false,ocupado:false,recargaRemotaEnCurso:false,ukiCierrePendiente:false,ukiRegistrandoIntentoCierre:false,ukiMesaBranch:()=>branch,auto:{resumen:()=>({revision}),activar:({rev})=>{revision=rev}},cloud,mpNativeGateway:gateway,mpNativeWorker:worker,claveNube:()=> 'fake',dejarDeVigilar(){},vigilarRevisiones(){},actualizarBloqueo:()=>locks.clear(),ukiReferenciaConCarta:()=> 'QA',ukiTimbreProyeccionPedido:p=>state.clientes.qa?.movimientos.filter(m=>m.pedidoId===p.id).length??0,console:{warn(){}},navigator:{onLine:true},document:{hidden:false,getElementById:()=>null,querySelector:()=>null,body:{classList:{add:(...c)=>c.forEach(x=>locks.add(x)),remove:(...c)=>c.forEach(x=>locks.delete(x))}}},setTimeout:(fn,ms)=>ms===0?(queued.push(fn),null):setTimeout(fn,ms),clearTimeout,revision:1,sucursalCargada:suc};
  vm.createContext(context);vm.runInContext(source,context);
- return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads})};
+ return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads,fullReads})};
 }
 async function until(fn){for(let i=0;i<100;i++){if(fn())return;await tick()}assert.fail('fixture did not reach expected state')}
 for(const branch of ['arica','serena']){
@@ -58,7 +58,7 @@ for(const branch of ['arica','serena']){
   assert.equal(model.movementProjection(e.state().pedidos,e.suc,0).totals['Mercado Pago'],2500);
   e.draft.nota+=' + 1 salsa';ack.resolve();await until(()=>!e.context.mpNativeRunning);
   while(e.queued.length){e.queued.shift()();await until(()=>!e.context.mpNativeRunning)}
-  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);
+  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);assert.equal(e.stats().fullReads,8,"no relectura completa tras manifiesto inequívoco");
   assert.equal(e.state().pedidos.length,3);assert.deepEqual(e.state().pedidos[0],e.manual);
   const caja=model.movementProjection(e.state().pedidos,e.suc,0);assert.equal(caja.totals['Mercado Pago'],5500);assert.equal(caja.entries.length,2);
   if(branch==='serena'){assert.equal(caja.byBrand.uki['Mercado Pago'],2500);assert.equal(caja.byBrand.romo['Mercado Pago'],3000);}

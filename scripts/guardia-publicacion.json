@@ -149,8 +149,8 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "be4077d72596944d24147e3f067c9eb998a2a6b0",
-    "firebase/uki-sushi-local.html": "be6b91ceb20dcf58aef5c4207987d61041bd9cc4",
-    "firebase/uki-sushi-nube.js": "9e6cd11e8c6ffdd1a449516705bad70eca40fc0d",
+    "firebase/uki-sushi-local.html": "54f2d10d266a6ae6a64733f05444e3d2dedce15c",
+    "firebase/uki-sushi-nube.js": "e35662211bf757c2f22be74d5fa61ba450bab5a8",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
     "lib/uki-categorias-descuentos-v1.cjs": "a6c15901245156b69009511391c5ee9573333d85",
@@ -196,7 +196,7 @@
     "firebase/gift-contract.mjs": "7b779c19e7082b16f242a2b39652fe0968cb7874",
     "firebase/uki-mp-native-gateway.mjs": "db42d591e5c32ff696699566044aea809f509c3a",
     "firebase/uki-mp-native-payment-guard.mjs": "76151ee7bb8fb7320b0c3a8ddd386802c477c57f",
-    "firebase/uki-mp-native-arrival.mjs": "1de93d6f0366a82330ad9c1efbc850a352f6bb75",
+    "firebase/uki-mp-native-arrival.mjs": "e2261ace78b78fac2d7844094f89dc19c54ffa35",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "6f04b9dcfe8bf5b68340ea32f71504e8855e40fe",
     "tests/uki-mp-prioridad-20261223.test.cjs": "5e63e7e355f3ca153ccc7d9dc288475bcd54ab30",
@@ -204,7 +204,8 @@
     "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "9fc9ebcbb39c51b5e6ef46812dbf35673e9bfc8a",
     "tests/uki-precierre-mercadopago-20261223.test.mjs": "463094efeaf8cdd21eb6f5f1d47c88a1b26c6438",
     "tests/mercadopago-entrega-timbres-20261223.test.cjs": "91c7734bb43820ba55e79816318d7276ef1ff5fb",
-    "tests/uki-mp-cola-operativa-20261224.test.mjs": "b9ebdd70aadc9e5cf6dcab1c20c2d4b43e3caba4"
+    "tests/uki-mp-cola-operativa-20261224.test.mjs": "dbbc58acf4307d7d931041917334fd79f7939e86",
+    "tests/uki-mp-recuperacion-20261224.test.mjs": "dedfe857a7fd1f1b2494269c7fed6afc98f06b8f"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -243,6 +244,7 @@
     "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs",
     "tests/uki-precierre-mercadopago-20261223.test.mjs",
     "tests/mercadopago-entrega-timbres-20261223.test.cjs",
-    "tests/uki-mp-cola-operativa-20261224.test.mjs"
+    "tests/uki-mp-cola-operativa-20261224.test.mjs",
+    "tests/uki-mp-recuperacion-20261224.test.mjs"
   ]
 }

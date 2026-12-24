@@ -44,9 +44,22 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
  // Re-read after any possible commit, including a network failure after write.
  const saveAndRead=async(ctx,base,state)=>{
   if(!ctx.vigente())fail('panel_no_disponible');
-  try{await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
+  let confirmed;
+  try{confirmed=await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
   catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
+  // El protocolo cifrado confirma los lotes inmutables ANTES de publicar el
+  // manifiesto. Si el commit fue inequívoco y el servidor devuelve exactamente
+  // esa generación nueva, la propuesta es la foto publicada. No volver a
+  // descargar todo el historial cifrado bajo el bloqueo de caja.
+  if(commitOnlyLock&&confirmed?.revision===base.revision+1&&
+     /^[a-f0-9]{32}$/.test(confirmed.generacion||'')&&typeof cloud.inspeccionar==='function'){
+   const actual=await readDeadline(cloud.inspeccionar(ctx.suc));
+   if(!ctx.vigente())fail('panel_no_disponible');
+   if(actual.revision===confirmed.revision&&actual.generacion===confirmed.generacion)
+    return {estado:state,revision:actual.revision,generacion:actual.generacion};
+  }
+  // Resultado ambiguo o concurrente: conservar la lectura completa original.
   return readBase(ctx);
  };
  const preparedJobs=new WeakMap(),pendingAcks=new WeakMap();
@@ -112,7 +125,7 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!p||recoverableQaGift(p,job))return {state:'waiting'};
   // The same order is initially unpaid. No kitchen or customer success before
   // the second, verified payment save and the original request acknowledgement.
-  if(splitStages&&!entry.linked)return {state:'staged',order:p,revision:base.revision,estado:base.estado};
+  if(splitStages&&!entry.linked)return {state:'staged',order:p,revision:base.revision,estado:base.estado,generacion:base.generacion};
   if(!entry.linked){
    const linked=await source.link({branch:branches[ctx.suc],id:job.id,claimToken:job.claimToken,pedidoId:String(p.id)});
    if(linked?.id!==job.id||linked.estado!=='aceptada'||String(linked.pedido_interno)!==String(p.id))return {state:'waiting'};
@@ -129,7 +142,7 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!p?.pagado||!model.ledger(p)?.some(e=>e.id===job.receipt.id))return {state:'waiting'};
   if(!ctx.vigente())return {state:'waiting'};
   const schedule=model.fromOrder(p);
-  const result={state:'saved',order:p,revision:base.revision,estado:base.estado,schedule};
+  const result={state:'saved',order:p,revision:base.revision,estado:base.estado,generacion:base.generacion,schedule};
   pendingAcks.set(result,{ctx,args:{id:job.id,store:job.store,pedidoId:String(p.id),receiptId:job.receipt.id,revision:base.revision}});
   return deferAck?result:acknowledge(ctx,result);
  }
