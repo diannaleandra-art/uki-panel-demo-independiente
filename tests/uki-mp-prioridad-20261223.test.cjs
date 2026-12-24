@@ -10,5 +10,7 @@ test('only accredited native Mercado Pago pending delivery is prioritized, with 
  assert.deepEqual(rows.slice().sort((a,b)=>Number(qualifies(b))-Number(qualifies(a))).map(x=>x.id),[3,1,2,4,5,6]);
  assert.equal(JSON.stringify(rows),before);
  assert.match(html,/unificados\.sort\(\(a,b\)=>Number\(mpPagadoPorEntregar\(b\.p\)\)-Number\(mpPagadoPorEntregar\(a\.p\)\)\)/);
- assert.match(html,/Ya registrados\. No volver a cobrar ni ingresar/);
+ assert.match(html,/Mercado Pago · pagado · por entregar/);
+ assert.match(html,/Cobro registrado\. Acepta para enviar a cocina, sin cobrar otra vez/);
+ assert.doesNotMatch(html,/Ver pedidos pagados pendientes/);
 });

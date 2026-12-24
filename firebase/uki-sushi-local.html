@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.53</title>
+<title>Uki Sushi · Panel de locales v8.16.54</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.53 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.54 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -7400,7 +7400,7 @@ function vPedidos(){
   <section id="ukiMpBandejaVerificada" class="card" hidden aria-live="polite" style="border:2px solid #15803d;background:#f0fdf4"></section>
   ${mpAceptaciones.length?`<section class="card" style="border:2px solid #15803d;background:#f0fdf4"><h3>🔔 Pagados · por aceptar (${mpAceptaciones.length})</h3><p class="muted">Cobro registrado. Acepta para enviar a cocina, sin cobrar otra vez.</p>${mpAceptaciones.map(p=>`<div style="border-top:1px solid #b4d8bb;padding:10px 0"><b>${esc(ukiMarcaPedidoRomo(p)?'ROMO':'UKI')} · ${esc(p.cliente)} · ${fmt(p.total)}</b><p class="muted">${esc(p.codigoCarta)}</p>${p.mpAceptacionPendienteV1===true?' <button type="button" class="sm ok" onclick="ukiMpAceptarPagado('+Number(p.id)+')">Aceptar pedido pagado</button>':'<p class="muted" role="status">Confirmando aceptación en nube. No repetir.</p>'}</div>`).join('')}</section>`:''}
   ${pedidos.some(ukiMpIngresoEnVerificacion)?'<p class="card muted" role="status">Mercado Pago: verificando respaldo. No cobrar ni ingresar otro pedido.</p>':''}
-  ${mpPrioritarios.length?`<section class="card" style="border:2px solid #15803d;background:#f0fdf4"><b>🔔 ${mpPrioritarios.length} pedido(s) pagado(s) por Mercado Pago · por entregar</b><p class="muted">Ya registrados. No volver a cobrar ni ingresar.</p><button type="button" class="sm ok" onclick="ukiCambiarCategoriaPedidos('pendientes');requestAnimationFrame(()=>document.querySelector('.uki-mp-prioritario')?.scrollIntoView({block:'start',behavior:'smooth'}))">Ver pedidos pagados pendientes</button></section>`:''}
+  <!-- Los pedidos ya aceptados siguen en Pagados / Por entregar; solo los nuevos requieren aviso. -->
   ${mostrarPrioridad?`<section class="uki-urgentes-carta" aria-label="Solicitudes nuevas por confirmar">
     <div class="uki-urgentes-titulo">🔔 ${prioridadCarta.length+urgentesManuales.length} solicitud(es) por confirmar</div>
     <p class="uki-urgentes-subtitulo">Revisa el WhatsApp recibido y acepta o rechaza. No se suman a ventas, caja ni timbres hasta registrar el pedido.</p>
@@ -9690,6 +9690,18 @@ let mpNativeRunning=false;
 const mpNativeCursor={arica:null,serena:null};
 const mpNativeHeartbeat={arica:null,serena:null};
 const MP_CHECK_MS=5000,MP_HEARTBEAT_MAX_AGE_MS=60000;
+const mpConexionFallos={arica:null,serena:null};
+// Un intento inicial o un fallo aislado no es una desconexión confirmada.
+function mpEstadoReintento(branch,uid,ahora=Date.now()){
+ if(!uid)return 'inicia sesión con Google';
+ const previo=mpNativeHeartbeat[branch];
+ if(previo?.uid===uid&&ahora>=previo.at&&ahora-previo.at<=MP_HEARTBEAT_MAX_AGE_MS)
+  return 'recepción confirmada recientemente · verificando conexión';
+ const anterior=mpConexionFallos[branch];
+ const inicio=anterior?.uid===uid?anterior.at:previo?.uid===uid&&ahora>=previo.at?previo.at:ahora;
+ mpConexionFallos[branch]={uid,at:inicio};
+ return ahora-inicio>=30000?'reconectando automáticamente':'verificando conexión';
+}
 let mpResumeTimer=null;
 const mpRefrescoPendiente=new Set(),mpAvisosPendientes=new Set();
 function mpPresentarNuevos(branch){
@@ -9744,7 +9756,8 @@ function mpVigenciaConexion(){
  const el=document.getElementById('ukiEstadoMP');
  if(!el||!branch)return;
  if(navigator.onLine===false){mpMostrarConexion('sin conexión · reintento automático');return;}
- if(el.textContent.includes('recepción confirmada')&&(!h||h.uid!==auth.currentUser?.uid||Date.now()-h.at>MP_HEARTBEAT_MAX_AGE_MS))mpMostrarConexion('reconectando automáticamente');
+ if(el.textContent.includes('recepción confirmada')&&(!h||h.uid!==auth.currentUser?.uid||Date.now()-h.at>MP_HEARTBEAT_MAX_AGE_MS))
+  mpMostrarConexion(mpEstadoReintento(branch,auth.currentUser?.uid));
 }
 function mpMostrarConexion(texto){
  const el=document.getElementById('ukiEstadoMP');if(!el)return;
@@ -9781,10 +9794,11 @@ async function mpActualizarConexion(){
   if(!vigente())return;
   if(respuesta?.ok!==true)throw Error('Sin confirmación del servidor');
   mpNativeHeartbeat[branch]={at:Date.now(),revision:rev,uid};
-  mpMostrarConexion('recepción confirmada');
+  mpConexionFallos[branch]=null;
+  mpMostrarConexion('servidor conectado · recepción confirmada');
  }catch(e){if(vigente()){
   const m=String(e?.message||'');
-  mpMostrarConexion(/autorizad/i.test(m)?'cuenta Google sin autorización':/Nube no comprobada/i.test(m)?'respaldo no comprobado por servidor':'reconectando automáticamente');
+  mpMostrarConexion(/autorizad/i.test(m)?'cuenta Google sin autorización':/Nube no comprobada/i.test(m)?'respaldo no comprobado por servidor' :mpEstadoReintento(branch,uid));
  }}finally{mpHeartbeatEnCurso.delete(branch);}
 }
 window.ukiProcesarMPNative=async()=>{

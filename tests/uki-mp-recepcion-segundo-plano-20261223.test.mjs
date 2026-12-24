@@ -34,7 +34,7 @@ function entorno(branch='serena'){
    createElement:()=>({dataset:{},style:{},setAttribute(){}}),
    body:{classList:{add:(...a)=>a.forEach(x=>locks.add(x)),remove:x=>locks.delete(x)}}}
  };
- vm.createContext(c);vm.runInContext(source+'\nthis.compatible=mpSoloCambiosRecepcion;this.comprobar=mpActualizarConexion;this.heartbeats=mpNativeHeartbeat;',c);
+ vm.createContext(c);vm.runInContext(source+'\nthis.compatible=mpSoloCambiosRecepcion;this.comprobar=mpActualizarConexion;this.heartbeats=mpNativeHeartbeat;this.estadoReintento=mpEstadoReintento;this.vigencia=mpVigenciaConexion;',c);
  return {window,c,estado:()=>estado,draws:()=>draws,receives:()=>receives,locks,draft,setGuard:v=>guard=v,setSafe:v=>safe=v};
 }
 for(const branch of ['arica','serena'])test('recibe en formulario activo sin redibujar '+branch,async()=>{
@@ -121,4 +121,31 @@ test('guardado normal y recepción MP llevan su propio contexto de validación',
  assert.doesNotMatch(html,/\bmpNativeWriting\b/);
  assert.match(html,/validar:async\(\{anterior,nuevo,sucursal,operacionMP=false\}\)=>\{/);
  assert.match(html,/if\(operacionMP===true\)\{/);
+});
+
+for(const branch of ['arica','serena'])test('indicador '+branch+': inicio sin falsa desconexión, fallo breve y pérdida sostenida',async()=>{
+ const {c}=entorno(branch);
+ const t=100000;
+ assert.equal(c.estadoReintento(branch,'test',t),'verificando conexión');
+ assert.equal(c.estadoReintento(branch,'test',t+29000),'verificando conexión');
+ assert.equal(c.estadoReintento(branch,'test',t+30000),'reconectando automáticamente');
+ c.heartbeats[branch]={at:t+31000,uid:'test',revision:10};
+ assert.equal(c.estadoReintento(branch,'test',t+50000),'recepción confirmada recientemente · verificando conexión');
+ assert.equal(c.estadoReintento(branch,'test',t+92000),'reconectando automáticamente');
+ assert.equal(c.estadoReintento(branch,'otro',t+92000),'verificando conexión');
+ assert.equal(c.estadoReintento(branch,undefined,t+92000),'inicia sesión con Google');
+ const badge={textContent:'',hidden:false};c.S.suc='abierta';
+ c.document.getElementById=id=>id==='ukiEstadoMP'?badge:null;c.navigator={onLine:true};
+ c.heartbeats[branch]=null;
+ await c.comprobar();assert.equal(badge.textContent,'Mercado Pago: servidor conectado · recepción confirmada');
+ c.navigator.onLine=false;c.vigencia();
+ assert.equal(badge.textContent,'Mercado Pago: sin conexión · reintento automático');
+});
+test('los pagos ya aceptados no generan otra alerta; se conservan en filtros y los nuevos sí se presentan',()=>{
+ assert.doesNotMatch(html,/Ver pedidos pagados pendientes/);
+ assert.match(html,/Pagados · por aceptar/);
+ assert.match(html,/Aceptar pedido pagado/);
+ assert.match(html,/const visibles=todos.filter\(p=>ukiCoincideCategoriaPedido/);
+ assert.match(html,/Mercado Pago · pagado · por entregar/);
+ assert.match(html,/const mpPrioritarios=.*todos.filter\(mpPagadoPorEntregar\)/);
 });
