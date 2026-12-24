@@ -399,7 +399,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261223-adicional-manual-v7"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
-<script src="./uki-cocina-delivery.js?v=20261207-documentos-v2"></script>
+<script src="./uki-cocina-delivery.js?v=20261224-recepcion-mp-qa2"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
@@ -9419,11 +9419,11 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.49";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.49-flujo2";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261210-reconexion-caja";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=20261224-recepcion-mp-qa2";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
@@ -9627,7 +9627,7 @@ const mpNativeGateway=createReceiptGateway({
  inspect:store=>cloud.inspeccionar(store==='uki:arica'?'Uki Regimiento Arica':'Uki La Serena')
 });
 const mpNativeWorker=createNativeFirebaseArrival({
- cloud,readDeadline:p=>mpConPlazo(p,20000),source:mpNativeGateway,parseNative:extraerMensajeCartaUki,model:window.UkiNav24Operacion,
+ cloud,readDeadline:p=>mpConPlazo(p,20000),preparacionMpMs:30000,source:mpNativeGateway,parseNative:extraerMensajeCartaUki,model:window.UkiNav24Operacion,
  planPayment:planNativePayment,live:true,
  folioNative:state=>{const previo=S;try{S=state;return ukiTurnoFolioActual()}finally{S=previo}},
  loyalty:(state,p,ms)=>{const previo=S;try{
@@ -9784,7 +9784,14 @@ window.ukiProcesarMPNative=async()=>{
   // Always re-read the encrypted state. A failed/ambiguous request may have
   // saved a revision; simply never recreate the order or overwrite local edits.
   if(!vigente())return;
-  const data=await mpConPlazo(cloud.cargar(suc,password),20000);
+  // receive() ya releyó y verificó esta revisión, y el servidor aceptó el recibo.
+  // Reutilizar esa lectura solo si el manifiesto servidor confirma que sigue siendo la última.
+  let data;
+  if(result?.estado&&['kitchen','scheduled'].includes(result.state)&&Number.isSafeInteger(result.revision)){
+   const actual=await mpConPlazo(cloud.inspeccionar(suc),8000).catch(()=>null);
+   if(actual?.revision===result.revision&&/^[a-f0-9]{32}$/.test(actual.generacion||''))data={estado:result.estado,revision:result.revision};
+  }
+  if(!data)data=await mpConPlazo(cloud.cargar(suc,password),20000);
   if(!vigente()||!data.estado)return;
   if(data.revision>auto.resumen().revision){
    if(window.ukiPuedeRecargarRemoto?.()!==true&&!mpSoloCambiosRecepcion(local.estado,data.estado))return;
@@ -10003,7 +10010,7 @@ function actualizarBloqueo(){
  const estado=auto.resumen();
  const permitir=UKI_OPERACION_HABILITADA&&estado.activo&&!estado.bloqueado&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre;
  const haySucursal=!!window.ukiQAGet?.()?.suc;
- document.body.classList.toggle("uki-operativo-bloqueado",haySucursal&&!permitir);
+ document.body.classList.toggle("uki-operativo-bloqueado",haySucursal&&(!permitir||document.body.classList.contains("uki-mp-recibiendo")));
  actualizarPresentacionNube();
 }
 // Cancelación solo al estar completamente sincronizado: ni pendiente ni guardando.
