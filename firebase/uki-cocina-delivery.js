@@ -39,7 +39,8 @@
      !Array.isArray(p.productos)||!p.productos.some(x=>x?.nombre))return [];
   const documentos=[];
   const carril=vista(p,ctx);
-  if(carril==='cocina')documentos.push('cocina');
+  const precomandaConfirmada=!!p.mpReference&&p.mpPrecomandaConfirmadaV1===p.mpReference&&!!p.mpAceptadoEnV1;
+  if(carril==='cocina'&&!precomandaConfirmada)documentos.push('cocina');
   if(p.pagado===true)documentos.push('cuenta');
   if(carril==='delivery'&&['asignado','en_camino'].includes(estado(p))&&String(p[CAMPO]?.repartidor||'').trim())
    documentos.push('repartidor');

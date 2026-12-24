@@ -32,14 +32,14 @@ test('Por aceptar appears inside Pedidos por estado and does not duplicate accep
 test('waiting acceptance is visible once in Todos, Por aceptar or Pagados; never in Por entregar',()=>{
  const source=html.match(/function ukiMpAceptacionesEnCategoria\(categoria,aceptaciones\)\{[^}]+\}/)[0];
  const ficha=html.match(/function ukiMpAceptacionesFicha\(p\)\{[^\n]*\n[^\n]+\n\}/)[0];
- const {select,render}=new Function('esc','fmt','ukiMarcaPedidoRomo',source+ficha+'return {select:ukiMpAceptacionesEnCategoria,render:ukiMpAceptacionesFicha};')(s=>String(s).replace(/</g,'&lt;'),n=>'$'+n,p=>p.romo);
+ const {select,render}=new Function('esc','fmt','ukiMarcaPedidoRomo','ukiMpPrecomandaLocalHTML',source+ficha+'return {select:ukiMpAceptacionesEnCategoria,render:ukiMpAceptacionesFicha};')(s=>String(s).replace(/</g,'&lt;'),n=>'$'+n,p=>p.romo,()=>'<details>Detalle verificado</details>');
  const pending={id:10,romo:true,cliente:'<Cliente>',total:500,codigoCarta:'QA',mpAceptacionPendienteV1:true};
  const confirming={...pending,id:11,mpAceptacionPendienteV1:false};
  const rows=[pending,confirming],before=JSON.stringify(rows);
  for(const k of ['todos','mp-por-aceptar','pagados'])assert.deepEqual(select(k,rows),rows);
  for(const k of ['pendientes','sin-pago','entregados','por-confirmar','cancelados','nav24'])assert.deepEqual(select(k,rows),[]);
  const card=render(pending);assert.match(card,/ROMO · &lt;Cliente>/);assert.match(card,/\$500/);
- assert.match(card,/Pago confirmado/);assert.match(card,/ukiMpAceptarPagado\(10\)/);
+ assert.match(card,/Pago confirmado/);assert.match(card,/Detalle verificado/);assert.match(card,/ukiMpAceptarPagado\(10\)/);
  assert.doesNotMatch(render(confirming),/onclick=/);assert.match(render(confirming),/Confirmando aceptación en nube/);
  assert.equal(JSON.stringify(rows),before);
 });

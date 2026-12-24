@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.59</title>
+<title>Uki Sushi · Panel de locales v8.16.60</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -9,6 +9,8 @@
 <style>
 :root{--bg:#fffaf5;--card:#ffffff;--ink:#2b2118;--muted:#8a6f5a;--accent:#f57c00;--accent-dark:#d96a00;--ok:#e65100;--line:#f1e3d6;color-scheme:light}
 *{box-sizing:border-box}
+html{background:#fffaf5;min-height:100%}
+body{min-height:100vh}
 body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
 header{background:linear-gradient(135deg,#ff9800,#f57c00);color:#fff;box-shadow:0 2px 8px rgba(245,124,0,.25);padding:env(safe-area-inset-top,0px) 16px 12px;position:sticky;top:0;z-index:5}
 header h1{margin:10px 0 2px;font-size:18px}
@@ -399,7 +401,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-estado-guardado-pedido.js?v=20261127-guardado-visible-v1" defer></script>
 <script src="./uki-retiro-rapido.js?v=20261223-adicional-manual-v7"></script>
 <script src="./uki-impresion-cocina.js?v=20261207-documentos-v2"></script>
-<script src="./uki-cocina-delivery.js?v=20261224-aceptacion-qa53"></script>
+<script src="./uki-cocina-delivery.js?v=20261224-precomanda-v60"></script>
 <script src="./uki-regalos-cocina-v1.js?v=20261223-mp-v1"></script>
 <script src="./uki-regalos-cuenta-panel-v1.js?v=20261216-reglas-regalos-v2"></script>
 <script src="./uki-continuidad-operativa.js?v=20261215-vista-movil-v2"></script>
@@ -462,7 +464,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.59 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.60 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1153,14 +1155,15 @@ let ukiRetiroFocoPendiente=null;
 function ukiCapturarVistaAntesRender(){
  const app=$('app');
  if(!app||S.vista!==ukiUltimaVistaRender||S.suc!==ukiUltimaSucursalRender)return null;
- const abiertas=new Map(),campos=new Map();
+ const abiertas=new Map(),campos=new Map(),precomandas=new Map();
+ for(const campo of app.querySelectorAll('input[id^="ukiMpPrecomandaLista"]'))precomandas.set(campo.id,campo.checked);
  for(const d of app.querySelectorAll('details'))abiertas.set(ukiClaveVentanaDetalle(d,app),d.open);
  for(const el of app.querySelectorAll('[id^="motivoCancelacion"],[id^="detalleCancelacion"],[id^="cobroCancelacion"],[id^="respCancelacion"]'))
   campos.set(el.id,el.value);
  const focus=document.activeElement,focusId=focus&&app.contains(focus)?focus.id:null;
  let seleccion=null;
  try{if(focusId&&typeof focus.selectionStart==='number')seleccion=[focus.selectionStart,focus.selectionEnd];}catch{}
- return {abiertas,campos,focusId,seleccion,scrollY:window.scrollY};
+ return {abiertas,campos,precomandas,focusId,seleccion,scrollY:window.scrollY};
 }
 function ukiRestaurarVistaTrasRender(vista){
  if(!vista)return;
@@ -1173,6 +1176,7 @@ function ukiRestaurarVistaTrasRender(vista){
   const campo=document.getElementById(id);
   if(campo&&app.contains(campo))campo.value=valor;
  }
+ for(const [id,checked] of vista.precomandas||[]){const campo=document.getElementById(id);if(campo&&app.contains(campo))campo.checked=checked;}
  if(vista.focusId){
   const campo=document.getElementById(vista.focusId);
   if(!campo&&/^rr(?:Importe|Extra)\d/.test(vista.focusId))ukiRetiroFocoPendiente={id:vista.focusId,suc:S.suc};
@@ -6689,8 +6693,11 @@ async function ukiMpAceptarPagado(id){
  if(p?.mpAceptacionPendienteV1!==true||!ukiMpReciboLocalValido(p)||window.ukiCancelacionNubeLista?.()!==true)return aviso('Espera la confirmación de caja. No cobres de nuevo.');
  const clave=ukiMpOperacionClave(p);if(ukiMpOperacionesEnCurso.has(clave))return;
  ukiMpOperacionesEnCurso.add(clave);ukiMpAceptandoAhora.add(clave);const fecha=new Date().toISOString();
+ // Confirmación física de comanda: se guarda junto con la aceptación, no con el cobro.
+ const preimpresa=typeof document!=='undefined'&&document.getElementById('ukiMpPrecomandaLista'+p.id)?.checked===true&&!!ukiMpPrecomandaLocal(p);
+ if(preimpresa)p.mpPrecomandaConfirmadaV1=p.mpReference;
  p.mpAceptacionPendienteV1=false;p.mpAceptadoEnV1=fecha;p.mpAceptadoPorV1=ukiTimbreResponsableActual();
- const ok=await ukiMpConfirmarRespaldo(p,x=>x?.mpAceptacionPendienteV1===false&&x.mpAceptadoEnV1===fecha&&ukiMpReciboLocalValido(x),'✓ Pedido aceptado. Ya estaba pagado; no se registró otro cobro.');
+ const ok=await ukiMpConfirmarRespaldo(p,x=>x?.mpAceptacionPendienteV1===false&&x.mpAceptadoEnV1===fecha&&ukiMpReciboLocalValido(x)&&(!preimpresa||x.mpPrecomandaConfirmadaV1===p.mpReference),'✓ Pedido aceptado. Ya estaba pagado; no se registró otro cobro.');
  ukiMpAceptandoAhora.delete(clave);
  // No deshacer una aceptación posiblemente confirmada en nube. La vista se mantiene
  // bloqueada para cocina hasta que la revisión confirmada contenga exactamente esta aceptación.
@@ -6720,8 +6727,47 @@ function ukiMpSolicitudEnRecepcion(r,pedidos){
 function ukiMpAceptacionesEnCategoria(categoria,aceptaciones){
  return ['todos','mp-por-aceptar','pagados'].includes(categoria)?aceptaciones:[];
 }
+
+// Comanda anticipada de solo lectura: no registra otro pedido, cobro ni timbre.
+function ukiMpPrecomandaDatos(mensaje,codigo,cliente,bruto,envio,total,modalidad,marca){
+ if(typeof mensaje!=='string'||mensaje.length>12000||!/^[A-Za-z0-9-]{1,60}$/.test(codigo||'')||!Number.isSafeInteger(total)||total<=0)return null;
+ const d=extraerMensajeCartaUki(mensaje);
+ if(d.codigoCarta!==codigo||d.cliente!==cliente||d.pago!=='Mercado Pago'||d.productos!==bruto||Number(d.delivery||0)!==envio||d.total!=null&&d.total!==total||d.modalidad!==modalidad||!d.lineasCocina?.length)return null;
+ const limpia=x=>String(x).replace(/\*/g,'').replace(/\s*\$\s*\d[\d.,]*/g,'').trim();
+ const lineas=d.lineasCocina.map(limpia).filter(Boolean);
+ const beneficios=mensaje.split(/\r?\n/).filter(x=>/^🎁\s|^Solicito 5 korokes/i.test(x.trim())).map(limpia);
+ return lineas.length?{codigo,cliente,modalidad,marca,lineas,beneficios}:null;
+}
+function ukiMpPrecomandaServidor(job,n,suc){
+ const r=job?.receipt,allowed=suc==='Uki Regimiento Arica'?['uki:arica']:suc==='Uki La Serena'?['uki:serena','romo:serena']:[];
+ if(!job||!n||!allowed.includes(job.store)||job.store!==n.store||job.id!==n.id||job.code!==n.code||job.customer!==n.customer||job.total!==n.amount||!r||r.orderId!==job.id||r.store!==job.store||r.live!==true||r.kind!=='completo'||r.source!=='mp-server-confirmed'||r.method!=='Mercado Pago'||r.amount!==job.total||job.special==='reservation'||job.giftRequiresManual===true)return null;
+ if(!Number.isSafeInteger(job.subtotal)||!Number.isSafeInteger(job.delivery)||job.delivery<0||job.subtotal+job.delivery!==job.total)return null;
+ return ukiMpPrecomandaDatos(job.message,job.code,job.customer,job.grossSubtotal??job.subtotal,job.delivery,job.total,job.mode,job.store==='romo:serena'?'ROMO':'UKI');
+}
+function ukiMpPrecomandaLocal(p){
+ if(!p||p.suc!==S.suc||!ukiMpEsperaAceptacion(p)||!ukiMpReciboLocalValido(p))return null;
+ const bruto=(p.productos||[]).reduce((a,x)=>a+Number(x.cantidad)*Number(x.precioUnit),0);
+ return ukiMpPrecomandaDatos(p.textoOriginal,p.codigoCarta,p.cliente,bruto,p.envio||0,p.total,p.modalidad,ukiMarcaPedidoRomo(p)?'ROMO':'UKI');
+}
+function ukiMpPrecomandaTexto(d){
+ return ['PAGO CONFIRMADO · NO COBRAR','PRECOMANDA · '+d.marca,'Código único: '+d.codigo,'Cliente: '+d.cliente,'Modalidad: '+d.modalidad,'','PREPARACIÓN',...d.lineas,...(d.beneficios.length?['','BENEFICIOS: verificar antes de preparar',...d.beneficios]:[]),'','Si ya existe una comanda de este código, NO preparar otra vez.'].join('\n');
+}
+function ukiMpImprimirPrecomanda(d){
+ if(!d||!window.confirm('¿Imprimir la comanda '+d.codigo+'? Verifica que cocina no tenga ya este código. No se registrará otro cobro.'))return;
+ ukiImprimirDocumentoPedido('COMANDA DE COCINA',ukiMpPrecomandaTexto(d));
+}
+function ukiMpPrecomandaLocalImprimir(id){
+ const d=ukiMpPrecomandaLocal((S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc));
+ if(!d)return aviso('El detalle verificado ya no está disponible aquí. Revisa el pedido original.');
+ ukiMpImprimirPrecomanda(d);
+}
+function ukiMpPrecomandaLocalHTML(p){
+ const d=ukiMpPrecomandaLocal(p);
+ if(!d)return '';
+ return '<details data-uki-mp-consulta open><summary><b>Detalle del pedido</b></summary><p class="muted">'+esc(d.modalidad)+'</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">'+esc(d.lineas.join('\n'))+'</pre><button class="sm uki-mp-precomanda" type="button" onclick="ukiMpPrecomandaLocalImprimir('+Number(p.id)+')">🖨️ Imprimir comanda</button><label style="display:block;margin-top:8px"><input type="checkbox" id="ukiMpPrecomandaLista'+Number(p.id)+'"> Ya entregué esta comanda a cocina (no imprimir otra)</label></details>';
+}
 function ukiMpAceptacionesFicha(p){
- return `<div class="uki-mp-aceptacion" style="border:1px solid #b4d8bb;border-radius:12px;background:#f0fdf4;padding:12px;margin:8px 0" data-uki-mp-aceptacion="${Number(p.id)}"><div class="row"><b>${esc(ukiMarcaPedidoRomo(p)?'ROMO':'UKI')} · ${esc(p.cliente)}</b><b>${fmt(p.total)}</b></div><p style="color:#166534;font-weight:700;margin:6px 0">✓ Pago confirmado</p><p class="muted">${esc(p.codigoCarta)} · Esperando aceptación del local</p>${p.mpAceptacionPendienteV1===true?' <button type="button" class="sm ok" onclick="ukiMpAceptarPagado('+Number(p.id)+')">Aceptar pedido pagado</button>':'<p class="muted" role="status">Confirmando aceptación en nube. No repetir.</p>'}</div>`;
+ return `<div class="uki-mp-aceptacion" style="border:1px solid #b4d8bb;border-radius:12px;background:#f0fdf4;padding:12px;margin:8px 0" data-uki-mp-aceptacion="${Number(p.id)}"><div class="row"><b>${esc(ukiMarcaPedidoRomo(p)?'ROMO':'UKI')} · ${esc(p.cliente)}</b><b>${fmt(p.total)}</b></div><p style="color:#166534;font-weight:700;margin:6px 0">✓ Pago confirmado</p><p class="muted">${esc(p.codigoCarta)} · Esperando aceptación del local</p>${p.mpAceptacionPendienteV1===true?ukiMpPrecomandaLocalHTML(p):""}${p.mpAceptacionPendienteV1===true?' <button type="button" class="sm ok" onclick="ukiMpAceptarPagado('+Number(p.id)+')">Aceptar pedido pagado</button>':'<p class="muted" role="status">Confirmando aceptación en nube. No repetir.</p>'}</div>`;
 }
 function ukiCambiarCategoriaPedidos(categoria){
  if(!UKI_CATEGORIAS_PEDIDOS.some(x=>x[0]===categoria))return;
@@ -9392,7 +9438,7 @@ window.ukiPuedeRecibirMP=()=>!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&
 window.ukiPuedeRecargarRemoto=()=>{
  const app=$("app"),focus=document.activeElement;
  const vistaSoloConsulta=["inicio","pedidos"].includes(S.vista)||(S.vista==="caja"&&["resumen","historial"].includes(cajaTab));
- return vistaSoloConsulta&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&!S.confirmCierre&&!S.busy&&!cancelacionGuardando&&
+ return !document.hidden&&vistaSoloConsulta&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&!S.confirmCierre&&!S.busy&&!cancelacionGuardando&&
   !D.editando&&!ukiSolicitudWhatsAppActiva&&!ukiCartaRemotaActiva&&
   !window.ukiCartaFormularioActivo?.()&&
   !(app?.contains(focus)&&focus?.matches?.("input,textarea,select,[contenteditable=true]"))&&
@@ -9703,7 +9749,7 @@ function mpNavegacionConsulta(e){
  return !!boton&&['inicio','pedidos'].includes(boton.dataset.ukiNav)&&
   ['inicio','pedidos'].includes(S.vista)&&window.ukiPuedeRecargarRemoto?.()===true;
 }
-const mpBorradorSeguro='details[data-uki-mp-consulta] > summary,.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
+const mpBorradorSeguro='.uki-mp-precomanda,details[data-uki-mp-consulta] > summary,.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
 document.addEventListener('click',e=>{
  if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')&&!e.target.closest(mpBorradorSeguro)&&!mpNavegacionConsulta(e)){
   e.preventDefault();e.stopImmediatePropagation();
@@ -9960,6 +10006,32 @@ window.ukiProcesarMPNative=async()=>{
 // Bandeja de lectura independiente: no clonar ni cifrar el historial de caja para mostrar un aviso.
 const MP_INBOX_MS=2500;
 let mpInboxRunning=false,mpInboxKey='',mpInboxData=[],mpInboxLastStart=-Infinity,mpInboxEmpty=null;
+// Lectura independiente: no espera la carga ni bloquea el guardado de caja.
+const mpInboxDetalles=new Map(),mpInboxDetalleEnCurso=new Map(),mpInboxDetalleUltimoIntento=new Map();
+function mpInboxDetalleActual(n){
+ const d=mpInboxDetalles.get(n.id);
+ return d?.key===mpInboxKey&&d?.codigo===n.code?d.datos:null;
+}
+async function mpInboxLeerDetalle(n,key,branch){
+ if(mpInboxDetalleActual(n)||mpInboxDetalleEnCurso.has(n.id))return;
+ const token={};mpInboxDetalleEnCurso.set(n.id,token);mpInboxDetalleUltimoIntento.set(n.id,Date.now());
+ try{
+  const job=await mpConPlazo(mpNativeGateway.readVerified({branch,id:n.id}),8000);
+  if(mpInboxKey!==key||auth.currentUser?.uid+':'+ukiMesaBranch()!==key||!mpInboxData.some(x=>x.id===n.id&&x.code===n.code))return;
+  const d=ukiMpPrecomandaServidor(job,n,S.suc);
+  if(!d)return;
+  mpInboxDetalles.set(n.id,{key,codigo:n.code,datos:d});mpInboxPaint();
+ }catch{}finally{if(mpInboxDetalleEnCurso.get(n.id)===token)mpInboxDetalleEnCurso.delete(n.id)}
+}
+function mpInboxImprimirDetalle(id){
+ const key=auth.currentUser?.uid+':'+ukiMesaBranch();
+ const n=mpInboxData.find(x=>x.id===id);
+ if(!n||mpInboxKey!==key||(S.pedidos||[]).some(p=>p.cartaSolicitudRemotaId===id&&p.pagado===true))return aviso('Revisa este código en el pedido registrado.');
+ const d=mpInboxDetalleActual(n);
+ if(!d)return aviso('Esperando el detalle verificado. No ingreses otro pedido.');
+ ukiMpImprimirPrecomanda(d);
+}
+
 function mpInboxOmit(){
  return (S.pedidos||[]).filter(p=>p.suc===S.suc&&p.pagado===true&&p.mpAceptacionPendienteV1===true).map(p=>p.cartaSolicitudRemotaId).filter(Boolean).slice(-500);
 }
@@ -9973,6 +10045,7 @@ window.ukiMpSolicitudVerificada=id=>{
  return !!uid&&!!branch&&mpInboxKey===uid+':'+branch&&mpInboxData.some(n=>n.id===id);
 };
 function mpInboxPaint(){
+ if(document.hidden)return; // Evitar trabajo visual con el iPhone en segundo plano.
  const badge=document.getElementById('ukiMpAvisoVerificados'),box=document.getElementById('ukiMpBandejaVerificada');
  if(!badge&&!box)return;
  const branch=ukiMesaBranch(),uid=auth.currentUser?.uid,key=uid+':'+branch;
@@ -9981,13 +10054,21 @@ function mpInboxPaint(){
  const notices=uid&&branch&&mpInboxKey===key?mpInboxData.filter(n=>!localPaid.has(n.id)):[];
  const count=orders.filter(p=>p.mpAceptacionPendienteV1===true&&p.pagado===true&&p.estado==='Pendiente').length+notices.length;
  if(badge){badge.hidden=!count;const label=count?'🔔 '+count+' pedido(s) pagado(s) por revisar':'';if(badge.textContent!==label)badge.textContent=label;}
- if(box){box.hidden=!notices.length;const diag=mpDiagnostico[branch];const motivo=diag?.uid===uid&&notices.some(n=>n.id===diag.target)?diag.msg:'';const firma=JSON.stringify([notices,motivo]);if(box.dataset.firma!==firma){box.dataset.firma=firma;box.replaceChildren();const h=document.createElement('strong');h.textContent='✓ Pago confirmado · guardado en caja pendiente';box.append(h);for(const n of notices){const p=document.createElement('p');p.textContent=(n.store==='romo:serena'?'ROMO':'UKI')+' · '+n.customer+' · '+fmt(n.amount)+' · '+n.code+' · No cobrar';box.append(p)}if(motivo){const p=document.createElement('small');p.textContent=motivo;box.append(p)}}}
+ if(box){box.hidden=!notices.length;const diag=mpDiagnostico[branch];const motivo=diag?.uid===uid&&notices.some(n=>n.id===diag.target)?diag.msg:'';const firma=JSON.stringify([notices,motivo,notices.map(mpInboxDetalleActual)]);if(box.dataset.firma!==firma){box.dataset.firma=firma;box.replaceChildren();const h=document.createElement('strong');h.textContent='✓ Pago confirmado · guardado en caja pendiente';box.append(h);for(const n of notices){const p=document.createElement('p');p.textContent=(n.store==='romo:serena'?'ROMO':'UKI')+' · '+n.customer+' · '+fmt(n.amount)+' · '+n.code+' · No cobrar';box.append(p);
+ const d=mpInboxDetalleActual(n);
+ if(d){
+  const det=document.createElement('details');det.open=true;det.dataset.ukiMpConsulta='';
+  const summary=document.createElement('summary');summary.textContent='Detalle del pedido · '+d.modalidad;
+  const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit';pre.textContent=d.lineas.join('\n');
+  const btn=document.createElement('button');btn.type='button';btn.className='sm uki-mp-precomanda';btn.textContent='🖨️ Imprimir comanda';btn.onclick=()=>mpInboxImprimirDetalle(n.id);
+  det.append(summary,pre,btn);box.append(det);
+ }else{const hint=document.createElement('small');hint.textContent='Buscando detalle verificado…';box.append(hint)}}if(motivo){const p=document.createElement('small');p.textContent=motivo;box.append(p)}}}
 }
 async function mpInboxPoll(){
  if(!mpNativeGateway.notices)return;
  const branch=ukiMesaBranch(),uid=auth.currentUser?.uid;
  const key=uid&&branch?uid+':'+branch:'';
- if(mpInboxKey!==key){mpInboxKey=key;mpInboxData=[];mpInboxEmpty=null;mpInboxLastStart=-Infinity;mpInboxPaint();}
+ if(mpInboxKey!==key){mpInboxKey=key;mpInboxData=[];mpInboxDetalles.clear();mpInboxDetalleEnCurso.clear();mpInboxDetalleUltimoIntento.clear();mpInboxEmpty=null;mpInboxLastStart=-Infinity;mpInboxPaint();}
  if(!key||mpInboxRunning||!mpNativeEnabled()||!mpNativeGateway.notices||navigator.onLine===false||Date.now()-mpInboxLastStart<MP_INBOX_MS)return;
  mpInboxRunning=true;mpInboxLastStart=Date.now();
  try{
@@ -9998,7 +10079,11 @@ async function mpInboxPoll(){
  const allowed=branch==='arica'?['uki:arica']:['uki:serena','romo:serena'];
  const previous=new Set(mpInboxData.map(n=>n.id));
  mpInboxData=[...new Map(notices.filter(n=>n&&allowed.includes(n.store)&&typeof n.id==='string'&&Number.isSafeInteger(n.amount)&&n.amount>0&&typeof n.code==='string'&&typeof n.customer==='string').map(n=>[n.id,n])).values()];
+ for(const id of mpInboxDetalles.keys())if(!mpInboxData.some(n=>n.id===id))mpInboxDetalles.delete(id);
  mpInboxPaint();
+ for(const id of mpInboxDetalleUltimoIntento.keys())if(!mpInboxData.some(n=>n.id===id))mpInboxDetalleUltimoIntento.delete(id);
+ const detallePendiente=mpInboxDetalleEnCurso.size===0&&mpInboxData.find(n=>!mpInboxDetalleActual(n)&&Date.now()-(mpInboxDetalleUltimoIntento.get(n.id)??-Infinity)>=10000);
+ if(detallePendiente)void mpInboxLeerDetalle(detallePendiente,key,branch);
  if(mpInboxData.some(n=>!previous.has(n.id))){
    // Remove the duplicated ordinary request immediately when the view is
    // safe; no forced navigation or redraw while editing another order.
