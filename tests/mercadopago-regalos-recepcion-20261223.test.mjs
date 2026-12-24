@@ -42,8 +42,12 @@ test('automatic worker polls and resumes without requiring heartbeat success',()
  assert.match(html,/await mpConPlazo\(mpNativeGateway\.heartbeat\(branch,rev,manifest\.generacion\),20000\)/);
  assert.doesNotMatch(worker,/ready\?\.ready|ready\.enabled/);
  assert.match(worker,/await mpConPlazo\(mpNativeGateway\.list\(branch\),22000\)/);
- assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+8000/);
- for(const event of ['online','focus'])assert.ok(html.includes("window.addEventListener('"+event+"',()=>void window.ukiProcesarMPNative?.());"));
+ assert.match(html,/MP_CHECK_MS=5000/);
+ assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+MP_CHECK_MS/);
+ for(const event of ['online','focus','pageshow'])assert.ok(html.includes("window.addEventListener('"+event+"',mpRetomarRecepcion);"));
+ assert.match(html,/await retomarCajaTrasConexion\(\);\}catch[\s\S]*?void window.ukiProcesarMPNative\?\.\(\)/);
+ assert.match(html,/MP_HEARTBEAT_MAX_AGE_MS=60000/);
+ assert.match(worker,/if\(continuarCola&&auth.currentUser\?\.uid===uid/);
 });
 
 test('post-payment WhatsApp notice cannot be imported or saved as a new sale',()=>{
