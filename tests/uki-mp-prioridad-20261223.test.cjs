@@ -14,3 +14,32 @@ test('only accredited native Mercado Pago pending delivery is prioritized, with 
  assert.match(html,/Cobro registrado\. Acepta para enviar a cocina, sin cobrar otra vez/);
  assert.doesNotMatch(html,/Ver pedidos pagados pendientes/);
 });
+test('Por aceptar appears inside Pedidos por estado and does not duplicate accepted cards',()=>{
+ const body=html.slice(html.indexOf('const UKI_CATEGORIAS_PEDIDOS='));
+ const start=body.indexOf('>Pedidos por estado</h2>'),end=body.indexOf('uki-contador-pedidos',start);
+ assert.ok(start>0&&end>start);
+ const panel=body.slice(start,end);
+ assert.match(panel,/mpAceptacionesVisibles\.map\(ukiMpAceptacionesFicha\)/);
+ assert.match(panel,/id="ukiMpBandejaVerificada"/);
+ assert.equal((html.match(/id="ukiMpBandejaVerificada"/g)||[]).length,1);
+ assert.match(body,/\["mp-por-aceptar","Por aceptar"\]/);
+ assert.match(body,/if\(categoria==="por-confirmar"\|\|categoria==="mp-por-aceptar"\)return false/);
+ assert.match(body,/if\(ukiMpIngresoEnVerificacion\(p\)\|\|ukiMpEsperaAceptacion\(p\)\)return false/);
+ assert.match(body,/const mpAceptaciones=pedidos\.filter\(p=>ukiMpEsperaAceptacion\(p\)&&ukiMpReciboLocalValido\(p\)/);
+ assert.match(body,/cuentaRomo\(id\)\+cuentaMpAceptaciones\(id\)/);
+ assert.match(body,/!unificados.length&&!mpAceptacionesVisibles.length/);
+});
+test('waiting acceptance is visible once in Todos, Por aceptar or Pagados; never in Por entregar',()=>{
+ const source=html.match(/function ukiMpAceptacionesEnCategoria\(categoria,aceptaciones\)\{[^}]+\}/)[0];
+ const ficha=html.match(/function ukiMpAceptacionesFicha\(p\)\{[^\n]*\n[^\n]+\n\}/)[0];
+ const {select,render}=new Function('esc','fmt','ukiMarcaPedidoRomo',source+ficha+'return {select:ukiMpAceptacionesEnCategoria,render:ukiMpAceptacionesFicha};')(s=>String(s).replace(/</g,'&lt;'),n=>'$'+n,p=>p.romo);
+ const pending={id:10,romo:true,cliente:'<Cliente>',total:500,codigoCarta:'QA',mpAceptacionPendienteV1:true};
+ const confirming={...pending,id:11,mpAceptacionPendienteV1:false};
+ const rows=[pending,confirming],before=JSON.stringify(rows);
+ for(const k of ['todos','mp-por-aceptar','pagados'])assert.deepEqual(select(k,rows),rows);
+ for(const k of ['pendientes','sin-pago','entregados','por-confirmar','cancelados','nav24'])assert.deepEqual(select(k,rows),[]);
+ const card=render(pending);assert.match(card,/ROMO · &lt;Cliente>/);assert.match(card,/\$500/);
+ assert.match(card,/Pago confirmado/);assert.match(card,/ukiMpAceptarPagado\(10\)/);
+ assert.doesNotMatch(render(confirming),/onclick=/);assert.match(render(confirming),/Confirmando aceptación en nube/);
+ assert.equal(JSON.stringify(rows),before);
+});
