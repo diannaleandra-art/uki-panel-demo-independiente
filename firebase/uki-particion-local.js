@@ -4,7 +4,8 @@
  */
 const SERIES=["pedidos","gastos","retiros","propinas","cierres","deliveriesManuales","incidencias","ajustesHistoricos","borradores","solicitudesWhatsApp"];
 const MAX=180000;
-const nbytes=s=>(encodeURIComponent(s).match(/%[0-9A-Fa-f]{2}|./g)||[]).length;
+const encoder=new TextEncoder();
+const nbytes=s=>encoder.encode(s).length;
 const mes=x=>(String(x.fechaISO||x.fecha||"").match(/^\d{4}-\d{2}/)||[])[0]||"historico";
 const error=(code,msg)=>{const e=new Error(msg);e.code=code;throw e;};
 function crearChunks(tipo,grupo,items,out){

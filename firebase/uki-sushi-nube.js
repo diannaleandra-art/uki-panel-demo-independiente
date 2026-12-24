@@ -137,7 +137,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const estado=blocks.reunirEstado(resultados,sucursal);
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos corresponden a otra sucursal");
    const resultado={revision,estado};
-   if(reutilizarBloquesMP&&servidorConfirmado&&primerPaquete)
+   if(servidorConfirmado&&primerPaquete&&auth.currentUser?.uid===uid)
      reconocerBaseMP(resultado,uid,sucursal,manifest,primerPaquete);
    return resultado;
  }
@@ -173,7 +173,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      }finally{clearTimeout(timer);}
    };
    comprobarMP();
-   const estadoCifrado=mpPreparacion?structuredClone(estado):estado;
+   const estadoCifrado=structuredClone(estado);
    const piezas=blocks.dividirEstado(estadoCifrado,sucursal);
    if(!piezas.length||piezas.length>LIMITE_BLOQUES)
      fail("CUOTA","Demasiados bloques. Descarga un respaldo y consulta antes de continuar.");
@@ -190,7 +190,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(proteger){
      if(typeof controlGuardado.validar!=='function')fail('TRANSFERENCIA_PENDIENTE','Control de guardado no disponible');
      firmaPropuesta=JSON.stringify(estado);
-     if(mpPreparacion&&JSON.stringify(estadoCifrado)!==firmaPropuesta)fail("PENDIENTE","La propuesta cambió antes de cifrar.");
+     if(JSON.stringify(estadoCifrado)!==firmaPropuesta)fail("PENDIENTE","La propuesta cambió antes de cifrar.");
      if(origen.revision===0)fail('TRANSFERENCIA_PENDIENTE','Primero valida la revisión inicial de esta sucursal');
      const acreditada=mpPreparacion&&mpBaseConfirmada&&basesMP.get(mpBaseConfirmada);
      if(acreditada&&acreditada.uid===uid&&acreditada.sucursal===sucursal&&
@@ -281,7 +281,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
          salt,totalBloques:encrypted.length,actualizadoPor:uid});
        return rev;
      },...(mpPreparacion?[{maxAttempts:1}]:[]));
-     if(mpPreparacion){
+     if(auth.currentUser?.uid===uid){
        // Los lotes y la publicación del manifiesto ya fueron confirmados.
        // La siguiente lectura comprueba el manifiesto servidor y la clave.
        const resultado={revision:committed,estado:estadoCifrado};

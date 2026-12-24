@@ -108,8 +108,10 @@ test('respaldo MP de 40 bloques: cuatro lotes paralelos, manifiesto solo tras co
   runTransaction:async(_,fn)=>{assert.equal(active,0);assert.equal(done,5);const writes=[];const r=await fn({get:async k=>snap(k),set:(k,v)=>writes.push([k,v])});for(const [k,v] of writes)db.set(k,v);commits++;return r;}};
  const auth={currentUser:{uid:'qa'}};
  const cloud=crearSnapshotsUki({db,auth,api,blocks:{dividirEstado:s=>Array.from({length:40},()=>structuredClone(s)),reunirEstado:p=>{reassembled++;return p[0]}},codec:{nuevaSal:()=>salt,nuevaGeneracion:()=>newGen,derivarClave:async p=>p,cifrarBloque:async({clave,bloque})=>{assert.equal(clave,'correct');return bloque},descifrarBloque:async({clave,registro})=>{if(clave!=='correct')throw Error('clave');return registro}},controlGuardado:{activo:()=>true,validar:async()=>({ok:true})}});
- const base=await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true});
+ const base=await cloud.cargar(suc,'correct');
  assert.equal(reassembled,1);
+ assert.equal((await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true})).estado.marker,1);
+ assert.equal(reassembled,1,'la carga normal prepara la recepción MP');
  failUpload=true;
  await assert.rejects(cloud.guardar({sucursal:suc,password:'correct',revisionEsperada:1,estado:{suc,marker:2},preparacionMpMs:1000,mpVigente:()=>true,mpBaseConfirmada:base,mpAntesCommit:()=>true}));
  assert.equal(commits,0);assert.equal(db.get(root).rev,1);
@@ -122,4 +124,15 @@ test('respaldo MP de 40 bloques: cuatro lotes paralelos, manifiesto solo tras co
  await assert.rejects(cloud.cargar(suc,'wrong',{reutilizarBloquesMP:true}));
  auth.currentUser={uid:'other'};
  assert.equal((await cloud.cargar(suc,'correct',{reutilizarBloquesMP:true})).estado.marker,2);assert.equal(reassembled,2);
+});
+
+test('respaldo real cifra solicitudes WhatsApp y conserva texto Unicode',async()=>{
+ const {dividirEstado,reunirEstado}=await import('../firebase/uki-particion-local.js');
+ const {derivarClave,nuevaSal,nuevaGeneracion,cifrarBloque,descifrarBloque}=await import('../firebase/uki-cifrado-bloques.js');
+ const suc='Uki La Serena',branch='la-serena',generacion=nuevaGeneracion();
+ const estado={suc,pedidos:[],gastos:[],retiros:[],propinas:[],cierres:[],deliveriesManuales:[],incidencias:[],ajustesHistoricos:[],borradores:[],solicitudesWhatsApp:[{suc,id:'qa',estado:'pendiente',datos:{nota:'🍣 Camarón\nÑ'}}],clientes:{},cajasDiarias:{}};
+ const clave=await derivarClave('prueba-segura-larga-123',nuevaSal());
+ const bloques=dividirEstado(estado,suc);
+ const recuperados=await Promise.all(bloques.map(async bloque=>descifrarBloque({clave,branch,generacion,registro:await cifrarBloque({clave,branch,generacion,bloque})})));
+ assert.deepEqual(reunirEstado(recuperados,suc),estado);
 });
