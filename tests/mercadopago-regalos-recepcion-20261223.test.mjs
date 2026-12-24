@@ -41,7 +41,7 @@ test('automatic worker polls and resumes without requiring heartbeat success',()
  assert.match(worker,/void mpActualizarConexion\(\)/);
  assert.match(html,/await mpConPlazo\(mpNativeGateway\.heartbeat\(branch,rev,manifest\.generacion\),20000\)/);
  assert.doesNotMatch(worker,/ready\?\.ready|ready\.enabled/);
- assert.match(worker,/await mpConPlazo\(mpNativeGateway\.list\(branch\),22000\)/);
+ assert.match(worker,/await mpConPlazo\(mpNativeGateway\.list\(branch,omit\),22000\)/);
  assert.match(html,/MP_CHECK_MS=5000/);
  assert.match(html,/setInterval\(\(\)=>\{if\(mpNativeEnabled\(\).*ukiProcesarMPNative[^\n]+MP_CHECK_MS/);
  for(const event of ['online','focus','pageshow'])assert.ok(html.includes("window.addEventListener('"+event+"',mpRetomarRecepcion);"));

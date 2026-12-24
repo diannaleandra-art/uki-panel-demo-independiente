@@ -17,7 +17,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
 const tick=()=>new Promise(r=>setImmediate(r));
 const source=html.slice(html.indexOf('const mpNativeCursor='),html.indexOf('async function recuperarLiquidacionConRevision'));
 const now=Date.parse('2026-12-24T12:00:00-03:00');
-function fixture(branch){
+function fixture(branch,manualAcceptance=false){
  const suc=branch==='arica'?'Uki Regimiento Arica':'Uki La Serena', dbBranch=branch==='arica'?'regimiento':'la-serena';
  const stores=branch==='arica'?['uki:arica','uki:arica']:['uki:serena','romo:serena'];
  const jobs=stores.map((store,i)=>{
@@ -34,16 +34,16 @@ function fixture(branch){
  let uploadGate=null,ackGate=null;const events=[],queued=[],pending=new Set(jobs.map(j=>j.id)),acks=[],projections=[];
  const api={doc:(_, ...p)=>p.join('/'),getDocFromServer:async k=>snap(k),getDocFromCache:async k=>snap(k),
   writeBatch:()=>{const writes=[];return{set:(k,v)=>writes.push([k,v]),commit:async()=>{uploads++;assert.equal(locks.size,0);if(uploadGate){events.push('upload-wait');await uploadGate.promise;uploadGate=null}for(const [k,v] of writes)db.set(k,v)}}},
-  runTransaction:async(_,fn,options)=>{transactions++;assert.equal(options?.maxAttempts,1);assert.ok(locks.has('uki-mp-recibiendo'));const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>writes.push([k,v])});for(const [k,v] of writes)db.set(k,v);return ret}};
+  runTransaction:async(_,fn,options)=>{assert.equal(options?.maxAttempts,1);assert.equal(locks.size,0,'la lectura de manifiesto no bloquea la interfaz');const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>{assert.ok(locks.has('uki-mp-recibiendo'),'el manifiesto solo se escribe con bloqueo');writes.push([k,v])}});for(const [k,v] of writes){assert.ok(locks.has('uki-mp-recibiendo'));db.set(k,v)}transactions++;return ret}};
  const cloud=crearSnapshotsUki({db,auth:{currentUser:{uid:'qa'}},api,blocks:{dividirEstado:s=>[s],reunirEstado:([s])=>{fullReads++;return s}},codec:{nuevaSal:()=> 'x'.repeat(24),nuevaGeneracion:()=>String(genN++).padStart(32,'0'),derivarClave:async()=> 'key',cifrarBloque:async ({bloque})=>bloque,descifrarBloque:async ({registro})=>registro},controlGuardado:{activo:()=>true,validar:async({anterior,nuevo,sucursal,operacionMP})=>{assert.equal(operacionMP,true);await verifyNativeReceipts({anterior,nuevo,sucursal,model,verifyServerReceipt:async r=>({ok:true,...r})});return{ok:true}}}});
- const gateway={heartbeat:async()=>({ok:true}),list:async()=>[...pending],readVerified:async({id})=>jobs.find(j=>j.id===id),reserve:async({id})=>({id,estado:'reservada'}),
+ const gateway={heartbeat:async()=>({ok:true}),list:async(_branch,omit=[])=>[...pending].filter(id=>!omit.includes(id)),readVerified:async({id})=>jobs.find(j=>j.id===id),reserve:async({id})=>({id,estado:'reservada'}),
   link:async({id,pedidoId})=>{assert.equal(locks.size,0);return{id,estado:'aceptada',pedido_interno:pedidoId}},
-  ack:async({id,pedidoId,receiptId,revision:expected})=>{assert.equal(locks.size,0);assert.equal((await cloud.inspeccionar(suc)).revision,expected);assert.equal(state.pedidos.find(p=>p.id===Number(pedidoId)).pagado,true);acks.push(id);if(ackGate){events.push('ack-wait');await ackGate.promise;ackGate=null}pending.delete(id);return{ok:true,id,pedidoId,receiptId,firstAck:true}}};
- const worker=createNativeFirebaseArrival({cloud,source:gateway,parseNative:msg=>{const j=jobs.find(x=>x.message===msg);return{codigoCarta:j.code,cliente:j.customer,telefono:j.phone,productos:j.total,delivery:0,total:j.total,modalidad:'Retiro',pago:'Mercado Pago',lineasCocina:['Prueba'],items:[{nombre:'Producto de prueba',cant:1,precio:j.total}]}},folioNative:s=>({numero:s.nextId,clave:'turno-prueba'}),planPayment:plan,model,loyalty:(s,p)=>{const c=s.clientes.qa??={gastado:0,pedidos:0,ultimo:'',movimientos:[]};c.gastado+=p.subtotal;c.pedidos++;c.movimientos.push({tipo:'venta',pedidoId:p.id})},live:true,now:()=>now,splitStages:true,commitOnlyLock:true,deferAck:true,preparacionMpMs:1000});
+  ack:async({id,pedidoId,receiptId,revision:expected})=>{assert.equal(locks.size,0);assert.equal((await cloud.inspeccionar(suc)).revision,expected);assert.equal(state.pedidos.find(p=>p.id===Number(pedidoId)).pagado,true);{const p=state.pedidos.find(p=>p.id===Number(pedidoId));if(manualAcceptance)assert.equal(p.mpAceptacionPendienteV1,false)}acks.push(id);if(ackGate){events.push('ack-wait');await ackGate.promise;ackGate=null}pending.delete(id);return{ok:true,id,pedidoId,receiptId,firstAck:true}}};
+ const worker=createNativeFirebaseArrival({cloud,source:gateway,parseNative:msg=>{const j=jobs.find(x=>x.message===msg);return{codigoCarta:j.code,cliente:j.customer,telefono:j.phone,productos:j.total,delivery:0,total:j.total,modalidad:'Retiro',pago:'Mercado Pago',lineasCocina:['Prueba'],items:[{nombre:'Producto de prueba',cant:1,precio:j.total}]}},folioNative:s=>({numero:s.nextId,clave:'turno-prueba'}),planPayment:plan,model,loyalty:(s,p)=>{const c=s.clientes.qa??={gastado:0,pedidos:0,ultimo:'',movimientos:[]};c.gastado+=p.subtotal;c.pedidos++;c.movimientos.push({tipo:'venta',pedidoId:p.id})},live:true,now:()=>now,splitStages:true,commitOnlyLock:true,deferAck:true,manualAcceptance,preparacionMpMs:1000});
  const window={ukiQAGet:()=>({suc,estado:structuredClone(state)}),ukiPuedeRecibirMP:()=>guard,ukiPuedeRecargarRemoto:()=>safe,ukiCancelacionNubeLista:()=>true,ukiAplicarRemotoLimpio:async(data,vigente)=>{assert.ok(vigente());state=structuredClone(data);applies++;return true},ukiRenderRemotoLimpio:()=>draws++,ukiQAPublishSavedState:s=>projections.push(s)};
  const context={window,huellaOperativa,S:{vista:'nuevo'},auth:{currentUser:{uid:'qa'}},mpNativeEnabled:()=>true,mpNativeRunning:false,ocupado:false,recargaRemotaEnCurso:false,ukiCierrePendiente:false,ukiRegistrandoIntentoCierre:false,ukiMesaBranch:()=>branch,auto:{resumen:()=>({revision}),activar:({rev})=>{revision=rev}},cloud,mpNativeGateway:gateway,mpNativeWorker:worker,claveNube:()=> 'fake',dejarDeVigilar(){},vigilarRevisiones(){},actualizarBloqueo:()=>locks.clear(),ukiReferenciaConCarta:()=> 'QA',ukiTimbreProyeccionPedido:p=>state.clientes.qa?.movimientos.filter(m=>m.pedidoId===p.id).length??0,console:{warn(){}},navigator:{onLine:true},document:{hidden:false,getElementById:()=>null,querySelector:()=>null,body:{classList:{add:(...c)=>c.forEach(x=>locks.add(x)),remove:(...c)=>c.forEach(x=>locks.delete(x))}}},setTimeout:(fn,ms)=>ms===0?(queued.push(fn),null):setTimeout(fn,ms),clearTimeout,revision:1,sucursalCargada:suc};
  vm.createContext(context);vm.runInContext(source,context);
- return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads,fullReads})};
+ return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,confirmAcceptance:id=>{const p=state.pedidos.find(p=>p.id===id);assert.equal(p.mpAceptacionPendienteV1,true);p.mpAceptacionPendienteV1=false;p.mpAceptadoEnV1=new Date(now).toISOString();const previous=db.get(manifest);const generation=String(genN++).padStart(32,'0');revision++;db.set(manifest,{...previous,rev:revision,generacion:generation});db.set(manifest+'/bloques/'+generation+'_0000',{branch:dbBranch,generacion:generation,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(state)});},holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads,fullReads})};
 }
 async function until(fn){for(let i=0;i<100;i++){if(fn())return;await tick()}assert.fail('fixture did not reach expected state')}
 for(const branch of ['arica','serena']){
@@ -58,7 +58,7 @@ for(const branch of ['arica','serena']){
   assert.equal(model.movementProjection(e.state().pedidos,e.suc,0).totals['Mercado Pago'],2500);
   e.draft.nota+=' + 1 salsa';ack.resolve();await until(()=>!e.context.mpNativeRunning);
   while(e.queued.length){e.queued.shift()();await until(()=>!e.context.mpNativeRunning)}
-  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);assert.equal(e.stats().fullReads,8,"no relectura completa tras manifiesto inequívoco");
+  assert.equal(e.pending.size,0);assert.equal(e.stats().revision,5);assert.equal(e.stats().transactions,4);assert.equal(e.stats().fullReads,4,"una lectura confirmada por etapa; no relectura redundante");
   assert.equal(e.state().pedidos.length,3);assert.deepEqual(e.state().pedidos[0],e.manual);
   const caja=model.movementProjection(e.state().pedidos,e.suc,0);assert.equal(caja.totals['Mercado Pago'],5500);assert.equal(caja.entries.length,2);
   if(branch==='serena'){assert.equal(caja.byBrand.uki['Mercado Pago'],2500);assert.equal(caja.byBrand.romo['Mercado Pago'],3000);}
@@ -75,3 +75,24 @@ for(const branch of ['arica','serena']){
   assert.equal(e.pending.size,0);assert.equal(e.state().pedidos.length,3);assert.equal(e.state().clientes.qa.movimientos.length,2);assert.equal(e.locks.size,0);
  });
 }
+
+// Model the operator's already-confirmed snapshot, not a second payment.
+for(const branch of ['arica','serena'])test(branch+' acceptance: verified cash before kitchen, independent queue, one ack and stamp only',async()=>{
+ const e=fixture(branch,true);
+ await e.window.ukiProcesarMPNative();while(e.queued.length){e.queued.shift()();await until(()=>!e.context.mpNativeRunning)}
+ assert.equal(e.state().pedidos.length,3);const paid=e.state().pedidos.slice(1);
+ assert.ok(paid.every(p=>p.pagado===true&&p.mpAceptacionPendienteV1===true));
+ assert.ok(paid.every(p=>vista(p,e.ctxKitchen)===null&&documentosParaImpresion(p,e.ctxKitchen).length===0));
+ assert.equal(e.acks.length,0);assert.equal(e.pending.size,2);
+ assert.equal(model.movementProjection(e.state().pedidos,e.suc,0).totals['Mercado Pago'],5500);
+ const original=JSON.stringify(e.state().clientes.qa.movimientos);
+ await e.window.ukiProcesarMPNative();assert.equal(e.acks.length,0);
+ e.confirmAcceptance(paid[0].id);await e.window.ukiProcesarMPNative();
+ assert.equal(e.acks.length,1);assert.equal(e.pending.size,1);
+ assert.equal(vista(e.state().pedidos[1],e.ctxKitchen),'cocina');assert.equal(vista(e.state().pedidos[2],e.ctxKitchen),null);
+ e.confirmAcceptance(paid[1].id);await e.window.ukiProcesarMPNative();
+ assert.equal(e.acks.length,2);assert.equal(e.pending.size,0);
+ await e.window.ukiProcesarMPNative();assert.equal(e.acks.length,2);
+ assert.equal(JSON.stringify(e.state().clientes.qa.movimientos),original);
+ assert.equal(e.state().pedidos.length,3);assert.deepEqual(e.state().pedidos[0],e.manual);
+});
