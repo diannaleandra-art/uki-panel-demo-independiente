@@ -77,7 +77,7 @@ button.sm.ok{background:var(--accent);border-color:var(--accent);color:#fff}
 .uki-solicitud-acciones .uki-separador-acciones:before,.uki-solicitud-acciones .uki-separador-acciones:after{content:"";height:1px;background:#eee4db;flex:1}
 .uki-solicitud-acciones button.uki-accion-aceptar{min-height:45px}
 </style>
-<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *{pointer-events:auto;user-select:text}</style>
+<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *,body.uki-mp-recibiendo.uki-operativo-bloqueado #app :is(#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]){pointer-events:auto;user-select:text}</style>
 
 <style id="uki-v88-layout">
 :root{--bg:#fcf9f5;--card:#fff;--ink:#30251f;--muted:#87776b;--accent:#ef820e;--accent-dark:#b65d00;--line:#eee5dc}
@@ -9641,6 +9641,17 @@ const mpNativeWorker=createNativeFirebaseArrival({
   cli.movimientos.push({tipo:'venta',fecha,vence:fechaVencimiento(fecha),pedidoId:p.id});
  }finally{S=previo}}
 });
+// Solo campos de borrador sin escritura de caja y búsqueda durante el
+// pequeño bloqueo transaccional. Bloquea también activación por teclado.
+const mpBorradorSeguro='.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
+document.addEventListener('click',e=>{
+ if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')&&!e.target.closest(mpBorradorSeguro)){
+  e.preventDefault();e.stopImmediatePropagation();
+ }
+},true);
+document.addEventListener('submit',e=>{
+ if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')){e.preventDefault();e.stopImmediatePropagation();}
+},true);
 let mpNativeRunning=false,mpNativeWriting=false;
 const mpNativeCursor={arica:null,serena:null};
 const mpNativeHeartbeat={arica:null,serena:null};
