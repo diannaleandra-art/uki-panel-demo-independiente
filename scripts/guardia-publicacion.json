@@ -149,7 +149,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "48db273a5e22d9dc9c6ce07fd2144c1b26e3fc79",
-    "firebase/uki-sushi-local.html": "d908a1f7c7032758458c8e9603a96417d67016b1",
+    "firebase/uki-sushi-local.html": "c3f67307973280842ac82c50bbb41b5ebea0a352",
     "firebase/uki-sushi-nube.js": "8b092ac2e273078c7547d70006da594b8b3d1d63",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -196,7 +196,7 @@
     "firebase/gift-contract.mjs": "7b779c19e7082b16f242a2b39652fe0968cb7874",
     "firebase/uki-mp-native-gateway.mjs": "1fc7a15f12e355e3408e0dc9c527e129a320cae6",
     "firebase/uki-mp-native-payment-guard.mjs": "76151ee7bb8fb7320b0c3a8ddd386802c477c57f",
-    "firebase/uki-mp-native-arrival.mjs": "7723f3b862d85ee13d659bf4687b4ccb53be1315",
+    "firebase/uki-mp-native-arrival.mjs": "51ed2343d2fad287943a36fb3553c06d4ac77894",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
     "tests/mercadopago-regalos-recepcion-20261223.test.mjs": "701f72cd2639c12670f119986686e7380d07455f",
     "tests/uki-mp-prioridad-20261223.test.cjs": "9dca51cc8ead458fbe5d2020d1b4e07a00bea028",
@@ -204,7 +204,7 @@
     "tests/uki-mp-recepcion-segundo-plano-20261223.test.mjs": "b14188cc29171948a73496cfeea3a884fba1adbe",
     "tests/uki-precierre-mercadopago-20261223.test.mjs": "463094efeaf8cdd21eb6f5f1d47c88a1b26c6438",
     "tests/mercadopago-entrega-timbres-20261223.test.cjs": "91c7734bb43820ba55e79816318d7276ef1ff5fb",
-    "tests/uki-mp-cola-operativa-20261224.test.mjs": "0d22ccc9e8f6664a3e02cbf0470d40f3ca38b6e4",
+    "tests/uki-mp-cola-operativa-20261224.test.mjs": "174243a0605d762bc9baaab997c390bc673604a7",
     "tests/uki-mp-recuperacion-20261224.test.mjs": "dedfe857a7fd1f1b2494269c7fed6afc98f06b8f"
   },
   "tests": [

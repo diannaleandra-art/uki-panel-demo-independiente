@@ -31,10 +31,10 @@ function fixture(branch,manualAcceptance=false){
  const manifest='uki_operacion_v1/'+dbBranch,gen='a'.repeat(32);
  const db=new Map([[manifest,{branch:dbBranch,rev:1,schemaVersion:2,generacion:gen,salt:'x'.repeat(24),totalBloques:1,actualizadoPor:'qa'}],[manifest+'/bloques/'+gen+'_0000',{branch:dbBranch,generacion:gen,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(original)}]]);
  const snap=k=>({exists:()=>db.has(k),data:()=>structuredClone(db.get(k)),metadata:{fromCache:false,hasPendingWrites:false}});
- let uploadGate=null,ackGate=null;const events=[],queued=[],pending=new Set(jobs.map(j=>j.id)),acks=[],projections=[];
+ let uploadGate=null,ackGate=null,failNextCommit=false;const events=[],queued=[],pending=new Set(jobs.map(j=>j.id)),acks=[],projections=[];
  const api={doc:(_, ...p)=>p.join('/'),getDocFromServer:async k=>snap(k),getDocFromCache:async k=>snap(k),
   writeBatch:()=>{const writes=[];return{set:(k,v)=>writes.push([k,v]),commit:async()=>{uploads++;assert.equal(locks.size,0);if(uploadGate){events.push('upload-wait');await uploadGate.promise;uploadGate=null}for(const [k,v] of writes)db.set(k,v)}}},
-  runTransaction:async(_,fn,options)=>{assert.equal(options?.maxAttempts,1);assert.equal(locks.size,0,'la lectura de manifiesto no bloquea la interfaz');const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>{assert.ok(locks.has('uki-mp-recibiendo'),'el manifiesto solo se escribe con bloqueo');writes.push([k,v])}});for(const [k,v] of writes){assert.ok(locks.has('uki-mp-recibiendo'));db.set(k,v)}transactions++;return ret}};
+  runTransaction:async(_,fn,options)=>{assert.equal(options?.maxAttempts,1);assert.equal(locks.size,0,'la lectura de manifiesto no bloquea la interfaz');const writes=[];const ret=await fn({get:async k=>snap(k),set:(k,v)=>{assert.ok(locks.has('uki-mp-recibiendo'),'el manifiesto solo se escribe con bloqueo');writes.push([k,v])}});if(failNextCommit){failNextCommit=false;throw Object.assign(Error('transacción interrumpida'),{code:'unavailable'})}for(const [k,v] of writes){assert.ok(locks.has('uki-mp-recibiendo'));db.set(k,v)}transactions++;return ret}};
  const cloud=crearSnapshotsUki({db,auth:{currentUser:{uid:'qa'}},api,blocks:{dividirEstado:s=>[s],reunirEstado:([s])=>{fullReads++;return s}},codec:{nuevaSal:()=> 'x'.repeat(24),nuevaGeneracion:()=>String(genN++).padStart(32,'0'),derivarClave:async()=> 'key',cifrarBloque:async ({bloque})=>bloque,descifrarBloque:async ({registro})=>registro},controlGuardado:{activo:()=>true,validar:async({anterior,nuevo,sucursal,operacionMP})=>{assert.equal(operacionMP,true);await verifyNativeReceipts({anterior,nuevo,sucursal,model,verifyServerReceipt:async r=>({ok:true,...r})});return{ok:true}}}});
  const gateway={heartbeat:async()=>({ok:true}),list:async(_branch,omit=[])=>[...pending].filter(id=>!omit.includes(id)),readVerified:async({id})=>jobs.find(j=>j.id===id),reserve:async({id})=>({id,estado:'reservada'}),
   link:async({id,pedidoId})=>{assert.equal(locks.size,0);return{id,estado:'aceptada',pedido_interno:pedidoId}},
@@ -43,7 +43,7 @@ function fixture(branch,manualAcceptance=false){
  const window={ukiQAGet:()=>({suc,estado:structuredClone(state)}),ukiPuedeRecibirMP:()=>guard,ukiPuedeRecargarRemoto:()=>safe,ukiCancelacionNubeLista:()=>true,ukiAplicarRemotoLimpio:async(data,vigente)=>{assert.ok(vigente());state=structuredClone(data);applies++;return true},ukiRenderRemotoLimpio:()=>draws++,ukiQAPublishSavedState:s=>projections.push(s)};
  const context={window,huellaOperativa,S:{vista:'nuevo'},auth:{currentUser:{uid:'qa'}},mpNativeEnabled:()=>true,mpNativeRunning:false,ocupado:false,recargaRemotaEnCurso:false,ukiCierrePendiente:false,ukiRegistrandoIntentoCierre:false,ukiMesaBranch:()=>branch,auto:{resumen:()=>({revision}),activar:({rev})=>{revision=rev}},cloud,mpNativeGateway:gateway,mpNativeWorker:worker,claveNube:()=> 'fake',dejarDeVigilar(){},vigilarRevisiones(){},actualizarBloqueo:()=>locks.clear(),ukiReferenciaConCarta:()=> 'QA',ukiTimbreProyeccionPedido:p=>state.clientes.qa?.movimientos.filter(m=>m.pedidoId===p.id).length??0,console:{warn(){}},navigator:{onLine:true},document:{hidden:false,getElementById:()=>null,querySelector:()=>null,body:{classList:{add:(...c)=>c.forEach(x=>locks.add(x)),remove:(...c)=>c.forEach(x=>locks.delete(x))}}},setTimeout:(fn,ms)=>ms===0?(queued.push(fn),null):setTimeout(fn,ms),clearTimeout,revision:1,sucursalCargada:suc};
  vm.createContext(context);vm.runInContext(source,context);
- return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,confirmAcceptance:id=>{const p=state.pedidos.find(p=>p.id===id);assert.equal(p.mpAceptacionPendienteV1,true);p.mpAceptacionPendienteV1=false;p.mpAceptadoEnV1=new Date(now).toISOString();const previous=db.get(manifest);const generation=String(genN++).padStart(32,'0');revision++;db.set(manifest,{...previous,rev:revision,generacion:generation});db.set(manifest+'/bloques/'+generation+'_0000',{branch:dbBranch,generacion:generation,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(state)});},holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads,fullReads})};
+ return {window,context,cloud,draft,jobs,manual,suc,ctxKitchen,locks,events,queued,acks,pending,projections,confirmAcceptance:id=>{const p=state.pedidos.find(p=>p.id===id);assert.equal(p.mpAceptacionPendienteV1,true);p.mpAceptacionPendienteV1=false;p.mpAceptadoEnV1=new Date(now).toISOString();const previous=db.get(manifest);const generation=String(genN++).padStart(32,'0');revision++;db.set(manifest,{...previous,rev:revision,generacion:generation});db.set(manifest+'/bloques/'+generation+'_0000',{branch:dbBranch,generacion:generation,indice:0,formato:'uki-cloud-chunk-v1',paquete:JSON.stringify(state)});},failNextCommit:()=>failNextCommit=true,holdUpload:()=>uploadGate=deferred(),holdAck:()=>ackGate=deferred(),setGuard:x=>guard=x,setSafe:x=>safe=x,state:()=>state,stats:()=>({revision,draws,applies,transactions,uploads,fullReads})};
 }
 async function until(fn){for(let i=0;i<100;i++){if(fn())return;await tick()}assert.fail('fixture did not reach expected state')}
 for(const branch of ['arica','serena']){
@@ -154,4 +154,22 @@ test('MP reserva y vincula con identidad Google aunque el equipo disponga de QR;
  ctx.auth.currentUser=null;
  await assert.rejects(ctx.mpGateway.change('original','aceptada','',{claimToken:'same',pedidoId:'42'},'serena'));
  assert.equal(calls.length,3);
+});
+
+test('un commit ambiguo libera la pantalla antes de repetir; el mismo pago entra una única vez',async()=>{
+ const e=fixture('serena',true);
+ await e.window.ukiProcesarMPNative();
+ assert.equal(e.stats().revision,2);
+ e.failNextCommit();
+ const uploads=e.stats().uploads;
+ e.queued.shift()();await until(()=>!e.context.mpNativeRunning);
+ assert.equal(e.stats().uploads,uploads+1,'no iniciar otro envío bajo el bloqueo');
+ assert.equal(e.locks.size,0);
+ assert.equal(e.stats().revision,2);
+ assert.equal(e.state().pedidos[1].pagado,false);
+ await e.window.ukiProcesarMPNative();while(e.queued.length){e.queued.shift()();await until(()=>!e.context.mpNativeRunning)}
+ assert.equal(e.state().pedidos.length,3);
+ assert.equal(e.state().clientes.qa.movimientos.length,2);
+ assert.equal(model.movementProjection(e.state().pedidos,e.suc,0).totals['Mercado Pago'],5500);
+ assert.equal(e.locks.size,0);
 });

@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.58</title>
+<title>Uki Sushi · Panel de locales v8.16.59</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,7 +77,7 @@ button.sm.ok{background:var(--accent);border-color:var(--accent);color:#fff}
 .uki-solicitud-acciones .uki-separador-acciones:before,.uki-solicitud-acciones .uki-separador-acciones:after{content:"";height:1px;background:#eee4db;flex:1}
 .uki-solicitud-acciones button.uki-accion-aceptar{min-height:45px}
 </style>
-<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="inicio"],body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="pedidos"],body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *,body.uki-mp-recibiendo.uki-operativo-bloqueado #app :is(#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]){pointer-events:auto;user-select:text}</style>
+<style id="uki-operativo-seguridad">body.uki-operativo-bloqueado #app, body.uki-operativo-bloqueado #nav{pointer-events:none;opacity:.4;user-select:none}body.uki-mp-recibiendo.uki-operativo-bloqueado #app,body.uki-mp-recibiendo.uki-operativo-bloqueado #nav{opacity:1}body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="inicio"],body.uki-mp-recibiendo.uki-operativo-bloqueado #nav [data-uki-nav="pedidos"],body.uki-mp-recibiendo.uki-operativo-bloqueado #app details[data-uki-mp-consulta] > summary,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda,body.uki-mp-recibiendo.uki-operativo-bloqueado #app .uki-bloque-busqueda *,body.uki-mp-recibiendo.uki-operativo-bloqueado #app :is(#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]){pointer-events:auto;user-select:text}</style>
 
 <style id="uki-v88-layout">
 :root{--bg:#fcf9f5;--card:#fff;--ink:#30251f;--muted:#87776b;--accent:#ef820e;--accent-dark:#b65d00;--line:#eee5dc}
@@ -462,7 +462,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.58 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.59 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -7428,7 +7428,7 @@ function vPedidos(){
         '<button class="sm ok" type="button" onclick="ukiCambiarCategoriaPedidos(&quot;por-confirmar&quot;)">Revisar solicitudes pendientes</button>'}
   </section>`:''}
   ${mostrarUki?ukiBorradoresResumenPedidos():''}
-  ${solicitudesConPedido.length?`<details class="card"><summary><b>${solicitudesConPedido.length} solicitud(es) con pedido ya respaldado</b></summary>
+  ${solicitudesConPedido.length?`<details class="card" data-uki-mp-consulta><summary><b>${solicitudesConPedido.length} solicitud(es) con pedido ya respaldado</b></summary>
     <p class="muted">No requieren otro pedido ni cobro. Se conserva el registro original.</p>
     ${solicitudesConPedido.map(({r,p})=>'<p>'+esc(r.codigo_pedido||'Carta normal')+' · Pedido #'+esc(p.pedidoId)+
       (p.estado==='Cancelado'?' · Cancelado en historial':' · Ya registrado en caja')+'</p>').join('')}</details>`:''}
@@ -9468,7 +9468,7 @@ import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,Goo
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import {dividirEstado,reunirEstado} from "./uki-particion-local.js?v=8.16.57";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js?v=8.16.57";
-import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.56-recepcion";
+import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.59-reintento";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs?v=20261224-aceptacion-qa53";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
@@ -9703,7 +9703,7 @@ function mpNavegacionConsulta(e){
  return !!boton&&['inicio','pedidos'].includes(boton.dataset.ukiNav)&&
   ['inicio','pedidos'].includes(S.vista)&&window.ukiPuedeRecargarRemoto?.()===true;
 }
-const mpBorradorSeguro='.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
+const mpBorradorSeguro='details[data-uki-mp-consulta] > summary,.uki-bloque-busqueda,#rrNombre,#rrNota,#ukiResponsableEdicion,#ukiMotivoRectificacionEdicion,input[oninput="D.cliente=this.value"],input[oninput="D.mesaReferencia=this.value"]';
 document.addEventListener('click',e=>{
  if(document.body.classList.contains('uki-mp-recibiendo')&&e.target?.closest?.('#app,#nav')&&!e.target.closest(mpBorradorSeguro)&&!mpNavegacionConsulta(e)){
   e.preventDefault();e.stopImmediatePropagation();
@@ -9717,7 +9717,10 @@ const mpNativeCursor={arica:null,serena:null};
 const mpDiagnostico={arica:null,serena:null};
 function mpMotivoSeguro(e){
  const code=String(e?.code||'').split('/').at(-1);
- if(['CONFLICTO','PENDIENTE','MP_PREPARACION_TIMEOUT','deadline-exceeded','unavailable'].includes(code))return 'Esperando confirmación de la nube; reintento automático.';
+ if(code==='MP_PREPARACION_TIMEOUT')return 'La subida del respaldo no respondió a tiempo. Reintento automático.';
+ if(code==='CONFLICTO')return 'Otra revisión de caja llegó primero. Se conciliará antes de reintentar.';
+ if(code==='PENDIENTE')return 'La confirmación de la revisión quedó pendiente. Se comprobará antes de reintentar.';
+ if(['deadline-exceeded','unavailable'].includes(code))return 'Esperando conexión con la nube; reintento automático.';
  if(['permission-denied','unauthenticated','LOGIN','CLAVE'].includes(code)||/gestión automática|Sesión Google no disponible/i.test(e?.message||''))return 'El respaldo requiere comprobar la sesión de nube.';
  if(['CUOTA','LIMITE','FORMATO','INCOMPLETO'].includes(code)||e?.message==='Bloque inválido')return 'El respaldo requiere revisión de formato.';
  if(['detalle_original_no_coincide','productos_no_coinciden','folio_no_disponible','pedido_existente_revisar','folio_existente_revisar'].includes(e?.message))return 'El detalle del pedido requiere revisión.';

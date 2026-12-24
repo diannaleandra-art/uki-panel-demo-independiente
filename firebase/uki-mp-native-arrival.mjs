@@ -46,7 +46,7 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
   if(!ctx.vigente())fail('panel_no_disponible');
   let confirmed;
   try{confirmed=await cloud.guardar({sucursal:ctx.suc,password:ctx.password,revisionEsperada:base.revision,estado:state,...(preparacionMpMs>0?{preparacionMpMs,mpVigente:ctx.vigente,mpBaseConfirmada:base,...(commitOnlyLock?{mpAntesCommit:ctx.antesCommit}:{})}:{})})}
-  catch(e){if(!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
+  catch(e){if(commitOnlyLock||!['CONFLICTO','PENDIENTE'].includes(e?.code))throw e}
   if(!ctx.vigente())fail('panel_no_disponible');
   // El protocolo cifrado confirma los lotes inmutables ANTES de publicar el
   // manifiesto. Si el commit fue inequívoco y el servidor devuelve exactamente
@@ -59,8 +59,12 @@ export function createNativeFirebaseArrival({cloud,source,parseNative,folioNativ
    if(actual.revision===confirmed.revision&&actual.generacion===confirmed.generacion)
     return {estado:state,revision:actual.revision,generacion:actual.generacion};
   }
-  // Resultado ambiguo o concurrente: conservar la lectura completa original.
-  return readBase(ctx);
+  // Resultado ambiguo o concurrente: verificar una sola vez. No iniciar otra
+  // escritura bajo el bloqueo de la primera transacción. El controlador
+  // exterior conciliará la revisión y liberará la interfaz antes de reintentar.
+  const leida=await readBase(ctx);
+  if(commitOnlyLock&&leida.revision!==base.revision+1)throw Object.assign(Error('Guardado no confirmado; se conciliará antes de reintentar.'),{code:'PENDIENTE'});
+  return leida;
  };
  const preparedJobs=new WeakMap(),pendingAcks=new WeakMap();
  const readBase=ctx=>readDeadline(cloud.cargar(ctx.suc,ctx.password,{reutilizarBloquesMP:true}));
