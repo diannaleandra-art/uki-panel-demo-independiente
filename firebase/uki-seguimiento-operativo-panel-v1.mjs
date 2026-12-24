@@ -418,13 +418,13 @@ function nativeTrackingDistribution(p){
  }catch{return null}
 }
 let pendingSavedState=null;
-window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
+window.ukiQAPublishSavedState=async function({pedidos,revision,generacion,timbresPorPedido}={}){
  const shop=store();
  if(window.UKI_SEGUIMIENTO_ESTADO_GUARDADO_AUTORIZADO!==true||
     window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true||!shop||
     !Number.isSafeInteger(revision)||revision<1||! /^[a-f0-9]{32}$/.test(generacion||'')||!Array.isArray(pedidos))return false;
  if(publicandoEstado){
-  if(!pendingSavedState||revision>=pendingSavedState.revision)pendingSavedState={pedidos,revision,generacion,shop};
+  if(!pendingSavedState||revision>=pendingSavedState.revision)pendingSavedState={pedidos,revision,generacion,shop,timbresPorPedido};
   return false;
  }
  publicandoEstado=true;let ok=true;
@@ -447,7 +447,8 @@ window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
    const monto=d.pagos.filter(x=>x.medio==='transferencia').reduce((sum,x)=>sum+x.monto,0)+Number(d.propinaTransferencia||0);
    const payload={id,revision,total:d.totalValidado,montoTransferencia:monto,estado:p.estado,pagado:p.pagado};
    const key=shop+'|'+id;
-   const firma=JSON.stringify([payload.total,monto,p.estado,p.pagado,native?.native===true]);
+   const timbre=timbresPorPedido?.[p.id];
+   const firma=JSON.stringify([payload.total,monto,p.estado,p.pagado,native?.native===true,timbre]);
    if(estadosPublicados.get(key)===firma)continue;
    try{
     // Una contingencia de caja solo confirma el seguimiento DESPUÉS de la
@@ -461,7 +462,7 @@ window.ukiQAPublishSavedState=async function({pedidos,revision,generacion}={}){
      if(confirmado!=='confirmada'||store()!==shop){ok=false;continue;}
     }
     const result=await doAction('publicar_estado_guardado',id,{
-     revision:payload.revision,generacion,pedidoInterno,total:payload.total,montoTransferencia:monto,estado:p.estado,pagado:p.pagado
+     revision:payload.revision,generacion,pedidoInterno,total:payload.total,montoTransferencia:monto,estado:p.estado,pagado:p.pagado,...(timbre===1||timbre===null?{timbresGanados:timbre}:{})
     });
     if(result?.ok===true&&result.obsolete!==true)estadosPublicados.set(key,firma);else ok=false;
    }catch{ok=false;}
