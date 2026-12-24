@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.45</title>
+<title>Uki Sushi · Panel de locales v8.16.46</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -459,7 +459,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.45 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.46 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
  <button type="button" class="sm" id="ukiRevisarConflicto" aria-controls="ukiNubeSeccion">Revisar sincronización</button>
@@ -9532,6 +9532,8 @@ const mpNativeWorker=createNativeFirebaseArrival({
 let mpNativeRunning=false,mpNativeWriting=false;
 const mpNativeCursor={arica:null,serena:null};
 const mpNativeHeartbeat={arica:null,serena:null};
+const MP_CHECK_MS=5000,MP_HEARTBEAT_MAX_AGE_MS=60000;
+let mpResumeTimer=null;
 const mpRefrescoPendiente=new Set(),mpAvisosPendientes=new Set();
 function mpPresentarNuevos(branch){
  const btn=document.querySelector('#nav [data-uki-nav="pedidos"]');
@@ -9580,6 +9582,13 @@ function mpSoloCambiosRecepcion(antes,despues){
  }
  return true;
 }
+function mpVigenciaConexion(){
+ const branch=ukiMesaBranch(),h=mpNativeHeartbeat[branch];
+ const el=document.getElementById('ukiEstadoMP');
+ if(!el||!branch)return;
+ if(navigator.onLine===false){mpMostrarConexion('sin conexión · reintento automático');return;}
+ if(el.textContent.includes('recepción confirmada')&&(!h||h.uid!==auth.currentUser?.uid||Date.now()-h.at>MP_HEARTBEAT_MAX_AGE_MS))mpMostrarConexion('reconectando automáticamente');
+}
 function mpMostrarConexion(texto){
  const el=document.getElementById('ukiEstadoMP');if(!el)return;
  el.hidden=!window.ukiQAGet?.()?.suc;el.textContent=el.hidden?'':'Mercado Pago: '+texto;
@@ -9624,6 +9633,7 @@ async function mpActualizarConexion(){
 window.ukiProcesarMPNative=async()=>{
  if(!mpNativeEnabled()){mpMostrarConexion('no habilitado en esta versión');return;}
  void mpActualizarConexion();
+ mpVigenciaConexion();
  if(mpNativeRunning)return;
  if(ocupado||recargaRemotaEnCurso||ukiCierrePendiente||ukiRegistrandoIntentoCierre){mpMostrarConexion('en pausa durante una operación');return;}
  if(!auth.currentUser){mpMostrarConexion('inicia sesión con Google');return;}
@@ -9635,7 +9645,7 @@ window.ukiProcesarMPNative=async()=>{
  if(window.ukiPuedeRecargarRemoto?.()===true&&S.vista==='pedidos')mpAvisosPendientes.delete(branch);
  mpPresentarNuevos(branch);
  mpNativeRunning=true;
- let detenida=false;const huella=huellaOperativa(local.estado);
+ let detenida=false,continuarCola=false;const huella=huellaOperativa(local.estado);
  const vigente=()=>mpNativeEnabled()&&auth.currentUser?.uid===uid&&!ocupado&&
   window.ukiQAGet?.()?.suc===suc&&window.ukiPuedeRecibirMP?.()===true&&
   huellaOperativa(window.ukiQAGet().estado)===huella&&window.ukiCancelacionNubeLista?.()===true;
@@ -9672,12 +9682,14 @@ window.ukiProcesarMPNative=async()=>{
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc){
    mpAvisosPendientes.add(branch);mpPresentarNuevos(branch);
   }
+  if(result?.state==='kitchen'||result?.state==='scheduled')continuarCola=ids.length>1;
   if(result?.firstAck&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)
    mpMostrarConexion('pedido pagado recibido · '+ukiReferenciaConCarta(result.order)+' · Ver Pedidos');
  }catch(e){mpMostrarConexion('recepción pendiente de comprobación');console.warn('Mercado Pago: recepción pendiente de comprobación')}
  finally{
   if(detenida){document.body.classList.remove('uki-mp-recibiendo');recargaRemotaEnCurso=false;if(auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)vigilarRevisiones(suc);actualizarBloqueo();}
   mpNativeRunning=false;
+  if(continuarCola&&auth.currentUser?.uid===uid&&window.ukiQAGet?.()?.suc===suc)setTimeout(()=>void window.ukiProcesarMPNative?.(),0);
  }
 };
 
@@ -10184,11 +10196,25 @@ window.ukiReintentarCierre=()=>void reintentarCierreUki();
 window.addEventListener('online',window.ukiReintentarCierre);
 window.addEventListener('online',()=>void retomarCajaTrasConexion());
 // El navegador puede suspender una pestaña en segundo plano; al volver a estar activo, reintenta.
-setInterval(()=>{if(mpNativeEnabled()&&navigator.onLine!==false)void window.ukiProcesarMPNative?.();},8000);
-window.addEventListener('online',()=>void window.ukiProcesarMPNative?.());
-window.addEventListener('focus',()=>void window.ukiProcesarMPNative?.());
+// Run promptly after the existing cloud recovery, not just concurrently with it.
+function mpRetomarRecepcion(){
+ mpVigenciaConexion();
+ if(mpResumeTimer!==null)clearTimeout(mpResumeTimer);
+ mpResumeTimer=setTimeout(async()=>{
+  mpResumeTimer=null;
+  if(!mpNativeEnabled()||navigator.onLine===false)return;
+  void window.ukiProcesarMPNative?.();
+  try{await retomarCajaTrasConexion();}catch{/* preserve existing retry path */}
+  void window.ukiProcesarMPNative?.();
+ },150);
+}
+setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false)void window.ukiProcesarMPNative?.();}},MP_CHECK_MS);
+window.addEventListener('online',mpRetomarRecepcion);
+window.addEventListener('offline',mpVigenciaConexion);
+window.addEventListener('focus',mpRetomarRecepcion);
+window.addEventListener('pageshow',mpRetomarRecepcion);
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){window.ukiReintentarCierre();void retomarCajaTrasConexion();void window.ukiProcesarMPNative?.();}
+ if(!document.hidden){window.ukiReintentarCierre();mpRetomarRecepcion();}
 });
 el("ukiCloudPass").addEventListener('change',window.ukiReintentarCierre);
 el("ukiCierreRevisarPendiente").addEventListener('click',()=>void reintentarCierreUki({revisar:true}));
