@@ -2387,7 +2387,7 @@ function ukiCartaRefrescoSilencioso(){
   view:()=>S.vista,
   protectedWork:()=>S.busy||!!S.msg||cancelacionGuardando||ukiRectificacionGuardando||!!D.editando||
    !!ukiSolicitudWhatsAppActiva||!!ukiCartaRemotaActiva,
-  showsPending:()=>['todos','por-confirmar'].includes(filtroCategoriaPedidos)&&!filtroCodigoCarta&&!filtroDiaPedidos&&!pedidosArchivoDia,
+  showsPending:()=>(typeof UKI_RECEPCION_MODO!=='undefined'&&UKI_RECEPCION_MODO)||['todos','por-confirmar'].includes(filtroCategoriaPedidos)&&!filtroCodigoCarta&&!filtroDiaPedidos&&!pedidosArchivoDia,
   render
  });
  return ukiCartaRefrescoPantalla;
