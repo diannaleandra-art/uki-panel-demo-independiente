@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.62</title>
+<title>Uki Sushi · Panel de locales v8.16.63</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -419,7 +419,7 @@ return {meta,fromOrder,scope,total,ledger,display,sorted,movementProjection};
 <script src="./uki-recepcion-panel.js?v=20261225-recepcion-v62"></script>
 <script src="./uki-borrador-continuo.js?v=20261225-recepcion-v62"></script>
 <style>
-html.uki-recepcion #nav,html.uki-recepcion #ukiScrollRapido{display:none!important}
+html.uki-recepcion #ukiSaveQA,html.uki-recepcion #nav,html.uki-recepcion #ukiScrollRapido{display:none!important}
 html.uki-recepcion body{padding-bottom:env(safe-area-inset-bottom,0px)!important}
 .uki-r{max-width:760px;margin:auto;padding:8px 0 24px}.uki-r h1{font-size:28px;margin:8px 0}.uki-r h2{font-size:21px;margin:20px 0 10px}
 .uki-r-fila{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -490,7 +490,7 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.62 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.63 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1236,7 +1236,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.62';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.63';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -1354,6 +1354,7 @@ function vInicio(){
   '<button class="big" onclick="entrarSuc()">'+(existe?"Abrir sucursal":"Crear acceso")+'</button>'+
   '<p class="muted">La clave no se guarda. Si la pierdes, necesitarás un respaldo. El PIN antiguo de 4 números no protege estos registros.</p></div>';
  }
+  if(!S.suc&&UKI_RECEPCION_MODO){return `<div class="card"><h2>Selecciona tu local</h2><button class="big" onclick="pedirPin('Uki Regimiento Arica')">Uki Regimiento Arica</button><button class="big" onclick="pedirPin('Uki La Serena')">Uki La Serena · Uki y Romo</button><p class="muted">Usa la cuenta Google autorizada y la clave habitual del panel.</p></div>`;}
   if(!S.suc){return `<div class="card"><h2>Bienvenida a Uki Sushi</h2><p class="muted">Cada sucursal tendra sus pedidos y timbres independientes.</p>${SUCURSALES.map(s=>`<button class="big" onclick="pedirPin('${s}')">${s}</button>`).join("")}<button class="big" onclick="location.assign('https://romos-sushi-panel.vercel.app/')">Romo’s Sushi La Serena</button></div><div class="card"><p class="muted"><b>Información de acceso:</b> el enlace web es público, pero Firebase exige la cuenta Google autorizada de Uki Sushi y una clave para descifrar cada sucursal. No compartas las claves con clientes. Los datos permanecen separados entre sucursales.</p></div>`;}
 
   const t=totales(),turno=fechaOperativaActual();
@@ -9621,7 +9622,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=8.16.62-recepcion" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=8.16.63-recepcion" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261224-seguimiento-mp-v2"></script>

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "component": "paneluki",
-  "referenceCommit": "d9603ff196b419a95d972b6e1e026845d46f067e",
+  "referenceCommit": "73f53790060f7d6a6a6767389ad31ac37bdace19",
   "vercel": {
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "rewrites": [
@@ -163,7 +163,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "48db273a5e22d9dc9c6ce07fd2144c1b26e3fc79",
-    "firebase/uki-sushi-local.html": "d713a22b23baebdfb7e6d9dbdfee3bc0ded7f58c",
+    "firebase/uki-sushi-local.html": "b97e5e0f14d7d5bc4569018ace41b12e084cc3d4",
     "firebase/uki-sushi-nube.js": "8b092ac2e273078c7547d70006da594b8b3d1d63",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
