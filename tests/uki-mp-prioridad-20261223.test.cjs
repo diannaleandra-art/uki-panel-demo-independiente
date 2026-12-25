@@ -32,7 +32,7 @@ test('Por aceptar appears inside Pedidos por estado and does not duplicate accep
 test('waiting acceptance is visible once in Todos, Por aceptar or Pagados; never in Por entregar',()=>{
  const source=html.match(/function ukiMpAceptacionesEnCategoria\(categoria,aceptaciones\)\{[^}]+\}/)[0];
  const ficha=html.match(/function ukiMpAceptacionesFicha\(p\)\{[^\n]*\n[^\n]+\n\}/)[0];
- const {select,render}=new Function('esc','fmt','ukiMarcaPedidoRomo','ukiMpPrecomandaLocalHTML',source+ficha+'return {select:ukiMpAceptacionesEnCategoria,render:ukiMpAceptacionesFicha};')(s=>String(s).replace(/</g,'&lt;'),n=>'$'+n,p=>p.romo,()=>'<details>Detalle verificado</details>');
+ const {select,render}=new Function('esc','fmt','ukiMarcaPedidoRomo','ukiMpPrecomandaLocalHTML','ukiReferenciaConCarta',source+ficha+'return {select:ukiMpAceptacionesEnCategoria,render:ukiMpAceptacionesFicha};')(s=>String(s).replace(/</g,'&lt;'),n=>'$'+n,p=>p.romo,()=>'<details>Detalle verificado</details>',p=>p.codigoCarta);
  const pending={id:10,romo:true,cliente:'<Cliente>',total:500,codigoCarta:'QA',mpAceptacionPendienteV1:true};
  const confirming={...pending,id:11,mpAceptacionPendienteV1:false};
  const rows=[pending,confirming],before=JSON.stringify(rows);

@@ -1149,10 +1149,10 @@ function ukiRomoCerrarSesionSerena(){
  ukiRomoRevisionSerena?.close?.();
  ukiRomoRevisionSerena=null;
 }
-function ukiPedidoResumenCompartido({etiqueta='',referencia,cliente,fecha,modalidad,origen,km='',propina=0,codigo='',total,leyenda,seguimiento=''}){
+function ukiPedidoResumenCompartido({etiqueta='',referencia,cliente,fecha,modalidad,origen,km='',propina=0,codigo='',codigoWhatsApp=false,total,leyenda,seguimiento=''}){
  return '<summary><div class="order-head"><div>'+etiqueta+'<b>'+esc(referencia)+' · '+esc(cliente||'Sin nombre')+'</b>'+
   '<span class="muted">'+esc(fechaTxt(fecha))+' · '+esc(modalidad||'')+' · Origen: '+esc(origen)+
-  (km?' · 🛵 '+esc(km):'')+(propina>0?' · 💝 Propina '+fmt(propina):'')+(codigo?' · Código cliente: '+esc(codigo):'')+'</span></div>'+
+  (km?' · 🛵 '+esc(km):'')+(propina>0?' · 💝 Propina '+fmt(propina):'')+(codigo?' · '+(codigoWhatsApp?'WhatsApp últimos 4: ':'Código cliente: ')+esc(codigo):'')+'</span></div>'+
   '<div class="order-right"><strong>'+(total==null?'':fmt(total))+'</strong><small class="uki-estado-badge">'+esc(leyenda)+'</small></div></div>'+seguimiento+'</summary>';
 }
 function ukiPedidoProductosCompartidos(productos){
@@ -1188,7 +1188,7 @@ function ukiRomoCardRegistrada(r){
   ' ontoggle="if(this.open)void ukiRomoAbrirGestionSerena(\''+esc(r.id)+'\',this)">'+
   ukiPedidoResumenCompartido({etiqueta:UKI_ROMO_ETIQUETA_PEDIDO,referencia:(r.codigo_pedido?'Carta #'+r.codigo_pedido+' · ':'')+
    'Turno #'+String(r.folio).padStart(2,'0'),cliente:r.cliente,fecha:r.fechaISO,modalidad:r.modalidad,origen:'Romo’s Sushi'+(r.origenManual?' · Manual':''),
-   codigo:ukiCodigoWhatsApp(r.telefono),total:r.total_indicado,leyenda})+'<div class="order-body" data-romo-contenido></div></details>';
+   codigo:ukiCodigoWhatsApp(r.telefono),codigoWhatsApp:true,total:r.total_indicado,leyenda})+'<div class="order-body" data-romo-contenido></div></details>';
 }
 async function ukiRomoAbrirGestionSerena(id,ficha){
  const host=ficha?.querySelector('[data-romo-contenido]');
@@ -1339,9 +1339,8 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
     acciones.append(btn('✓ Marcar entregado',()=>accionUi('romo-cambiar',{accion:'entregar'})));
   }
   if(!data.cancelado)acciones.append(btn('📋 Copiar comanda cocina · '+data.modalidad.toUpperCase(),async()=>{
-   const plano=comanda.replace(/^.*(?:Importe l[ií]nea|Precio unitario)\s*:.*$/gim,'').replace(/\s*\$\s*[0-9.,]+/g,'').trim();
-   const txt=['MODALIDAD: '+data.modalidad.toUpperCase(),'Romo’s Sushi · La Serena',
-    'COCINA · '+(data.origenManual?'':'Carta #'+data.codigo+' · ')+'Pedido #'+data.folio,plano].join('\n');
+   const txt=ukiRomoComandaClaraHistorica(data,comanda);
+   if(!txt){error.textContent='Falta el detalle de cocina.';return;}
    try{await navigator.clipboard.writeText(txt);error.textContent='✅ Comanda de cocina copiada.';}
    catch{error.textContent='No se pudo copiar. Puedes seleccionar el mensaje original.';}
   }));
@@ -2012,6 +2011,13 @@ async function ukiRomoContinuarCobroAlta(){
  finally{f.busy=false;if(ukiRomoFormularioSerena===f)render();}
  if(automatico&&ukiRomoFormularioSerena===f)await ukiRomoGuardarFormulario();
 }
+function ukiRomoComandaClaraHistorica(data,comanda){
+ const telefono=ukiCodigoWhatsApp(data.telefono||extraerMensajeCartaUki(String(data.mensaje||'')).telefono);
+ const carta=!data.origenManual&&data.codigo?String(data.codigo).replace(/^#+/,''):'';
+ const plano=ukiComandaLineasClaras(String(comanda||'').split(/\r?\n/)).join('\n');
+ if(!plano.trim())return '';
+ return ['LOCAL: ROMO’S SUSHI · LA SERENA','MODALIDAD: '+String(data.modalidad||'').toUpperCase(),'Identificar pedido: '+(carta?'CARTA #'+carta:telefono?'WHATSAPP '+telefono:'ROMO #'+data.folio),carta&&telefono?'WhatsApp (últimos 4): '+telefono:'','Folio Romo (registro separado): #'+data.folio,data.cliente?'Cliente: '+data.cliente:'','────────────────',plano].filter(Boolean).join('\n');
+}
 async function ukiRomoImprimirAltaConfirmada(id,folio,sesion){
  if(sesion!==ukiRomoSesionSerena||ukiMesaBranch()!=='serena')return;
  const sucursal=S.suc;
@@ -2019,10 +2025,8 @@ async function ukiRomoImprimirAltaConfirmada(id,folio,sesion){
   const data=await ukiRomoPedirCajaSerena('romo-gestion',id);
   if(sesion!==ukiRomoSesionSerena||S.suc!==sucursal||data.cancelado||data.folio!==folio)return;
   const comanda=data.comanda||extraerMensajeCartaUki(data.mensaje).lineasCocina.join('\n');
-  const plano=comanda.replace(/^.*(?:Importe l[ií]nea|Precio unitario)\s*:.*$/gim,'').replace(/\s*\$\s*[0-9.,]+/g,'').trim();
-  if(!plano)throw Error('Falta la comanda confirmada.');
-  const texto=['MODALIDAD: '+data.modalidad.toUpperCase(),'Romo’s Sushi · La Serena','Pedido del panel: #'+folio,
-   ...(data.origenManual?[]:['Carta #'+data.codigo]),'────────────────',plano].join('\n');
+  const texto=ukiRomoComandaClaraHistorica(data,comanda);
+  if(!texto)throw Error('Falta la comanda confirmada.');
   ukiMostrarImpresionNueva(sucursal,'Romo #'+folio,()=>{
    if(sesion===ukiRomoSesionSerena)ukiImprimirDocumentoPedido('COMANDA DE COCINA',texto);
   });

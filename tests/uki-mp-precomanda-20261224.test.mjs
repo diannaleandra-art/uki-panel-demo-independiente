@@ -6,11 +6,11 @@ const html=fs.readFileSync(new URL('../firebase/uki-sushi-local.html',import.met
 const source=html.slice(html.indexOf('function ukiMpPrecomandaDatos('),html.indexOf('function ukiMpAceptacionesFicha('));
 const printed=[];
 const context={extraerMensajeCartaUki:()=>({codigoCarta:'MP-QA',cliente:'QA',pago:'Mercado Pago',productos:2500,delivery:null,total:2500,modalidad:'Retiro',lineasCocina:['1 × Handroll','Pollo sin cebollín']}),window:{confirm:()=>true},ukiImprimirDocumentoPedido:(...args)=>printed.push(args)};
-vm.createContext(context);vm.runInContext(source,context);
+vm.createContext(context);vm.runInContext(html.slice(html.indexOf('function ukiComandaLineasClaras('),html.indexOf('function ukiComandaIdentificacion('))+html.slice(html.indexOf('function ukiTelefonoNormalizado('),html.indexOf('function ukiTextoBusqueda('))+source,context);
 const notice={id:'qa-id',code:'MP-QA',store:'uki:arica',customer:'QA',amount:2500};
 const job={id:notice.id,store:notice.store,code:notice.code,customer:notice.customer,total:2500,subtotal:2500,delivery:0,mode:'Retiro',message:'pedido original',receipt:{orderId:notice.id,store:notice.store,live:true,kind:'completo',source:'mp-server-confirmed',method:'Mercado Pago',amount:2500}};
 test('solo recibo verificado de la sucursal correcta, imprime la comanda original con código, no cobro',()=>{
- const d=context.ukiMpPrecomandaServidor(job,notice,'Uki Regimiento Arica');assert.ok(d);assert.deepEqual(Array.from(d.lineas),['1 × Handroll','Pollo sin cebollín']);context.ukiMpImprimirPrecomanda(d);
+ const d=context.ukiMpPrecomandaServidor(job,notice,'Uki Regimiento Arica');assert.ok(d);assert.deepEqual(Array.from(d.lineas),['1 × Handroll','  Pollo sin cebollín']);context.ukiMpImprimirPrecomanda(d);
  assert.equal(printed.length,1);assert.match(printed[0][1],/MP-QA/);assert.match(printed[0][1],/NO COBRAR/);assert.match(printed[0][1],/NO preparar otra vez/);
  assert.equal(context.ukiMpPrecomandaServidor(job,notice,'Uki La Serena'),null);
  for(const patch of [{receipt:{...job.receipt,live:false}},{receipt:{...job.receipt,amount:100}},{receipt:{...job.receipt,source:'manual'}},{total:100},{id:'otro'},{special:'reservation'},{giftRequiresManual:true}])assert.equal(context.ukiMpPrecomandaServidor({...job,...patch},notice,'Uki Regimiento Arica'),null);
