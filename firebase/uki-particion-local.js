@@ -21,7 +21,7 @@ function crearChunks(tipo,grupo,items,out){
   }
   if(paquete.length)out.push({tipo,grupo,numero:out.filter(x=>x.tipo===tipo&&x.grupo===grupo).length,contenido:JSON.stringify(paquete)});
 }
-export function dividirEstado(state,suc){
+export function dividirEstado(state,suc,{compactar=false}={}){
   if(state?.suc!==suc)error("SUCURSAL","Sucursal inválida");
   const out=[];
   for(const tipo of SERIES){
@@ -29,7 +29,7 @@ export function dividirEstado(state,suc){
     if(!Array.isArray(src)||src.some(x=>!x||x.suc!==suc))error("SUCURSAL","Registros mezclados");
     const grupos=new Map();
     src.forEach((v,orden)=>{
-      const k=mes(v);if(!grupos.has(k))grupos.set(k,[]);
+      const k=compactar?"compacto":mes(v);if(!grupos.has(k))grupos.set(k,[]);
       grupos.get(k).push({orden,valor:v});
     });
     for(const [g,arr] of grupos)crearChunks(tipo,g,arr,out);
@@ -40,7 +40,7 @@ export function dividirEstado(state,suc){
     entries.forEach(([key,valor],orden)=>{
       let hash=2166136261;
       for(const ch of Array.from(key))hash=Math.imul(hash^ch.codePointAt(0),16777619)>>>0;
-      const k=String(hash%32).padStart(2,"0");
+      const k=compactar?"compacto":String(hash%32).padStart(2,"0");
       if(!grupos.has(k))grupos.set(k,[]);
       grupos.get(k).push({orden,key,valor});
     });

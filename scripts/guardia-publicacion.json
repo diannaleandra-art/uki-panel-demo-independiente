@@ -147,7 +147,7 @@
     "firebase/uki-mp-native-gateway.mjs": "1fc7a15f12e355e3408e0dc9c527e129a320cae6",
     "firebase/uki-mp-native-payment-guard.mjs": "76151ee7bb8fb7320b0c3a8ddd386802c477c57f",
     "firebase/uki-mp-native-payment-plan.mjs": "290ae7cb6d12c52a08f327948e2c2f378d05938c",
-    "firebase/uki-particion-local.js": "9f955582209d6cd91d69667b51a076d66d48b4c5",
+    "firebase/uki-particion-local.js": "cb2ab9bf7f90c3a6fc211197a334117f80176563",
     "firebase/uki-recepcion-192.png": "6ef8287c4aa844848b3b7050f57d99ff67da32e4",
     "firebase/uki-recepcion-512.png": "582d652c4f40430794a1b0aa96ce7000e614167b",
     "firebase/uki-recepcion-manual-panel.js": "34b98947c5d099e3b29e91510fcf6308fe1ada9d",
@@ -162,9 +162,9 @@
     "firebase/uki-retiro-rapido.js": "551d757db076cdd70ee9fe3aed513be7af854ef8",
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
-    "firebase/uki-sushi-autoguardado.js": "143668aa56a4945c881dadd142277a4c6c8f6108",
-    "firebase/uki-sushi-local.html": "34e9583ab5d25ba4600b2220baac838fd0a301f2",
-    "firebase/uki-sushi-nube.js": "a2d11532f03c15dfc9e6111ba36db5ee73b24557",
+    "firebase/uki-sushi-autoguardado.js": "eddf8b98d9e63163729195a7f0900a99307b8174",
+    "firebase/uki-sushi-local.html": "4e4b9d41f725acc1c446df08a9dd06fac6bec462",
+    "firebase/uki-sushi-nube.js": "14b849ea95ed1511c694d6aa67bf0b8b4625ca41",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
     "lib/uki-categorias-descuentos-v1.cjs": "a6c15901245156b69009511391c5ee9573333d85",
@@ -217,7 +217,9 @@
     "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540",
     "tests/guardado-efectivo-pendiente.test.mjs": "ed123a02aac2a9d2cc3eae579bc2e4b6ca6fd10e",
     "tests/uki-estabilidad-local-20261226.test.mjs": "86b8329d4bbb946feab171618f5126401e54a6dc",
-    "tests/uki-respaldo-rapido-v66.test.mjs": "7f49621dd7f4358b5600866518a80d13c4f42f81"
+    "tests/uki-respaldo-rapido-v66.test.mjs": "7f49621dd7f4358b5600866518a80d13c4f42f81",
+    "firebase/uki-firebase-bloques-rest.mjs": "3f935120efb7775e3578dadd2407ae80fe2d6794",
+    "tests/uki-respaldo-compacto-v67.test.mjs": "8bbc40d3c6097e405fd16a221a17e34e07633608"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -263,6 +265,7 @@
     "tests/uki-recepcion-separada-20261225.test.cjs",
     "tests/guardado-efectivo-pendiente.test.mjs",
     "tests/uki-estabilidad-local-20261226.test.mjs",
-    "tests/uki-respaldo-rapido-v66.test.mjs"
+    "tests/uki-respaldo-rapido-v66.test.mjs",
+    "tests/uki-respaldo-compacto-v67.test.mjs"
   ]
 }

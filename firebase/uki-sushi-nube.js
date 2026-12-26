@@ -26,7 +26,7 @@ const camposManifiesto=data=>data&&
  esGeneracion(data.generacion)&&
  typeof data.salt==="string"&&data.salt.length>=20&&data.salt.length<=28&&
  Number.isSafeInteger(data.totalBloques)&&data.totalBloques>=1&&data.totalBloques<=LIMITE_BLOQUES;
-export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null,preparacionManualMs=45000}){
+export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null,preparacionManualMs=45000,subirLoteManual=null,compactarManual=false}){
  if(!db||!auth||!api||!blocks||!codec)fail("CONFIG","Falta configuración");
  for(const p of ["doc","getDocFromServer","writeBatch","runTransaction"])
    if(typeof api[p]!=="function")fail("SDK","Falta API "+p);
@@ -174,7 +174,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    };
    comprobarMP();
    const estadoCifrado=structuredClone(estado);
-   const piezas=blocks.dividirEstado(estadoCifrado,sucursal);
+   const piezas=blocks.dividirEstado(estadoCifrado,sucursal,{compactar:!mpPreparacion&&compactarManual});
    if(!piezas.length||piezas.length>LIMITE_BLOQUES)
      fail("CUOTA","Demasiados bloques. Descarga un respaldo y consulta antes de continuar.");
    // Si ya hay una generación, conservar su SAL. Así otra persona con la misma
@@ -244,19 +244,23 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    // NUNCA publican un manifiesto parcial.
    const subirLote=async start=>{
      if(verificarSesion()!==uid)fail("LOGIN","La sesión cambió durante el guardado.");comprobarMP();
+     if(!mpPreparacion&&subirLoteManual){
+       await subirLoteManual({uid,branch,generacion,registros:encrypted.slice(start,start+BATCH_SIZE)});
+       return;
+     }
      const batch=api.writeBatch(db);
      for(let j=start;j<Math.min(start+BATCH_SIZE,encrypted.length);j++)
        batch.set(refBloque(branch,generacion,j),encrypted[j]);
      await esperarMP(batch.commit(),"subida de bloques cifrados");
    };
-   const paralelo=MAX_PARALELO_LOTES;
+   const paralelo=!mpPreparacion&&subirLoteManual?2:MAX_PARALELO_LOTES;
    for(let inicio=0;inicio<encrypted.length;inicio+=BATCH_SIZE*paralelo){
      const lotes=[];
      for(let n=0;n<paralelo&&inicio+n*BATCH_SIZE<encrypted.length;n++)
        lotes.push(subirLote(inicio+n*BATCH_SIZE));
      // Incluso si falla un lote, no publicar ni intentar otro grupo.
      const resultados=await Promise.allSettled(lotes);
-     const fallo=resultados.find(x=>x.status==='rejected');
+     const fallo=resultados.find(x=>x.status==='rejected'&&String(x.reason?.code||'').split('/').at(-1)==='resource-exhausted')||resultados.find(x=>x.status==='rejected');
      if(fallo)throw fallo.reason;
      comprobarMP();
    }
@@ -303,7 +307,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      return {revision:committed,generacion,bloques:encrypted.length};
    }catch(e){
      const code=String(e?.code||"").split("/").at(-1);
-     if(["CONFLICTO","permission-denied","unauthenticated"].includes(code))throw e;
+     if(["CONFLICTO","permission-denied","unauthenticated","resource-exhausted"].includes(code))throw e;
      fail("PENDIENTE","No se pudo confirmar la publicación de la revisión en Firebase. Comprueba el estado remoto antes de reintentar.");
    }
  }

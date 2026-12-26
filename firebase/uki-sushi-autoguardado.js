@@ -17,6 +17,7 @@ export function errorTemporalAutoguardado(e){
   e?.name==="NetworkError"||e?.name==="TimeoutError"||
   (e?.name==="TypeError"&&/failed to fetch|load failed|networkerror|network request failed/i.test(e.message||""));
 }
+const limiteServicio=e=>String(e?.code||"").split("/").at(-1)==="resource-exhausted";
 const idGeneracion=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
 export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  scheduler=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),puedeEnviar=()=>true,
@@ -43,7 +44,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   if(timerReconexion!==null){cancel(timerReconexion);timerReconexion=null;}
  }
  function programarReconexion(){
-  if(!fallido||timerReconexion!==null||!conexionDisponible()||!permitirRecuperar(sucursal)||intentosRed>=4)return;
+  if(!fallido||fallido.limiteServicio||timerReconexion!==null||!conexionDisponible()||!permitirRecuperar(sucursal)||intentosRed>=4)return;
   timerReconexion=scheduler(()=>{timerReconexion=null;void recuperar();},1500*(2**intentosRed));
  }
  function desactivar(){
@@ -81,7 +82,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
    .finally(()=>{enCurso=null;sesionEnCurso=null;});
   return enCurso;
  }
- function recuperar(){
+ function recuperar({manual=false}={}){
   if(enRecuperacion)return enRecuperacion;
   const sesion=token;
   enRecuperacion=(async()=>{
@@ -90,7 +91,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
    const vigente=()=>!!intento&&fallido===intento&&activo&&bloqueado&&
     token===sesion&&sucursal===intento.sucursal&&revision===intento.revision&&
     getEstado()?.suc===sucursal;
-   if(!vigente()||!permitirRecuperar(sucursal)||!conexionDisponible())return false;
+   if(!vigente()||(intento.limiteServicio&&!manual)||!permitirRecuperar(sucursal)||!conexionDisponible())return false;
    detenerReconexion();intentosRed++;
    informar("verificando","Comprobando en la nube el guardado pendiente.");
    try{
@@ -130,8 +131,9 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
     return token===sesion&&estadoActualRespaldado();
    }catch(e){
     if(vigente()){
-     if(!errorTemporalAutoguardado(e))fallido=null;
-     informar("error","No se pudo confirmar el respaldo. La copia local se conserva.");
+     if(limiteServicio(e))intento.limiteServicio=true;
+     else if(!errorTemporalAutoguardado(e))fallido=null;
+     informar("error",limiteServicio(e)?"Firebase indica un límite del servicio. La copia local se conserva; se pausaron los reintentos automáticos.":"No se pudo confirmar el respaldo. La copia local se conserva.");
      programarReconexion();
     }
     return false;
@@ -178,9 +180,10 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
    if(id!==token||!activo)return;
    bloqueado=true;pararTimer();
    const tipo=e?.code==="CONFLICTO"?"conflicto":"error";
-   const recuperable=tipo==="error"&&typeof leerRemoto==="function"&&errorTemporalAutoguardado(e);
+   const recuperable=tipo==="error"&&typeof leerRemoto==="function"&&(errorTemporalAutoguardado(e)||limiteServicio(e));
+   intento.limiteServicio=limiteServicio(e);
    fallido=recuperable?intento:null;
-   informar(tipo,recuperable?"Guardado sin confirmar. "+(e?.name==="ErrorSnapshotUki"?String(e.message||"")+" ":"")+"Se comprobará al recuperar la conexión.":
+   informar(tipo,recuperable?"Guardado sin confirmar. "+(intento.limiteServicio?"Firebase indica un límite del servicio. Se pausaron los reintentos automáticos; conserva la copia local.":(e?.name==="ErrorSnapshotUki"?String(e.message||"")+" ":"")+"Se comprobará al recuperar la conexión.") :
     "Se conservan los cambios locales sin sobrescribir la nube: "+String(e?.message||e));
    programarReconexion();
   }finally{

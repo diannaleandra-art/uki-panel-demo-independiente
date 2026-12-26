@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.66</title>
+<title>Uki Sushi · Panel de locales v8.16.67</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -490,7 +490,7 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.66 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.67 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1252,7 +1252,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.66';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.67';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -9662,17 +9662,18 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import {getAuth,initializeAuth,browserSessionPersistence,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,signInWithCredential,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {getFirestore,doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction,onSnapshot} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
-import {dividirEstado,reunirEstado} from "./uki-particion-local.js?v=8.16.57";
+import {dividirEstado,reunirEstado} from "./uki-particion-local.js?v=8.16.67";
 import {nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque} from "./uki-cifrado-bloques.js?v=8.16.57";
 import {createNativeFirebaseArrival} from "./uki-mp-native-arrival.mjs?v=8.16.59-reintento";
 import {createReceiptGateway} from "./uki-mp-native-gateway.mjs?v=20261224-aceptacion-qa53";
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.66-guardado-rapido";
+import {crearSubidaBloquesRest} from "./uki-firebase-bloques-rest.mjs?v=8.16.67";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.67-guardado-rapido";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
-import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261226-diagnostico-v66";
+import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261226-diagnostico-v67";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
@@ -9693,6 +9694,7 @@ const db=getFirestore(auth.app);
 // Para inventario se utiliza esta misma sesión Google, nunca el PIN del trabajador.
 window.ukiInventarioToken=async()=>auth.currentUser?auth.currentUser.getIdToken():null;
 const cloud=crearSnapshotsUki({db,auth,api:{doc,getDocFromServer,getDocFromCache,writeBatch,runTransaction},
+ compactarManual:true,subirLoteManual:crearSubidaBloquesRest({auth,projectId:config.projectId}),
  blocks:{dividirEstado,reunirEstado},
  codec:{nuevaSal,nuevaGeneracion,derivarClave,cifrarBloque,descifrarBloque},
  controlGuardado:{
@@ -9868,7 +9870,7 @@ window.ukiReintentarRespaldoActual=async(boton)=>{
   mensaje('Comprobando el respaldo del registro actual, sin repetir cobros.');
   if(!await guardarEnLocalStorage())return false;
   if(window.ukiQAGet?.()?.suc!==suc||auth.currentUser?.uid!==uid)return false;
-  if(auto.resumen().recuperable)await auto.recuperar();
+  if(auto.resumen().recuperable)await auto.recuperar({manual:true});
   else await auto.enviar();
   const estado=auto.resumen(),ok=estado.sucursal===suc&&estado.actualRespaldado===true;
   mensaje(ok?'Respaldo confirmado en la nube. No se creó otro pedido.':'Respaldo aún sin confirmar. '+(estado.detalle||'Conserva el registro local.'));
