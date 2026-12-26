@@ -1,7 +1,7 @@
 /* Aviso local para el personal. No confirma pagos ni envía mensajes al cliente. */
 (()=>{
  'use strict';
- let operacion=null, caja=null, texto=null, cerrar=null, timer=null;
+ let operacion=null, caja=null, texto=null, cerrar=null, timer=null, esperaTimer=null;
  const controles=new WeakMap();
  function quitar(){
   clearTimeout(timer);timer=null;
@@ -49,6 +49,10 @@
   const actual={pago:pago===true,resultado:null};operacion=actual;
   controlesActuales();
   mostrar(actual.pago?'Guardando pago… Espera la confirmación.':'Guardando pedido… Espera la confirmación.','proceso');
+  esperaTimer=setTimeout(()=>{
+   if(operacion!==actual)return;
+   mostrar(actual.pago?'El pago aún no tiene confirmación de guardado. No vuelvas a cobrar ni ingreses otro pedido. La comprobación sigue en curso.':'El pedido aún no tiene confirmación de guardado. No ingreses otro pedido. La comprobación sigue en curso.','proceso');
+  },30000);
   return actual;
  }
  function resultado(mensaje,tipo){
@@ -56,6 +60,7 @@
  }
  function terminar(actual){
   if(!actual||operacion!==actual)return;
+  clearTimeout(esperaTimer);esperaTimer=null;
   operacion=null;controlesActuales();
   if(actual.resultado)mostrar(actual.resultado.mensaje,actual.resultado.tipo);
   else quitar();

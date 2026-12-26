@@ -131,7 +131,7 @@
     "firebase/uki-cotizar-delivery.js": "a279dbee02055c29c07c13a0ca45290ce64dbf13",
     "firebase/uki-disponibilidad-admin.js": "0d9dafd7cb1c18ebe44f5503ed816fea1cef2921",
     "firebase/uki-duenos-cierre-publicador-live.mjs": "0c7f0370882f05bc64fd41348fb302e72d0be06f",
-    "firebase/uki-estado-guardado-pedido.js": "52739df0a940fc8f26ee34c244a2fe7accb3bbee",
+    "firebase/uki-estado-guardado-pedido.js": "7d737d800c984cdadb95618edfcd11dabfc47671",
     "firebase/uki-factura-inventario-admin-panel.js": "3873a2c3647a353efb84971d4143cea239775b32",
     "firebase/uki-impresion-cocina.js": "3da6310e2ecdad6d9a534cc3e4974b01a793eb5d",
     "firebase/uki-inventario-admin-embebido.js": "a53ae4ea3c46720c1654bf091d84dbd5432a88c9",
@@ -163,8 +163,8 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "48db273a5e22d9dc9c6ce07fd2144c1b26e3fc79",
-    "firebase/uki-sushi-local.html": "b97e5e0f14d7d5bc4569018ace41b12e084cc3d4",
-    "firebase/uki-sushi-nube.js": "8b092ac2e273078c7547d70006da594b8b3d1d63",
+    "firebase/uki-sushi-local.html": "db6f1e5effacd43c424d1e0caf92b43a6e2b1b25",
+    "firebase/uki-sushi-nube.js": "b9e10248f561027ec4002126b227883253212e8d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
     "lib/uki-categorias-descuentos-v1.cjs": "a6c15901245156b69009511391c5ee9573333d85",
@@ -199,7 +199,7 @@
     "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
     "tests/uki-edicion-pagada-saldo.test.mjs": "41e1b4d8a839e7af3a9f6582ee4e3f85958f8882",
     "tests/uki-edicion-transferencia-prevista.test.mjs": "76b294b89aadaf4b7329e69bf38d76cf8b6e80d1",
-    "tests/uki-estado-guardado-pedido.test.cjs": "0afe3b2b683dc733ee7c920e90f99e5959b7a504",
+    "tests/uki-estado-guardado-pedido.test.cjs": "88dd21776dd36d0bc450ca8e284c9f64bbf05a81",
     "tests/uki-facturas-ambos-paneles.test.cjs": "00dcd4e24298c401a15eeccdaf7d0e52145c33d4",
     "tests/uki-impresion-cocina.test.cjs": "5e1cb592cd7675ac64ccdb9448617a34bfdd8bba",
     "tests/uki-inventario-informe-ordenado.test.cjs": "1c7ea34d2190c33c2384b9588301bc801dba6943",
@@ -214,7 +214,8 @@
     "tests/uki-retiro-adicional-manual-20261223.test.cjs": "da929966b44ed00d2dadba49ce003a28c2b35e76",
     "tests/uki-retiro-sin-abono-20261126.test.cjs": "aee7359a6ce362d0cfaa6678fdfea7367beb2921",
     "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
-    "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540"
+    "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540",
+    "tests/guardado-efectivo-pendiente.test.mjs": "ed123a02aac2a9d2cc3eae579bc2e4b6ca6fd10e"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -257,6 +258,7 @@
     "tests/uki-mp-recuperacion-20261224.test.mjs",
     "tests/uki-mp-precomanda-20261224.test.mjs",
     "tests/uki-comanda-identificacion-20261225.test.cjs",
-    "tests/uki-recepcion-separada-20261225.test.cjs"
+    "tests/uki-recepcion-separada-20261225.test.cjs",
+    "tests/guardado-efectivo-pendiente.test.mjs"
   ]
 }

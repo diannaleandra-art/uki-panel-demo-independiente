@@ -26,7 +26,7 @@ const camposManifiesto=data=>data&&
  esGeneracion(data.generacion)&&
  typeof data.salt==="string"&&data.salt.length>=20&&data.salt.length<=28&&
  Number.isSafeInteger(data.totalBloques)&&data.totalBloques>=1&&data.totalBloques<=LIMITE_BLOQUES;
-export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null}){
+export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null,preparacionManualMs=45000}){
  if(!db||!auth||!api||!blocks||!codec)fail("CONFIG","Falta configuración");
  for(const p of ["doc","getDocFromServer","writeBatch","runTransaction"])
    if(typeof api[p]!=="function")fail("SDK","Falta API "+p);
@@ -155,19 +155,19 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
    if(!estado||estado.suc!==sucursal)fail("SUCURSAL","Los datos mezclan locales");
-   // Exclusivo de la recepción MP: limitar esperas ANTES de publicar el manifiesto.
+   // Limitar esperas de preparación para todos los medios ANTES de publicar el manifiesto.
    // Un lote tardío solo puede dejar bloques huérfanos de una generación nueva.
    // Nunca abandonar por timeout una transacción de manifiesto ya iniciada.
    const mpPreparacion=Number.isFinite(preparacionMpMs)&&preparacionMpMs>0&&typeof mpVigente==='function';
    const comprobarMP=()=>{
      if(mpPreparacion&&(verificarSesion()!==uid||!mpVigente()))fail("PENDIENTE","Recepción MP interrumpida antes de publicar la caja.");
    };
+   const limitePreparacion=mpPreparacion?preparacionMpMs:(Number.isFinite(preparacionManualMs)&&preparacionManualMs>0?preparacionManualMs:45000);
    const esperarMP=async promesa=>{
-     if(!mpPreparacion)return promesa;
      let timer;
      try{
        const resultado=await Promise.race([promesa,new Promise((_,reject)=>{
-         timer=setTimeout(()=>reject(new ErrorSnapshotUki("MP_PREPARACION_TIMEOUT","La preparación MP no respondió; se comprobará la revisión antes de reintentar.")),preparacionMpMs);
+         timer=setTimeout(()=>reject(new ErrorSnapshotUki(mpPreparacion?"MP_PREPARACION_TIMEOUT":"PENDIENTE",mpPreparacion?"La preparación MP no respondió; se comprobará la revisión antes de reintentar.":"La preparación del guardado no respondió; se comprobará la revisión antes de reintentar.")),limitePreparacion);
        })]);
        comprobarMP();return resultado;
      }finally{clearTimeout(timer);}
@@ -215,7 +215,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      try{
        await esperarMP(codec.descifrarBloque({clave,branch,generacion:origen.manifest.generacion,
          registro:JSON.parse(old.paquete)}));
-     }catch(e){if(mpPreparacion&&["MP_PREPARACION_TIMEOUT","PENDIENTE"].includes(e?.code))throw e;fail("CLAVE","La contraseña no permite abrir los registros existentes")}
+     }catch(e){if(["MP_PREPARACION_TIMEOUT","PENDIENTE"].includes(e?.code))throw e;fail("CLAVE","La contraseña no permite abrir los registros existentes")}
    }
    const generacion=codec.nuevaGeneracion();
    if(!esGeneracion(generacion)||origen.manifest?.generacion===generacion)

@@ -4,7 +4,7 @@ const romo=existsSync('public/romo-panel-qa/index.html'),dir=romo?'public/romo-p
 const src=readFileSync(dir+'/uki-estado-guardado-pedido.js','utf8');
 const html=readFileSync(dir+(romo?'/index.html':'/uki-sushi-local.html'),'utf8');
 function entorno(){
- const map=new Map();
+ const map=new Map(), timers=new Map();let timerId=0;
  class Node{
   constructor(){this.style={};this.attr={};this.childNodes=[];this.hidden=false;this.disabled=false;}
   set textContent(v){this.childNodes=[v];}
@@ -15,11 +15,11 @@ function entorno(){
   replaceChildren(...n){this.childNodes=n;}
   remove(){map.delete(this.id);}
  }
- const panel={document:{createElement:()=>new Node(),getElementById:k=>map.get(k),body:new Node()},window:{},setTimeout:()=>1,clearTimeout:()=>{}};
+ const panel={document:{createElement:()=>new Node(),getElementById:k=>map.get(k),body:new Node()},window:{},setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id)};
  const crear=(k,texto)=>{const b=new Node();b.id=k;b.textContent=texto;map.set(k,b);return b;};
  const b=crear('ukiGuardarPedido','Guardar cambios'),salir=crear('ukiCancelarEdicionPedido','Cancelar edición');
  vm.runInNewContext(src,panel);
- return {panel,api:panel.window.ukiEstadoGuardadoPedido,map,crear,b,salir};
+ return {panel,api:panel.window.ukiEstadoGuardadoPedido,map,crear,b,salir,timers};
 }
 test('El primer toque bloquea el segundo y conserva el indicador ante render y cambio de vista',()=>{
  const {api,b,salir,crear,map}=entorno();
@@ -47,7 +47,7 @@ test('Se desbloquea ante rechazo sin saltar los requisitos y el estado incierto 
  assert.equal(map.has('ukiEstadoGuardadoPedido'),false);
 });
 test('El panel enlaza el clic, vuelve a aplicar el bloqueo y confirma solo tras el guardado verificado',()=>{
- assert.match(html,/uki-estado-guardado-pedido\.js\?v=20261127-guardado-visible-v1/);
+ assert.match(html,/uki-estado-guardado-pedido\.js\?v=20261226-guardado-pendiente-v2/);
  assert.match(html,/innerHTML=msg\+f\(\);\s*window\.ukiEstadoGuardadoPedido\?\.controlesActuales\(\)/);
  const a=html.indexOf('async function ndGuardar(){');
  const b=html.indexOf('async function ukiGuardarFormularioQA(',a);
@@ -93,4 +93,12 @@ test('Ambas sucursales Uki esperan la revisión exacta, incluso si había otro g
   assert.equal(await auto.confirmar(suc,coincide),false);
   assert.equal(commits.length,3);
  }
+});
+
+test('Una espera extensa explica el estado sin liberar el bloqueo ni confirmar pago',()=>{
+ const {api,b,map,timers}=entorno();const actual=api.iniciar(true);
+ const timer=[...timers.values()].find(t=>t.ms===30000);assert.ok(timer);timer.fn();
+ assert.match(map.get('ukiEstadoGuardadoPedido').textContent,/No vuelvas a cobrar/);
+ assert.equal(b.disabled,true);assert.equal(api.iniciar(true),null);
+ api.terminar(actual);assert.equal(b.disabled,false);
 });
