@@ -180,7 +180,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
    const tipo=e?.code==="CONFLICTO"?"conflicto":"error";
    const recuperable=tipo==="error"&&typeof leerRemoto==="function"&&errorTemporalAutoguardado(e);
    fallido=recuperable?intento:null;
-   informar(tipo,recuperable?"Guardado sin confirmar. Se comprobará al recuperar la conexión.":
+   informar(tipo,recuperable?"Guardado sin confirmar. "+(e?.name==="ErrorSnapshotUki"?String(e.message||"")+" ":"")+"Se comprobará al recuperar la conexión.":
     "Se conservan los cambios locales sin sobrescribir la nube: "+String(e?.message||e));
    programarReconexion();
   }finally{
