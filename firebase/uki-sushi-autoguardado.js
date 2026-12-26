@@ -24,7 +24,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  if(typeof guardar!=="function"||typeof getEstado!=="function"||typeof avisar!=="function")
   throw Error("Faltan funciones de guardado");
  let sucursal=null,revision=null,huellaGuardada=null,timer=null;
- let activo=false,bloqueado=false,ocupado=false,estado="desactivado",token=0,remotoPendiente=null;
+ let activo=false,bloqueado=false,ocupado=false,estado="desactivado",detalleEstado="",token=0,remotoPendiente=null;
  let aceptacionesMP=new Map();
  function registrarAceptacionesMP(copia){
   aceptacionesMP=new Map((copia?.pedidos||[]).filter(p=>p.pagado===true&&p.mpAceptacionPendienteV1===false&&p.mpAceptadoEnV1&&p.mpReference).map(p=>[p.id,[p.mpReference,p.mpAceptadoEnV1]]));
@@ -36,7 +36,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
  let guardados=0,enCurso=null,sesionEnCurso=null,enRecuperacion=null,fallido=null,timerReconexion=null,intentosRed=0,avisoRecuperacionPendiente=false;
  // Sin el limite de 10 de QA. Conserva deduplicacion, debounce y parada por conflicto.
  function informar(nuevo,detalle="",recuperado=false){
-  estado=nuevo;avisar({estado,detalle,revision,sucursal,activo,bloqueado,recuperado});
+  estado=nuevo;detalleEstado=detalle;avisar({estado,detalle,revision,sucursal,activo,bloqueado,recuperado});
  }
  function pararTimer(){if(timer!==null){cancel(timer);timer=null;}}
  function detenerReconexion(){
@@ -210,7 +210,7 @@ export function crearAutoGuardadoOperativo({guardar,getEstado,avisar,delay=1500,
   }catch{return false;}
  }
  function resumen(){return Object.freeze({estado,revision,sucursal,activo,bloqueado,ocupado,guardados,
-  actualRespaldado:estadoActualRespaldado(),recuperable:!!fallido});}
+  actualRespaldado:estadoActualRespaldado(),recuperable:!!fallido,detalle:detalleEstado});}
  // Copia independiente de la revisión exacta confirmada, para conciliar sin pisar cambios.
  function baseConfirmada(){return activo&&huellaGuardada!==null?JSON.parse(huellaGuardada):null;}
  return Object.freeze({activar,desactivar,cambioLocal,revisionRemota,enviar,confirmar,recuperar,resumen,baseConfirmada,aceptacionMPConfirmada});

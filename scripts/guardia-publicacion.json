@@ -162,8 +162,8 @@
     "firebase/uki-retiro-rapido.js": "551d757db076cdd70ee9fe3aed513be7af854ef8",
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
-    "firebase/uki-sushi-autoguardado.js": "48db273a5e22d9dc9c6ce07fd2144c1b26e3fc79",
-    "firebase/uki-sushi-local.html": "db6f1e5effacd43c424d1e0caf92b43a6e2b1b25",
+    "firebase/uki-sushi-autoguardado.js": "08aeab73c8d690ddd391dba81cbf80b3f92f0660",
+    "firebase/uki-sushi-local.html": "002d541338531b769a543ad8d35ecb02080ffbe2",
     "firebase/uki-sushi-nube.js": "b9e10248f561027ec4002126b227883253212e8d",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -215,7 +215,8 @@
     "tests/uki-retiro-sin-abono-20261126.test.cjs": "aee7359a6ce362d0cfaa6678fdfea7367beb2921",
     "tests/uki-seleccion-visible-historial-20261122.test.cjs": "7ec1d5ad92db32d18bddbee57023e5c57edffd32",
     "tests/uki-transferencia-contingencia.test.mjs": "e47aa645a707c279916292137c982a0e7b2fc540",
-    "tests/guardado-efectivo-pendiente.test.mjs": "ed123a02aac2a9d2cc3eae579bc2e4b6ca6fd10e"
+    "tests/guardado-efectivo-pendiente.test.mjs": "ed123a02aac2a9d2cc3eae579bc2e4b6ca6fd10e",
+    "tests/uki-estabilidad-local-20261226.test.mjs": "86b8329d4bbb946feab171618f5126401e54a6dc"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -259,6 +260,7 @@
     "tests/uki-mp-precomanda-20261224.test.mjs",
     "tests/uki-comanda-identificacion-20261225.test.cjs",
     "tests/uki-recepcion-separada-20261225.test.cjs",
-    "tests/guardado-efectivo-pendiente.test.mjs"
+    "tests/guardado-efectivo-pendiente.test.mjs",
+    "tests/uki-estabilidad-local-20261226.test.mjs"
   ]
 }

@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.64</title>
+<title>Uki Sushi · Panel de locales v8.16.65</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -490,7 +490,7 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.64 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.65 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -548,11 +548,14 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
  <input id="ukiAutoCheck" type="checkbox" disabled> Autoguardado obligatorio (se activa al cargar la nube)
 </label>
 <p id="ukiAutoEstado" role="status" style="font-size:14px">Autoguardado: desactivado.</p>
+<button class="sm" type="button" onclick="ukiReintentarRespaldoActual(this)">Comprobar y reintentar respaldo actual</button>
+<p id="ukiReintentoRespaldoEstado" role="status"></p>
 <p>La nube debe estar sincronizada para trabajar. En caso de error o conflicto, conserva el registro local y no cierres esta sesión hasta solucionar la sincronización. Realiza un respaldo cifrado al final de cada turno.</p>
 </section>
 <section class="card" id="ukiRescateLocal" hidden aria-labelledby="ukiRescateLocalTitulo">
 <h2 id="ukiRescateLocalTitulo">Respaldo de emergencia</h2>
 <p id="ukiRescateLocalEstado" role="alert"></p>
+<button class="sm" type="button" onclick="ukiReintentarRespaldoActual(this)">Reintentar respaldo sin repetir el pago</button>
 <p>Este archivo protege los registros abiertos de esta sucursal. No confirma cambios en la nube.</p>
 <label for="ukiClaveBackupRescate">Clave del respaldo (mínimo 12 caracteres)</label><input id="ukiClaveBackupRescate" type="password" autocomplete="new-password">
 <label for="ukiConfirmaBackupRescate">Repite la clave</label><input id="ukiConfirmaBackupRescate" type="password" autocomplete="new-password">
@@ -567,7 +570,7 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
 <div id="ukiAvisoInterno" class="aviso" style="margin:10px 12px 0;background:#fce8d7;border:1px solid #efb57c;font-weight:600">USO INTERNO · SOLO PERSONAL AUTORIZADO · NO COMPARTIR CON CLIENTES</div><main id="app"><div class="aviso">✅ v8 Timbres - 6 ventas = 12 piezas / 10 ventas = 36 + 2 korokes</div><div class="card"><h2>Bienvenida a Uki Sushi</h2><p class="muted">Tarjeta de timbres: 6 ventas = 12 piezas gratis, 10 ventas = 36 piezas + 2 korokes</p><button class="big" onclick="pedirPin('Uki Regimiento Arica')">Uki Regimiento Arica</button><button class="big" onclick="pedirPin('Uki La Serena')">Uki La Serena</button><button class="big" onclick="location.assign('https://romos-sushi-panel.vercel.app/')">Romo’s Sushi La Serena</button></div><div class="card"><h2>💾 Respaldo para computador</h2><button class="big" onclick="descargarRespaldoCompleto()">💾 Descargar respaldo con tarjetas</button><label class="muted">Cargar respaldo</label><input type="file" accept=".json" onchange="cargarRespaldo(event)"></div></main>
 <script>
 /* Copias cifradas por sucursal. El almacenamiento anterior se conserva como solo lectura. */
-function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2' }) {
+function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2', plazoMs = 15000 }) {
   const STORE = 'copias';
   let dbPromise;
   function fallo(nombre, mensaje) {
@@ -581,7 +584,8 @@ function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2
     const pendiente = new Promise((resolve, reject) => {
       const solicitud = indexedDB.open(nombre, 1);
       let resuelta = false;
-      const terminar = (fn, valor) => { if (!resuelta) { resuelta = true; fn(valor); } };
+      const terminar = (fn, valor) => { if (!resuelta) { resuelta = true; clearTimeout(reloj); fn(valor); } };
+      const reloj=setTimeout(()=>terminar(reject,fallo('TimeoutError','La apertura del respaldo local no respondió')),plazoMs);
       solicitud.onupgradeneeded = () => solicitud.result.createObjectStore(STORE);
       solicitud.onerror = () => terminar(reject, solicitud.error);
       solicitud.onblocked = () => terminar(reject, fallo('InvalidStateError', 'Otra sesión tiene abierto el almacenamiento'));
@@ -602,9 +606,17 @@ function crearAlmacenUki({ indexedDB, legado, nombre = 'uki_operativo_cifrado_v2
     if (vigente && !vigente()) return false;
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, modo);
-      let salida, error, cancelada = false;
-      tx.oncomplete = () => resolve(salida);
-      tx.onabort = () => cancelada ? resolve(false) : reject(error || tx.error || fallo('AbortError', 'Guardado incompleto'));
+      let salida, error, cancelada = false, terminada=false;
+      const terminar=(fn,valor)=>{if(terminada)return;terminada=true;clearTimeout(reloj);fn(valor);};
+      const reloj=setTimeout(()=>{
+        if(terminada)return;
+        // abort() exitoso garantiza que esta transacción no puede confirmar.
+        // Si ya terminó o está confirmando, esperar su evento real; no asumir fallo ni repetir una escritura incierta.
+        try{tx.abort();}catch{return;}
+        terminar(reject,fallo('TimeoutError','El almacenamiento local no respondió; la transacción fue cancelada.'));
+      },plazoMs);
+      tx.oncomplete = () => terminar(resolve,salida);
+      tx.onabort = () => cancelada ? terminar(resolve,false) : terminar(reject,error || tx.error || fallo('AbortError', 'Guardado incompleto'));
       try {
         const req = ejecutar(tx.objectStore(STORE));
         req.onerror = () => { error = req.error; };
@@ -920,7 +932,7 @@ function ukiMostrarErrorLocal(error){
  const panel=$("ukiRescateLocal"),estado=$("ukiRescateLocalEstado");
  console.error('Guardado local de Uki:',error?.name||'Error');
  if(!S.suc||!panel||!estado)return;
- const msg=error?.name==='QuotaExceededError'?'El navegador indica que no queda espacio para la copia local.':
+ const msg=error?.name==='TimeoutError'?'El almacenamiento local no respondió a tiempo.':error?.name==='QuotaExceededError'?'El navegador indica que no queda espacio para la copia local.':
   ['SecurityError','NotAllowedError','NotSupportedError','InvalidStateError'].includes(error?.name)?'El navegador no permitió guardar la copia local.':
   'No se pudo cifrar o guardar la copia local.';
  estado.textContent=msg+' No se confirmó el guardado. Conserva esta pantalla y descarga los registros visibles antes de volver a cargar la nube.';
@@ -991,7 +1003,11 @@ function guardarEnLocalStorage({pasivo=false}={}){
  ukiUltimoIntentoLocal=intento;
  const guardado=colaGuardado.catch(()=>{}).then(async()=>{
   if(!vigente())return false;
-  const paquete=await cifrarLocal(datos,suc,key,salt);
+  // Cifrar no escribe. Si el navegador no responde, se puede abandonar esa preparación con seguridad.
+  let relojCifrado;
+  const paquete=await Promise.race([cifrarLocal(datos,suc,key,salt),new Promise((_,reject)=>{
+   relojCifrado=setTimeout(()=>reject(Object.assign(Error('La preparación del respaldo local no respondió'),{name:'TimeoutError'})),15000);
+  })]).finally(()=>clearTimeout(relojCifrado));
   if(!vigente())return false;
   if(!await copiasLocales.guardar(claveLocal(suc),JSON.stringify(paquete),vigente))return false;
   if(!vigente())return false;
@@ -1006,7 +1022,7 @@ function guardarEnLocalStorage({pasivo=false}={}){
  });
  colaGuardado=guardado;
  intento.resultado=guardado.then(ok=>{intento.estado=ok?"guardado":"cancelado";return ok;},e=>{
-  intento.estado="error";
+  intento.estado="error";intento.errorNombre=e?.name||'Error';
   if(vigente())ukiMostrarErrorLocal(e);
   return false;
  });
@@ -1236,7 +1252,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.64';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.65';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -1700,9 +1716,14 @@ function ukiPausarPedido(){
  render();
 }
 function ukiRetomarBorrador(id){
+ if(window.ukiEstadoGuardadoPedido?.ocupado()){aviso('Espera la comprobación del guardado. El pedido en espera se conserva.');return;}
  if(S.busy||D.editando){aviso("Termina primero la edición actual.");return;}
  const b=ukiBorradoresSucursal().find(x=>x.id===id);
  if(!b){aviso("El borrador ya no está disponible.");return;}
+ const remoto=String(b.datos?.cartaSolicitudRemotaId||'');
+ if(remoto&&(S.pedidos||[]).some(p=>p.suc===S.suc&&String(p.cartaSolicitudRemotaId||'')===remoto)){
+  aviso('Este pedido en espera ya tiene un registro asociado. Comprueba el historial y la nube; no se creó otro.');return;
+ }
  if(b.solicitudWhatsAppId && !(S.solicitudesWhatsApp||[]).some(s=>s.id===b.solicitudWhatsAppId&&s.suc===S.suc&&s.estado==='pendiente')){
   aviso('La solicitud original ya fue aceptada o rechazada. No registres otro pedido; revisa su historial.');return;
  }
@@ -7503,8 +7524,11 @@ function vPedidos(){
     !ukiMpSolicitudEnRecepcion(r,pedidos));
   const solicitudesConPedido=remotasTodas.map(r=>({r,p:ukiCartaPedidoRespaldadoCajaCompartida(r)})).filter(x=>x.p);
   const yaRespaldadas=new Set(solicitudesConPedido.map(x=>x.r.id));
+  // Una coincidencia LOCAL no es confirmación de caja. Separarla de nuevas ventas sin ocultarla.
+  const solicitudesPorConciliar=remotasTodas.filter(r=>r.estado==='pendiente'&&!yaRespaldadas.has(r.id)&&ukiCartaSolicitudYaRegistrada(r));
+  const porConciliarIds=new Set(solicitudesPorConciliar.map(r=>r.id));
   const remotasTurno=remotasTodas.filter(r=>{
-    if(r.estado==='pendiente')return !yaRespaldadas.has(r.id);
+    if(r.estado==='pendiente')return !yaRespaldadas.has(r.id)&&!porConciliarIds.has(r.id);
     const recibido=Date.parse(r.creado_en||'');
     return !Number.isFinite(recibido)||recibido>corteDelDiaMs();
   });
@@ -7597,6 +7621,9 @@ function vPedidos(){
     <p class="muted">No requieren otro pedido ni cobro. Se conserva el registro original.</p>
     ${solicitudesConPedido.map(({r,p})=>'<p>'+esc(r.codigo_pedido||'Carta normal')+' · Pedido #'+esc(p.pedidoId)+
       (p.estado==='Cancelado'?' · Cancelado en historial':' · Ya registrado en caja')+'</p>').join('')}</details>`:''}
+  ${solicitudesPorConciliar.length?`<details class="card" aria-label="Solicitudes vinculadas por comprobar"><summary><b>${solicitudesPorConciliar.length} solicitud(es) con pedido asociado · por comprobar</b></summary>
+    <p class="muted">No son pedidos nuevos. Comprueba el registro original cuando la nube esté sincronizada. No vuelvas a cobrar ni registrar.</p>
+    ${solicitudesPorConciliar.map(r=>ukiCartaRemotaFicha(r)).join('')}</details>`:''}
   ${aceptadasPendientesDeConciliar.length?`<details class="card" aria-label="Solicitudes aceptadas por verificar"><summary><b>Revisar ${aceptadasPendientesDeConciliar.length} solicitud(es) aceptadas</b> · sin vínculo visible en esta copia de caja</summary>
     <p class="muted">El servidor las identifica como aceptadas, pero no se encuentra su pedido vinculado en esta copia del panel. Primero sincroniza Firebase y verifica el historial. No las ingreses otra vez ni las marques pagadas.</p>
     ${aceptadasPendientesDeConciliar.map(r=>'<p><b>Carta #'+esc(r.codigo_pedido||'sin código')+'</b> · '+esc(r.cliente||'Cliente sin identificar')+' · WhatsApp '+esc(r.telefono||'por verificar')+'</p>').join('')}
@@ -8231,7 +8258,8 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       }catch{}
       if(S.suc===sucursal){
         if(!confirmado){
-          const mensaje='No se confirmó el respaldo del pago del pedido #'+p.id+'. Revisa Pedidos y la nube antes de repetir. No vuelvas a cobrar.';
+          const detalle=window.ukiDiagnosticoRespaldo?.();
+          const mensaje='No se confirmó el respaldo del pago del pedido #'+p.id+'. '+(detalle?detalle+' ':'')+'Revisa Pedidos y la nube antes de repetir. No vuelvas a cobrar.';
           if(guardadoUI?.ocupado())guardadoUI.resultado(mensaje,'duda');else aviso(mensaje);
         }else if(confirmaPago){
           const mensaje='✅ Pago confirmado · Pedido #'+p.id+' guardado';
@@ -9644,7 +9672,7 @@ import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.64-guardado-pendient
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
-import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261224-aceptacion-confirmada-qa53";
+import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261226-estabilidad-v65";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";
 import {prepararCierreParaDuenos,sincronizarCierreDuenos} from "./uki-duenos-cierre-publicador-live.mjs";
 import {autorizarEquipoQR,obtenerSesionQR,estadoEquipoQR} from "./uki-mesas-dispositivo-live.js";
@@ -9823,10 +9851,44 @@ async function conciliarCartaAlRetomarCaja(rev){
   if(vigente())await ukiCartaConfirmarRespaldados();
  }catch{/* El cierre o el siguiente refresco volverán a comprobar la bandeja. */}
 }
+let ukiReintentoRespaldoEnCurso=false;
+window.ukiReintentarRespaldoActual=async(boton)=>{
+ const salida=el("ukiReintentoRespaldoEstado"),ctx=window.ukiQAGet?.(),a=auto.resumen();
+ const mensaje=t=>{if(salida)salida.textContent=t;const rescate=el('ukiRescateLocalEstado');if(boton?.closest('#ukiRescateLocal')&&rescate)rescate.textContent=t;};
+ if(ukiReintentoRespaldoEnCurso||!ctx||!a.activo||a.sucursal!==ctx.suc||!auth.currentUser||
+    ocupado||ukiCierrePendiente||ukiRegistrandoIntentoCierre||window.ukiEstadoGuardadoPedido?.ocupado()){
+  mensaje('Espera la operación actual. No se repitió ningún pedido ni pago.');return false;
+ }
+ if(a.estado==='conflicto'||(a.bloqueado&&!a.recuperable)){
+  mensaje('La copia se conserva. '+(a.detalle||'La revisión necesita comprobación antes de enviar.'));return false;
+ }
+ ukiReintentoRespaldoEnCurso=true;if(boton)boton.disabled=true;
+ const suc=ctx.suc,uid=auth.currentUser.uid;
+ try{
+  mensaje('Comprobando el respaldo del registro actual, sin repetir cobros.');
+  if(!await guardarEnLocalStorage())return false;
+  if(window.ukiQAGet?.()?.suc!==suc||auth.currentUser?.uid!==uid)return false;
+  if(auto.resumen().recuperable)await auto.recuperar();
+  else await auto.enviar();
+  const estado=auto.resumen(),ok=estado.sucursal===suc&&estado.actualRespaldado===true;
+  mensaje(ok?'Respaldo confirmado en la nube. No se creó otro pedido.':'Respaldo aún sin confirmar. '+(estado.detalle||'Conserva el registro local.'));
+  return ok;
+ }catch{mensaje('No se confirmó el respaldo. No vuelvas a cobrar.');return false;}
+ finally{ukiReintentoRespaldoEnCurso=false;if(boton)boton.disabled=false;}
+};
 async function retomarCajaTrasConexion(){
  if(navigator.onLine===false||!auth.currentUser)return;
+ if(ukiUltimoIntentoLocal?.estado==='error'&&ukiUltimoIntentoLocal.errorNombre==='TimeoutError'&&!document.hidden)await window.ukiReintentarRespaldoActual();
  await auto.recuperar();
- const a=auto.resumen();
+ let a=auto.resumen();
+ const ctx=window.ukiQAGet?.();
+ // Al volver a primer plano, reanuda solamente el respaldo pendiente de la copia local confirmada.
+ if(a.activo&&a.estado==='pendiente'&&!a.ocupado&&!a.bloqueado&&ctx?.suc===a.sucursal&&
+    !ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&!ocupado&&!window.ukiEstadoGuardadoPedido?.ocupado()&&
+    window.ukiQACopiaLocalConfirmada?.(ctx.estado)===true){
+  await auto.enviar();
+  a=auto.resumen();
+ }
  if(vigilanciaCajaInterrumpida&&a.activo&&!a.bloqueado&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&
     a.sucursal===vigilanciaCajaInterrumpida&&window.ukiQAGet?.()?.suc===a.sucursal)
   vigilarRevisiones(a.sucursal);
@@ -10646,6 +10708,13 @@ window.ukiConfirmarEnvioRepartidor=(sucursal,id,huella)=>auto.confirmar(sucursal
  const registro=estado.liquidacionRepartidorV1?.enviosWhatsApp?.find(e=>e.id===id);
  return !!registro?.enviadoEn&&JSON.stringify(registro)===huella;
 });
+window.ukiDiagnosticoRespaldo=()=>{
+ const a=auto.resumen();
+ if(a.estado==='conflicto')return 'Otro equipo guardó una revisión; la copia local se conserva.';
+ if(a.estado==='error'||a.estado==='verificando')return a.detalle||'La nube no confirmó el cambio.';
+ if(a.estado==='pendiente')return 'La copia local aún no se confirmó en la nube.';
+ return '';
+};
 window.ukiConfirmarGuardadoPago=(sucursal,id,huella)=>auto.confirmar(sucursal,estado=>{
  if(estado?.suc!==sucursal||!huella)return false;
  const pago=(estado.pedidos||[]).find(p=>p.suc===sucursal&&p.id===id);
