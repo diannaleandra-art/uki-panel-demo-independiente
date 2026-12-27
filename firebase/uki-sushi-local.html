@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.70</title>
+<title>Uki Sushi · Panel de locales v8.16.71</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -492,7 +492,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.70 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.71 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.70';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.71';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -6529,6 +6529,34 @@ function ukiSeguimientoHayTransferenciaQA(p){
   // (por ejemplo, delivery pagado en otro local) no crea una transferencia.
   const importes=ukiSeguimientoImportesCajaQA(p);
   if(importes)return importes.montoTransferencia>0;
+  // Pedido POR COBRAR antiguo: una distribución global correcta podía quedar
+  // repartida entre productos y delivery con dos filas Transferencia $0.
+  // No es un abono. Solo reconocer este caso cuando TODO el total previsto
+  // está explícitamente en otros medios y no existe constancia de pago.
+  // No se normaliza el reparto: el nuevo formulario tiene que cuadrar cada
+  // componente y, si viene de carta, la autorización remota sigue vigente.
+  if(p.pagado===false&&p.estado==='Pendiente'&&!Array.isArray(p.items)&&
+     !p.transferenciaManualQA&&!p.rectificacionTransferenciaDeliveryV1&&
+     !(p.rectificacionesTransferenciaV2||[]).length&&!p.ajusteCobroPendiente&&
+     !p.mpReference&&!(p.nav24CobrosV1||[]).length&&!p.esPremio&&
+     !p.regaloPilotoV1&&!p.pagoDiferidoRegaloV1&&!(p.qrSolicitudes||[]).length&&
+     !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
+     p.modalidad==='Delivery'&&Number(p.propina||0)===0&&
+     Array.isArray(p.pagosProductos)&&Array.isArray(p.pagosEnvio)&&
+     p.pagosProductos.length>0&&p.pagosEnvio.length>0){
+   const sub=Number(p.subtotal),envio=Number(p.envio),total=Number(p.total);
+   const bloques=[p.pagosProductos,p.pagosEnvio];
+   const filas=bloques.flat();
+   if(Number.isSafeInteger(sub)&&sub>0&&Number.isSafeInteger(envio)&&envio>0&&
+      Number.isSafeInteger(total)&&total===sub+envio&&
+      bloques.every(b=>b.length<=6&&b.some(x=>x?.medio==='Transferencia'&&Number(x.monto)===0)&&
+        b.some(x=>Number(x?.monto)>0))&&
+      filas.every(x=>x&&x.monto!==null&&String(x.monto).trim()!==''&&
+        Number.isSafeInteger(Number(x.monto))&&Number(x.monto)>=0&&
+        (x.medio==='Transferencia'?Number(x.monto)===0:
+         MEDIOS.includes(x.medio)&&!APPS.includes(x.medio)&&x.medio!=='Mercado Pago'&&Number(x.monto)>0))&&
+      filas.reduce((n,x)=>n+Number(x.monto),0)===total)return false;
+  }
   // Si el detalle es inválido, conservar la detección conservadora.
   const values=[p.medio,p.medioEnvio,p.romoPagoIndicadoQA,p.pagoDeclarado,
    p.medioProductos,p.medioDelivery,p.medioPropina];
