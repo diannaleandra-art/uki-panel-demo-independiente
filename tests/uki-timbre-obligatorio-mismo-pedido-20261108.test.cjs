@@ -20,12 +20,13 @@ const base=()=>({
  modalidad:"Retiro",fecha:"2026-11-08T20:00",medio:"Efectivo",
  items:[{nombre:"Promo 24",cant:1,precio:7500,det:""}]
 });
-test("Pago con WhatsApp exige confirmación manual: abrir enlace no basta",()=>{
+test("Pago con WhatsApp permite guardar sin declarar envío por abrir enlace",()=>{
  ctx.D=base();
  assert.equal(ctx.ukiTimbreObligatorioGuardar(ctx.D,null),true);
- assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),false);
+ assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),true);
  ctx.ukiAbrirTimbreBorrador();
- assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),false);
+ assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),true);
+ const pendiente={id:5};ctx.ukiAnotarTimbreConfirmadoEnPedido(pendiente,ctx.D);assert.ok(!pendiente.timbreEnviadoEn);
  ctx.ukiConfirmarTimbreBorrador(true);
  assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),true);
  const p={id:5};
@@ -40,10 +41,10 @@ test("Cliente sin WhatsApp no bloquea guardar venta pagada",()=>{
  assert.equal(ctx.ukiTimbreObligatorioGuardar(ctx.D,null),false);
  assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),true);
 });
-test("WhatsApp inválido no se salta la obligación",()=>{
+test("WhatsApp inválido no bloquea la venta",()=>{
  ctx.D={...base(),telefono:"321"};
  assert.equal(ctx.ukiTimbreObligatorioGuardar(ctx.D,null),true);
- assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),false);
+ assert.equal(ctx.ukiValidarTimbreAntesGuardar(ctx.D,null),true);
 });
 test("Editar productos, nombre o pago NO invalida timbre enviado; cambiar WhatsApp destino sí",()=>{
  ctx.D=base();ctx.ukiAbrirTimbreBorrador();ctx.ukiConfirmarTimbreBorrador(true);
@@ -65,10 +66,11 @@ test("UI incluye validación antes del guardado y timbre por pedido exacto",()=>
  assert.match(html,/function ukiAbrirTimbrePedido\(id,comoImagen=false\)/);
  assert.match(html,/pedidosSinTimbreDelDia/);
  assert.match(html,/pendientesTimbreDelDia/);
- assert.match(html,/p\.timbreReglaObligatoria&&p\.pagado/);
+ assert.match(html,/Timbre pendiente, puedes enviarlo después/);
 });
 test("Bloque JS del panel sin errores de sintaxis",()=>{
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const main=scripts.find(x=>x.includes('function vNuevo(){'));
  assert.ok(main);assert.doesNotThrow(()=>new vm.Script(main));
 });
+

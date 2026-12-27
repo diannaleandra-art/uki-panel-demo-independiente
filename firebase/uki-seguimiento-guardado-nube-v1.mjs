@@ -33,6 +33,34 @@ function firmaCobroReal(p,leer,importes){
    String(p.localPagoExterno||''),String(p.cartaSolicitudRemotaId||''),String(p.seguimientoSolicitudId||'')]);
  }catch{return null;}
 }
+// Un cobro MANUAL no bancario ya persistido no necesita otra consulta para
+// corregir su clasificación o confirmar entrega. Nunca autoriza un primer
+// pago, un importe nuevo, una transferencia ni un pago externo.
+export function cobroManualRegistradoSinCambioImporte(prev,p,leer,importes){
+ if(!prev||!p||prev.pagado!==true||p.pagado!==true||!STORES[prev.suc]||prev.suc!==p.suc||
+    !/^[1-9][0-9]{0,11}$/.test(idOf(prev))||idOf(prev)!==idOf(p)||
+    !['Pendiente','Entregado'].includes(prev.estado)||
+    !(p.estado===prev.estado||prev.estado==='Pendiente'&&p.estado==='Entregado')||
+    ['cartaSolicitudRemotaId','seguimientoSolicitudId','marcaCarta','localPagoExterno'].some(k=>String(prev[k]||'')!==String(p[k]||''))||
+    ['esPremio','regaloPilotoV1','pagoDiferidoRegaloV1','mpReference','mpIngresoPendienteV1','mpAceptacionPendienteV1','mercadoPago','transferenciaManualQA','rectificacionTransferenciaDeliveryV1','ajusteCobroPendiente','productosPagadosOtroLocal','envioPagadoOtroLocal','localPagoExterno'].some(k=>prev[k]||p[k])||
+    ['qrSolicitudes','nav24CobrosV1','rectificacionesTransferenciaV2'].some(k=>(prev[k]||[]).length||(p[k]||[]).length)||
+    Number(prev.propina||0)!==0||Number(p.propina||0)!==0||
+    !Number.isSafeInteger(Number(prev.total))||Number(prev.total)<1||Number(prev.total)!==Number(p.total)||
+    typeof leer!=='function'||typeof importes!=='function')return false;
+ const medios=new Set(['Efectivo','Débito','Edenred','Otros']);
+ try{
+  return [prev,p].every(x=>{
+   const i=importes(x),sub=Number(x.subtotal),env=x.modalidad==='Delivery'?Number(x.envio):0;
+   if(!i||i.montoTransferencia!==0||i.total!==Number(x.total)||sub+env!==i.total||
+      !Number.isSafeInteger(sub)||sub<1||!Number.isSafeInteger(env)||env<0)return false;
+   return [['productos',sub],['envio',env]].every(([tipo,monto])=>{
+    const lines=leer(x,tipo,monto);
+    return lines.every(l=>medios.has(l.medio)&&Number.isSafeInteger(Number(l.monto))&&Number(l.monto)>0)&&
+     lines.reduce((n,l)=>n+Number(l.monto),0)===monto;
+   });
+  });
+ }catch{return false;}
+}
 // Una edición operativa pagada conserva íntegro el dinero recibido.
 // Conserva el dinero recibido y permite corregir el reparto manual previsto.
 // No regulariza automáticamente diferencias ni altera pagos externos acreditados.
@@ -257,6 +285,11 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
    if(antes!==null&&antes===despues)reclasificar=false;
   }
   if(!pagar&&!entregar&&!reclasificar)continue;
+  // El cobro anterior continúa en la misma caja; solo cambia entrega o
+  // clasificación interna no bancaria, sin generar ningún movimiento nuevo.
+  if(!pagar&&cobroManualRegistradoSinCambioImporte(prev,p,leerLineasPago,importes)){
+   checked++;continue;
+  }
   if(!ref&&!transfer)continue;
   const monto=importes(p);
   if(!monto||!Number.isSafeInteger(monto.total)||monto.total<1||

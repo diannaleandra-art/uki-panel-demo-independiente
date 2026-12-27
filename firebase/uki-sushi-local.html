@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.72</title>
+<title>Uki Sushi · Panel de locales v8.16.73</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -492,7 +492,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.72 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.73 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.72';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.73';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -2346,6 +2346,17 @@ function ukiPlanDiferenciaEdicionQA(d,p){
   subtotal:sub,envio:env,propina,total:sub+env+propina};
  return window.ukiPlanEdicionCobroConSaldo(p,propuesta,ukiLineasPago,ukiSeguimientoImportesCajaQA);
 }
+function ukiCorreccionManualMismoImporteQA(d,p){
+ if(!d?.pagado||!p?.pagado||p.suc!==S.suc||Number(d.editando)!==Number(p.id)||
+    !esDelPeriodo(p)||ukiCierreConfirmadoPedido(p)||window.ukiCancelacionNubeLista?.()!==true||
+    typeof window.ukiCobroManualRegistradoSinCambioImporte!=='function')return false;
+ const bruto=(d.items||[]).reduce((n,x)=>n+(x.nombre?Number(x.cant)*Number(x.precio):0),0);
+ const sub=ukiSubtotalBorradorConRegalo(d,bruto),env=d.modalidad==='Delivery'?Number(d.envio):0;
+ const propina=ukiMontoPropina(d,bruto);
+ const propuesta={...p,...d,...ukiDatosPago(d,sub),id:p.id,suc:p.suc,estado:p.estado,
+  subtotal:sub,envio:env,propina,total:sub+env+propina};
+ return window.ukiCobroManualRegistradoSinCambioImporte(p,propuesta,ukiLineasPago,ukiSeguimientoImportesCajaQA);
+}
 function ukiResponsableEdicionUI(d){
  return '<label for="ukiResponsableEdicion">¿Quién hizo este cambio? · Obligatorio</label><input id="ukiResponsableEdicion" maxlength="80" autocomplete="off" aria-required="true" placeholder="Nombre de quien edita" value="'+esc(d.responsableEdicion||'')+'" oninput="D.responsableEdicion=this.value">';
 }
@@ -2396,8 +2407,8 @@ function ukiPasoTimbreAntesDeGuardar(pedidoEdicion){
  const firma=ukiFirmaTimbreBorrador(D);
  const abierto=D.timbreAvisoAbiertoFirma===firma&&!!D.timbreAvisoAbiertoEn;
  const enviado=ukiTimbreBorradorConfirmado(D);
- return '<div class="card uki-timbre-obligatorio"><h2>🎫 PASO OBLIGATORIO ANTES DE GUARDAR</h2>'+
-  '<p><b>Este pedido tiene WhatsApp y está marcado como pagado.</b> Primero envía el timbre al cliente desde aquí; luego confirma que pulsaste Enviar. Solo así se habilita «Guardar».</p>'+
+ return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre del pedido</h2>'+
+  '<p><b>Este pedido tiene WhatsApp y está marcado como pagado.</b> Puedes enviarlo ahora o después desde Pedidos. Guardar el pedido no depende del envío.</p>'+
   '<p class="muted">Enviar un timbre no genera un segundo cobro. El registro del pago se realiza al guardar el pedido.</p>'+
   '<p><b>Cliente:</b> '+esc(D.cliente||'Sin nombre')+' · <b>WhatsApp:</b> '+esc(D.telefono||'')+'</p>'+
   '<button type="button" class="big" onclick="ukiAbrirTimbreBorrador()">📲 Enviar timbre por WhatsApp</button>'+
@@ -2406,17 +2417,13 @@ function ukiPasoTimbreAntesDeGuardar(pedidoEdicion){
   ' '+(abierto&&!enviado?'':'disabled')+' onchange="ukiConfirmarTimbreBorrador(this.checked)">'+
   '<b>Confirmo que pulsé Enviar en WhatsApp</b></label>'+
   '<p class="muted">'+(enviado?'✅ Envío confirmado por el agendador. Ya puedes guardar.':
-    abierto?'Regresa de WhatsApp y confirma el envío para habilitar Guardar.':
-    'Primero abre el WhatsApp del cliente con el botón de arriba.')+
+    abierto?'Regresa de WhatsApp y confirma el envío si lo realizaste.':
+    'Si lo deseas, abre el WhatsApp del cliente con el botón de arriba.')+
   ' Abrir el enlace no demuestra entrega; esta confirmación es manual.</p></div>';
 }
 function ukiValidarTimbreAntesGuardar(d,original){
- if(!ukiTimbreObligatorioGuardar(d,original))return true;
- if(!String(d.cliente||'').trim())return aviso("El timbre necesita el nombre del cliente."),false;
- if(!ukiNumeroTimbreWhatsApp(d.telefono))
-  return aviso("WhatsApp inválido. Corrige el número o deja el campo vacío si el cliente no tiene WhatsApp."),false;
- if(!ukiTimbreBorradorConfirmado(d))
-  return aviso("Antes de guardar, envía el timbre por WhatsApp y confirma que pulsaste Enviar."),false;
+ // El envío de fidelidad es independiente del cobro. Si falta, permanece
+ // disponible en Pedidos/Timbres; nunca declarar un envío no confirmado.
  return true;
 }
 function ukiAnotarTimbreConfirmadoEnPedido(p,d){
@@ -3287,7 +3294,7 @@ function vNuevo(){
    <div id="ukiRevisionBancoBorradorZonaQA">${ukiRevisionBancoBorradorUIQA(D,pedidoEdicion)}</div>
    ${ukiPasoTimbreAntesDeGuardar(pedidoEdicion)}
    ${D.editando?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
-   <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!D.editando&&!guardaRectificacion&&(ukiTimbreObligatorioGuardar(D,pedidoEdicion)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${!D.editando?'<button id="ukiGuardarImprimirCocina" type="button" class="big" onclick="ukiGuardarEImprimirNuevo()">🖨️ Guardar e imprimir cocina</button>':''}${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
+   <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!D.editando&&!guardaRectificacion&&(!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${!D.editando?'<button id="ukiGuardarImprimirCocina" type="button" class="big" onclick="ukiGuardarEImprimirNuevo()">🖨️ Guardar e imprimir cocina</button>':''}${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
 }
 
 
@@ -3572,7 +3579,7 @@ function ukiRefrescarCorreccionPagoDirecta(){
  if(banco&&!D.retiroRapido)banco.innerHTML=ukiRevisionBancoBorradorUIQA(D,p);
  const boton=document.getElementById('ukiGuardarPedido');
  const bloqueado=ukiRectificacionGuardando||(!D.editando&&!D.rectificacionNubePendiente&&!ukiPideRectificacionPago(p,D)&&
-  (ukiTimbreObligatorioGuardar(D,p)&&!ukiTimbreBorradorConfirmado(D)||!ukiRevisionBancoBorradorValidaQA(D,p)));
+  (!ukiRevisionBancoBorradorValidaQA(D,p)));
  if(window.ukiEstadoGuardadoPedido)window.ukiEstadoGuardadoPedido.requisito(boton,bloqueado);
  else if(boton)boton.disabled=bloqueado;
 }
@@ -4634,7 +4641,7 @@ function togglePagado(id){
  aviso((D.pagado?"Marcar como pagado":"Quitar pagado")+
   ": confirma el cambio y escribe quién lo modificó. "+
   (ukiTimbreYaEnviadoPedido(p)?"✅ Timbre ya enviado: NO debes enviarlo otra vez.":
-   D.pagado&&ukiTimbreObligatorioGuardar(D,p)?"Si el cliente tiene WhatsApp, envía el timbre una vez antes de guardar.":""));
+   D.pagado&&ukiTimbreObligatorioGuardar(D,p)?"Si el cliente tiene WhatsApp, puedes enviar el timbre ahora o desde Pedidos.":""));
 }
 // Cancelación operativa: conserva el registro y nunca altera caja, timbres ni cierres ya guardados.
 // Exclusión de doble pulsación mientras se cifra y guarda una cancelación.
@@ -6855,10 +6862,11 @@ async function ukiMarcarPedidoEntregado(id){
  const vigente=()=>S.suc===p.suc&&p.estado==='Pendiente'&&
   (S.pedidos||[]).find(x=>x.suc===p.suc&&x.id===p.id)===p&&
   (!desdeRomo||window.ukiCancelacionNubeLista?.()===true);
- if(p.timbreReglaObligatoria&&p.pagado&&ukiNumeroTimbreWhatsApp(p.telefono)&&!p.timbreEnviadoEn)
-  return aviso('Antes de finalizar este pedido, envía y confirma su timbre por WhatsApp.');
+ const timbrePendiente=p.pagado&&ukiNumeroTimbreWhatsApp(p.telefono)&&!p.timbreEnviadoEn;
  if(ukiEsPedidoMPNativo(p))return ukiEntregarPedidoMP(p,confirmar,vigente);
- if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true){
+ const manualPagado=window.ukiCancelacionNubeLista?.()===true&&
+  window.ukiCobroManualRegistradoSinCambioImporte?.(p,{...p,estado:'Entregado'},ukiLineasPago,ukiSeguimientoImportesCajaQA)===true;
+ if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true&&!manualPagado){
   const comprobacionManual={...p};
   if(p.pagado&&!ukiSeguimientoPrepararManualQA(comprobacionManual))return;
   if(!await ukiSeguimientoPermitirCerrarQA(comprobacionManual))return;
@@ -6870,8 +6878,15 @@ async function ukiMarcarPedidoEntregado(id){
  if(!vigente())return aviso('El pedido cambió. Revisa antes de entregar.');
  p.estado='Entregado';p.entregadoEn=new Date().toISOString();
  p.entregadoPor=ukiTimbreResponsableActual();
+ if(manualPagado){
+  const huella=JSON.stringify(p);render();
+  let confirmado=false;
+  try{confirmado=await guardarEnLocalStorage()&&await window.ukiConfirmarEntregaNube?.(p.suc,p.id,huella)===true;}catch{}
+  if(S.suc===p.suc)aviso(confirmado?'✓ Pedido entregado. El pago y la caja no cambiaron.'+(timbrePendiente?' Timbre pendiente, puedes enviarlo después.':''):'Entrega registrada en este equipo; respaldo pendiente. Revisa la nube, no repitas el cobro.');
+  return;
+ }
  void guardarEnLocalStorage();render();
- aviso('✓ Pedido entregado. El pago y la caja no cambiaron.');
+ aviso('✓ Pedido entregado. El pago y la caja no cambiaron.'+(timbrePendiente?' Timbre pendiente, puedes enviarlo después.':''));
 }
 const ukiMpAceptandoAhora=new Set();
 function ukiMpEsperaAceptacion(p){return !!p&&p.estado==='Pendiente'&&(p.mpAceptacionPendienteV1===true||ukiMpAceptandoAhora.has(ukiMpOperacionClave(p))||!!p.mpAceptadoEnV1&&window.ukiMpAceptacionConfirmada?.(p)!==true);}
@@ -8063,7 +8078,9 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
   }
   if(D.retiroRapido&&window.ukiCancelacionNubeLista?.()!==true){ukiRetiroError('Conecta la nube de esta sucursal para guardar el retiro.');return;}
   const edicionConSaldo=ukiPlanDiferenciaEdicionQA(D,originalRevisionBanco);
-  const conservaCobro=ukiEdicionMantieneCobro(D,originalRevisionBanco)||!!edicionConSaldo;
+  const mantieneCobro=ukiEdicionMantieneCobro(D,originalRevisionBanco);
+  const correccionManual=!mantieneCobro&&ukiCorreccionManualMismoImporteQA(D,originalRevisionBanco);
+  const conservaCobro=mantieneCobro||!!edicionConSaldo||correccionManual;
   if(D.pagado&&!conservaCobro&&ukiSeguimientoHayTransferenciaQA(D)){
    if(window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED!==true){aviso('Actualiza el panel para verificar la transferencia antes de guardar.');return;}
    if(!ukiRevisionBancoBorradorValidaQA(D,originalRevisionBanco)){aviso('Confirma el importe de transferencia recibido antes de guardar como pagado.');document.getElementById('ukiRevisionBancoBorradorZonaQA')?.scrollIntoView({block:'center',behavior:'smooth'});return;}
@@ -8291,7 +8308,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       if(!confirmaPago)S.msg=`Pedido #${p.id} actualizado por ${fmt(total)}${ukiCobroPendiente(p)?" · Diferencia pendiente "+fmt(Math.abs(p.ajusteCobroPendiente.saldo)):""}${ukiCuentaAbierta(p)?" · Cuenta abierta, pendiente de pago":""}`;
     }
     const huellaPago=confirmaPago&&p?.pagado?JSON.stringify(p):null;
-    const huellaEdicionConSaldo=edicionConSaldo&&p?.pagado?JSON.stringify(p):null;
+    const huellaEdicionConSaldo=(edicionConSaldo||correccionManual)&&p?.pagado?JSON.stringify(p):null;
     const huellaImportePendiente=sincronizaImportePendiente&&p?.pagado===false?JSON.stringify(p):null;
     const confirmaEntrega=!!(D.cambioDeliverySinAbonoQA&&p?.cambioDeliverySinAbonoQA&&!p.pagado);
     const huellaEntrega=confirmaEntrega?JSON.stringify(p):null;
@@ -9745,8 +9762,9 @@ import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
 import {crearSubidaBloquesRest} from "./uki-firebase-bloques-rest.mjs?v=8.16.67";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.67-guardado-rapido";
-import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261227-edicion-flexible-v3";
+import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo,cobroManualRegistradoSinCambioImporte} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261227-edicion-flexible-v4";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
+window.ukiCobroManualRegistradoSinCambioImporte=cobroManualRegistradoSinCambioImporte;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261226-diagnostico-v67";
 import {confirmarCierre,buscaCierre,validarBandejaCierre,esConflictoCierre,demoraCierre} from "./uki-cierre-nube-v1.mjs";

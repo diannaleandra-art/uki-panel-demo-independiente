@@ -81,7 +81,7 @@ test('Primera creación no exige nombre de edición y conserva aviso aunque guar
  assert.match(src,/if\(D\.editando\)\{/);
  assert.match(src,/if\(ukiTimbreBorradorConfirmado\(D\)\)ukiAnotarTimbreConfirmadoEnPedido\(nuevoPedido,D\)/);
  assert.match(html,/uk[iI]TimbreYaEnviadoPedido\(pedidoEdicion\)/);
- assert.match(html,/PASO OBLIGATORIO ANTES DE GUARDAR/);
+ assert.match(html,/Guardar el pedido no depende del envío/);
  assert.match(html,/NO reenviar/);
  assert.match(html,/!enviado&&ukiNumeroTimbreWhatsApp/);
 });
@@ -118,3 +118,4 @@ test('Sintaxis JS del panel válido',()=>{
  const main=scripts.find(s=>s.includes('function vNuevo(){')&&s.includes('function vPedidos(){'));
  assert.ok(main);assert.doesNotThrow(()=>new vm.Script(main));
 });
+

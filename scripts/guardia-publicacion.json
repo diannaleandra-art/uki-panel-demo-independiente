@@ -160,10 +160,10 @@
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
     "firebase/uki-retiro-rapido.js": "551d757db076cdd70ee9fe3aed513be7af854ef8",
-    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "e522655b5e7f3c2207e69fb6b34cba5d5b5f3c71",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "8860917ffc00b3b32f69583409a3a0ece33b8cd6",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "eddf8b98d9e63163729195a7f0900a99307b8174",
-    "firebase/uki-sushi-local.html": "9951b58aec80517835a22647ccac57993752821e",
+    "firebase/uki-sushi-local.html": "20743b66d26235c199ff95116b4862fc628af0e6",
     "firebase/uki-sushi-nube.js": "14b849ea95ed1511c694d6aa67bf0b8b4625ca41",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -223,7 +223,10 @@
     "tests/uki-pago-mixto-edicion-20261227.test.mjs": "ac67a1380f82206b0b6b35b9425eac8c1ce9a360",
     "tests/uki-sesion-nube-continuidad-20261227.test.mjs": "42b3201a445ab9f6ba3d34d68ed5ba80dd9cfb89",
     "tests/uki-transferencia-vacia-correccion-20261227.test.mjs": "8f93dddf58fd0c1780d7e589e0be87a6f3abb5e0",
-    "tests/uki-matriz-edicion-medios-montos-20261227.test.mjs": "823df1963d26c1a583595818aff1735468d63f6e"
+    "tests/uki-matriz-edicion-medios-montos-20261227.test.mjs": "823df1963d26c1a583595818aff1735468d63f6e",
+    "tests/uki-timbre-obligatorio-mismo-pedido-20261108.test.cjs": "784c263e376a92d1f712e924d451753e45646aab",
+    "tests/uki-timbre-una-vez-visual-20261109.test.cjs": "08c2c8a21ee05169db04db1cdddddede29a703ff",
+    "tests/uki-operacion-sin-bloqueos-20261227.test.mjs": "3e54f35c5717253e4addf3b43e803f69d0e3ad16"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -274,6 +277,9 @@
     "tests/uki-pago-mixto-edicion-20261227.test.mjs",
     "tests/uki-sesion-nube-continuidad-20261227.test.mjs",
     "tests/uki-transferencia-vacia-correccion-20261227.test.mjs",
-    "tests/uki-matriz-edicion-medios-montos-20261227.test.mjs"
+    "tests/uki-matriz-edicion-medios-montos-20261227.test.mjs",
+    "tests/uki-timbre-obligatorio-mismo-pedido-20261108.test.cjs",
+    "tests/uki-timbre-una-vez-visual-20261109.test.cjs",
+    "tests/uki-operacion-sin-bloqueos-20261227.test.mjs"
   ]
 }
