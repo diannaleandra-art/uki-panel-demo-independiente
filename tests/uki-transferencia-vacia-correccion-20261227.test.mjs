@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {verificarGuardadoUki} from '../firebase/uki-seguimiento-guardado-nube-v1.mjs';
+const html=fs.readFileSync('firebase/uki-sushi-local.html','utf8');
+const chunk=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)+a.length));
+const code=chunk('function ukiMontoProductosOtroLocal(','// Cobros por local:')+chunk('function ukiErrorDistribucionPago(','function ukiAgregarPago(')+chunk('function ukiSeguimientoHayTransferenciaQA(','// Pedido pegado de WhatsApp');
+for(const [suc,marcaCarta] of [['Uki Regimiento Arica','uki'],['Uki La Serena','uki'],['Uki La Serena','romo']]){
+ test(suc+' '+marcaCarta+': una línea vacía antigua no bloquea Efectivo + Edenred',async()=>{
+  const c=vm.createContext({MEDIOS:['Efectivo','Transferencia','Débito','Edenred','Otros'],APPS:[],fmt:String,ukiDescuentoRegaloGuardado:()=>0,ukiSubtotalBorradorConRegalo:(p,s)=>s,S:{suc}});
+  vm.runInContext(code,c);
+  const p={id:616,suc,marcaCarta,estado:'Pendiente',modalidad:'Delivery',subtotal:12000,envio:3900,total:15900,pagado:true,medio:'Transferencia',medioEnvio:'Efectivo',pagosProductos:[{medio:'Efectivo',monto:5000},{medio:'Edenred',monto:7000},{medio:'Transferencia',monto:0}]};
+  assert.equal(c.ukiSeguimientoHayTransferenciaQA(p),false);
+  assert.equal(c.ukiSeguimientoImportesCajaQA(p).montoTransferencia,0);
+  assert.equal(c.ukiErrorDistribucionPago(p,12000,3900),'');
+  const next={...p,medio:'Efectivo',pagosProductos:p.pagosProductos.slice(0,2)};
+  const run=(prev,nuevo)=>verificarGuardadoUki({anterior:{suc,pedidos:[prev]},nuevo:{suc,pedidos:[nuevo]},sucursal:suc,importes:c.ukiSeguimientoImportesCajaQA,hayTransferencia:c.ukiSeguimientoHayTransferenciaQA,leerLineasPago:c.ukiLineasPago,manualValido:()=>false,consultar:async()=>{throw Error('No consultar para una transferencia inexistente');}});
+  assert.equal((await run(p,next)).ok,true);
+  // Los importes inválidos siguen sin reconocerse como pagos.
+  const incompleto={...p,pagosProductos:[{medio:'Edenred',monto:7000},{medio:'Transferencia',monto:0}]};
+  assert.equal(c.ukiSeguimientoHayTransferenciaQA(incompleto),true);
+  assert.equal(c.ukiSeguimientoImportesCajaQA(incompleto),null);
+  await assert.rejects(()=>run(incompleto,next),/corrección autorizada/);
+  const real={...p,pagosProductos:[{medio:'Transferencia',monto:5000},{medio:'Edenred',monto:7000}]};
+  assert.equal(c.ukiSeguimientoImportesCajaQA(real).montoTransferencia,5000);
+  await assert.rejects(()=>run(real,next),/corrección autorizada/);
+  const comprobado={...p,transferenciaManualQA:{firma:{monto:5000}}};
+  assert.equal(c.ukiSeguimientoHayTransferenciaQA(comprobado),true);
+  const draft={...p,items:[{nombre:'Roll',cant:1,precio:12000}]};delete draft.total;
+  assert.notEqual(c.ukiErrorDistribucionPago(draft,12000,3900),'');
+ });
+}
+test('La rectificación compara el reparto actual y pide confirmación antes de autorizar',()=>{
+  const c=vm.createContext({ukiPendienteManualSinCobroQA:()=>false,ukiPlanDiferenciaEdicionQA:()=>null,ukiPlanTransferenciaPrevistaQA:()=>null,ukiCambioRetiroSinAbonoQA:()=>false,ukiPuedeRectificarPago:()=>true,ukiSeguimientoImportesCajaQA:()=>({montoTransferencia:0}),ukiSeguimientoHayTransferenciaQA:()=>true,ukiPagoTransferenciaMonto:()=>3900,ukiPagoAnteriorRectificacion:()=>[]});
+  vm.runInContext(chunk('function ukiPideRectificacionPago(','function ukiFirmaOtrosCambiosRectificacion('),c);
+  assert.equal(c.ukiPideRectificacionPago({modalidad:'Delivery',envio:3900},{modalidad:'Retiro'}),true);
+  assert.match(html,/if\(!window.confirm\(mensaje\+' Se conservará el mismo pedido\.'\)\)return;\s*ukiConfirmarRectificacionEdicionQA/);
+  assert.match(html,/lib\.comprobarCambio\(original,propuesta,ukiLineasPago,ukiPagoAnteriorRectificacion\)/);
+});

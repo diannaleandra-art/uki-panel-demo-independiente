@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.69</title>
+<title>Uki Sushi · Panel de locales v8.16.70</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -492,7 +492,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.69 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.70 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.69';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.70';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -3475,6 +3475,11 @@ function ukiPideRectificacionPago(p,d){
  if(!ukiPuedeRectificarPago(p,d))return false;
  const propuesta={...p,medio:d.medio,medioEnvio:d.medioEnvio,
   pagosProductos:d.mixtoProductos?d.pagosProductos:[],pagosEnvio:d.mixtoEnvio?d.pagosEnvio:[]};
+ // Comparar el reparto del borrador con sus importes actuales, no con
+ // el subtotal y delivery antiguos. El respaldo firmado sigue verificando
+ // cualquier transferencia real que se retire.
+ const importesNuevos=ukiSeguimientoImportesCajaQA(d);
+ if(importesNuevos&&importesNuevos.montoTransferencia===0&&ukiSeguimientoHayTransferenciaQA(p))return true;
  return ukiPagoTransferenciaMonto(propuesta)<ukiPagoTransferenciaMonto(p,ukiPagoAnteriorRectificacion);
 }
 function ukiFirmaOtrosCambiosRectificacion(d){
@@ -3806,6 +3811,13 @@ montoEnvioOtroLocal:p.montoEnvioOtroLocal??"",
 localPagoExterno:p.localPagoExterno||"",propinaModo:p.propinaModo||((Number(p.propina)||0)>0?"otro":"ninguna"),propinaPersonalizada:p.propinaModo==="otro"||!p.propinaModo?p.propina||"": "",medioPropina:p.medioPropina||"Efectivo",
 items:(p.productos||[]).map(pr=>({nombre:pr.nombre,cant:pr.cantidad,precio:pr.precioUnit,det:pr.detalle||"",...ukiDatosCatalogoItem(pr)})),ajusteCajaRegularizado:false,responsableEdicion:"",editando:id}; if(!D.items.length) D.items=[{nombre:"",cant:1,precio:0,det:""}];
  for(const [key,flag,medio] of [['pagosProductos','mixtoProductos','medio'],['pagosEnvio','mixtoEnvio','medioEnvio']]){
+  const tipo=key==='pagosProductos'?'productos':'envio';
+  const monto=tipo==='productos'?Number(p.subtotal):p.modalidad==='Delivery'?Number(p.envio):0;
+  const originales=Array.isArray(p[key])?p[key]:[];
+  const reales=ukiLineasPago(p,tipo,monto);
+  if(originales.length>0&&reales.length>0&&reales.length<originales.length&&
+     originales.some(x=>x.medio==='Transferencia'&&Number(x.monto)===0)&&
+     reales.every(x=>x.monto>0))D[key]=reales.map(x=>({...x}));
   if(Array.isArray(D[key])&&D[key].length===1){D[medio]=D[key][0].medio||D[medio];D[key]=[];D[flag]=false;}
  }
  if(ukiMarcaPedidoRomo(p))D.marcaCarta='romo';
@@ -5377,8 +5389,20 @@ function ukiLineasPago(p,tipo,monto){
  const key=tipo==="productos"?"pagosProductos":"pagosEnvio";
  const medio=tipo==="productos"?"medio":"medioEnvio";
  if(cobro<=0)return [];
- if(Array.isArray(p[key])&&p[key].length)
-   return p[key].map(x=>({medio:x.medio,monto:Number(x.monto)}));
+ if(Array.isArray(p[key])&&p[key].length){
+   const lineas=p[key].map(x=>({medio:x.medio,monto:Number(x.monto)}));
+   // En registros antiguos una fila vacía de transferencia podía quedar en
+   // el reparto. Si las líneas positivas ya cuadran exactamente, ese cero
+   // no representa dinero. No limpiar borradores, repartos incompletos ni
+   // registros con constancia bancaria: estos necesitan revisión real.
+   if(!Array.isArray(p.items)&&!p.transferenciaManualQA&&
+      lineas.some(x=>x.monto===0&&x.medio==='Transferencia')&&
+      lineas.every(x=>Number.isSafeInteger(x.monto)&&x.monto>=0)){
+     const reales=lineas.filter(x=>x.monto>0);
+     if(reales.length&&reales.reduce((n,x)=>n+x.monto,0)===cobro)return reales;
+   }
+   return lineas;
+ }
  return [{medio:p[medio]||"Efectivo",monto:cobro}];
 }
 // Cobros por local: el dinero recibido y el reparto son controles independientes.
@@ -7977,6 +8001,18 @@ async function ndGuardar(){
   }
   if(D.rectificacionNubePendiente||ukiPideRectificacionPago(originalQR,D)){
    const sucursal=S.suc,d=D;
+   // Guardar es la acción principal: confirmar aquí mismo los medios reales
+   // si todavía no se marcó la casilla. Nunca declarar un abono por defecto.
+   if(!d.rectificacionNubePendiente&&(!d.rectificacionConfirmada||d.rectificacionFirmaReparto!==ukiFirmaRepartoRectificacion(d))){
+    const importes=ukiSeguimientoImportesCajaQA(d);
+    if(!importes){aviso('Revisa que los montos de productos y delivery cuadren. El pedido sigue abierto.');return;}
+    const resto=importes.montoTransferencia;
+    const mensaje=resto>0?'¿Confirmas que la parte de transferencia que estás retirando no ingresó al banco'+
+      (d.pagado?' y que los '+fmt(resto)+' restantes sí ingresaron':'')+'?':
+      '¿Confirmas que no ingresó ninguna transferencia bancaria de este pedido y que los medios seleccionados son los correctos?';
+    if(!window.confirm(mensaje+' Se conservará el mismo pedido.'))return;
+    ukiConfirmarRectificacionEdicionQA({checked:true});
+   }
    const firma=JSON.stringify([ukiFirmaOtrosCambiosRectificacion(d),ukiFirmaRepartoRectificacion(d)]);
    const recibo=await ukiRectificarPagoEnEdicion(originalQR,d);
    originalQR=ukiPedidoTrasRectificarParaConfirmarQA(sucursal,d,recibo,firma);
