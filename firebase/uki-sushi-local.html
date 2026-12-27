@@ -3814,10 +3814,11 @@ items:(p.productos||[]).map(pr=>({nombre:pr.nombre,cant:pr.cantidad,precio:pr.pr
   const tipo=key==='pagosProductos'?'productos':'envio';
   const monto=tipo==='productos'?Number(p.subtotal):p.modalidad==='Delivery'?Number(p.envio):0;
   const originales=Array.isArray(p[key])?p[key]:[];
-  const reales=ukiLineasPago(p,tipo,monto);
-  if(originales.length>0&&reales.length>0&&reales.length<originales.length&&
-     originales.some(x=>x.medio==='Transferencia'&&Number(x.monto)===0)&&
-     reales.every(x=>x.monto>0))D[key]=reales.map(x=>({...x}));
+  if(originales.some(x=>x.medio==='Transferencia'&&Number(x.monto)===0)){
+   const reales=ukiLineasPago(p,tipo,monto);
+   if(reales.length>0&&reales.length<originales.length&&reales.every(x=>x.monto>0))
+    D[key]=reales.map(x=>({...x}));
+  }
   if(Array.isArray(D[key])&&D[key].length===1){D[medio]=D[key][0].medio||D[medio];D[key]=[];D[flag]=false;}
  }
  if(ukiMarcaPedidoRomo(p))D.marcaCarta='romo';
