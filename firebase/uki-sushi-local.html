@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.68</title>
+<title>Uki Sushi · Panel de locales v8.16.69</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -430,6 +430,8 @@ html.uki-recepcion body{padding-bottom:env(safe-area-inset-bottom,0px)!important
 body.uki-operativo-bloqueado #app,body.uki-operativo-bloqueado #nav{opacity:1}
 html.uki-recepcion body.uki-operativo-bloqueado #app a{pointer-events:auto}
 body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDet,#pegaTxt,#rrNombre,#rrNota,input[oninput="D.cliente=this.value"],input[oninput="D.telefono=this.value"]){pointer-events:auto;user-select:text}
+/* Durante una reconexión recuperable no impedir escribir el borrador. Guardar sigue protegido. */
+body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]),textarea,select){pointer-events:auto;user-select:text}
 </style>
 <script src="./uki-cotizar-delivery.js?v=20261218-tarifa-unificada-v1"></script>
 <script src="./uki-liquidacion-repartidor.js?v=20261214-adelanto-v5"></script>
@@ -490,7 +492,7 @@ body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDe
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.68 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.69 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1252,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.68';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.69';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -10441,12 +10443,20 @@ function actualizarPresentacionNube(){
  const estado=auto.resumen();
  const sucursal=window.ukiQAGet?.()?.suc,haySucursal=!!sucursal;
  const errorMensaje=/error|atenci[oó]n|no se pudo|cancelad/i.test(el("ukiNubeEstado").textContent||"");
- const conexionActiva=haySucursal&&estado.activo&&(!estado.bloqueado||recargaRemotaEnCurso)&&!errorMensaje;
- const esAlerta=estado.bloqueado||["error","conflicto","pendiente","guardando"].includes(estado.estado)||errorMensaje;
+ // Una sesión ya cargada no deja de estar conectada por un error de respaldo.
+ const clavePresente=el("ukiCloudPass").value.length>=12;
+ const conexionActiva=haySucursal&&!!auth.currentUser&&clavePresente&&
+  ((estado.activo&&estado.sucursal===sucursal)||(sucursalCargada===sucursal&&revision!==null));
+ const requiereRevision=conexionActiva&&(estado.bloqueado||["error","conflicto","verificando"].includes(estado.estado));
+ const esAlerta=estado.bloqueado||["error","conflicto","pendiente","guardando","verificando"].includes(estado.estado)||(!conexionActiva&&errorMensaje);
  document.body.classList.toggle("uki-nube-alerta",esAlerta);
  const conflicto=estado.estado==="conflicto"&&estado.bloqueado;
  const conservarFormulario=conflicto&&window.ukiEnLiquidacion?.();
- el("ukiRevisarConflictoPanel").hidden=!conservarFormulario;
+ el("ukiRevisarConflictoPanel").hidden=!(conservarFormulario||requiereRevision);
+ el("ukiIndicacionConflicto").textContent=conflicto?"Otro equipo actualizó la caja. Tu pantalla y copia se conservan. Revisa la sincronización antes de guardar.":
+  estado.recuperable?"Conexión pendiente. Tu sesión y lo que estás editando se conservan; no vuelvas a cobrar.":"La nube requiere revisión. Tu sesión sigue abierta; comprueba el respaldo antes de guardar.";
+ el("ukiRevisarConflicto").textContent=estado.recuperable?"Reintentar conexión":"Revisar sincronización";
+ document.body.classList.toggle("uki-nube-reconectando",conexionActiva&&estado.recuperable);
  ukiMostrarRespaldoAntesDeNube(sucursal||null);
  el("ukiNubeSeccion").hidden=(conexionActiva||conservarFormulario)&&!nubeConfigAbiertaPorUsuario;
  el("ukiMostrarConfig").hidden=!conexionActiva;
@@ -10466,6 +10476,7 @@ el("ukiMostrarConfig").addEventListener("click",()=>{
  actualizarPresentacionNube();
 });
 el("ukiRevisarConflicto").addEventListener("click",()=>{
+ if(auto.resumen().recuperable&&window.ukiReintentarRespaldoActual){void window.ukiReintentarRespaldoActual(el("ukiRevisarConflicto"));return;}
  nubeConfigAbiertaPorUsuario=true;
  actualizarPresentacionNube();
  el("ukiNubeSeccion").scrollIntoView({block:"center",behavior:"instant"});
@@ -10828,10 +10839,10 @@ function mpRetomarRecepcion(){
  if(mpResumeTimer!==null)clearTimeout(mpResumeTimer);
  mpResumeTimer=setTimeout(async()=>{
   mpResumeTimer=null;
-  if(!mpNativeEnabled()||navigator.onLine===false)return;
-  void window.ukiProcesarMPNative?.();
+  if(navigator.onLine===false)return;
+  if(mpNativeEnabled())void window.ukiProcesarMPNative?.();
   try{await retomarCajaTrasConexion();}catch{/* preserve existing retry path */}
-  void window.ukiProcesarMPNative?.();
+  if(mpNativeEnabled())void window.ukiProcesarMPNative?.();
  },150);
 }
 setInterval(()=>{if(mpNativeEnabled()){mpInboxPaint();void mpInboxPoll();}},MP_INBOX_MS);
@@ -10900,7 +10911,14 @@ window.ukiMesaCopiarIDTrabajador=async()=>{
   window.prompt("Copia únicamente el ID de autorización (no es una contraseña):",uid);
  }
 };
+let ukiUltimoUidNube;
 onAuthStateChanged(auth,user=>{
+ const uid=user?.uid||null;
+ if(uid&&uid===ukiUltimoUidNube){
+  // Renovación/reanudación de la misma identidad: conserva revisión, clave y borrador.
+  actualizarBloqueo();void retomarCajaTrasConexion();return;
+ }
+ ukiUltimoUidNube=uid;
  revision=null;sucursalCargada=null;
  auto.desactivar();dejarDeVigilar();
  el("ukiAutoCheck").checked=false;

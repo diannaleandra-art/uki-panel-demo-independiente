@@ -163,7 +163,7 @@
     "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4f2015f045ea655fd02777ae3d2c4817db768434",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "eddf8b98d9e63163729195a7f0900a99307b8174",
-    "firebase/uki-sushi-local.html": "9c34caf7cfee25c24eecba15e5784b6fcad5cd3e",
+    "firebase/uki-sushi-local.html": "06a5dea505e919075f817c7da56d421fcabc5fb3",
     "firebase/uki-sushi-nube.js": "14b849ea95ed1511c694d6aa67bf0b8b4625ca41",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -220,7 +220,8 @@
     "tests/uki-respaldo-rapido-v66.test.mjs": "7f49621dd7f4358b5600866518a80d13c4f42f81",
     "firebase/uki-firebase-bloques-rest.mjs": "3f935120efb7775e3578dadd2407ae80fe2d6794",
     "tests/uki-respaldo-compacto-v67.test.mjs": "8bbc40d3c6097e405fd16a221a17e34e07633608",
-    "tests/uki-pago-mixto-edicion-20261227.test.mjs": "ac67a1380f82206b0b6b35b9425eac8c1ce9a360"
+    "tests/uki-pago-mixto-edicion-20261227.test.mjs": "ac67a1380f82206b0b6b35b9425eac8c1ce9a360",
+    "tests/uki-sesion-nube-continuidad-20261227.test.mjs": "42b3201a445ab9f6ba3d34d68ed5ba80dd9cfb89"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
@@ -268,6 +269,7 @@
     "tests/uki-estabilidad-local-20261226.test.mjs",
     "tests/uki-respaldo-rapido-v66.test.mjs",
     "tests/uki-respaldo-compacto-v67.test.mjs",
-    "tests/uki-pago-mixto-edicion-20261227.test.mjs"
+    "tests/uki-pago-mixto-edicion-20261227.test.mjs",
+    "tests/uki-sesion-nube-continuidad-20261227.test.mjs"
   ]
 }
