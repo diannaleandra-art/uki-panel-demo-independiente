@@ -56,7 +56,7 @@ test("Editar productos, nombre o pago NO invalida timbre enviado; cambiar WhatsA
 test("Pedido todavía sin pago y edición de venta ya pagada no exige reenviar",()=>{
  assert.equal(ctx.ukiTimbreObligatorioGuardar({...base(),pagado:false},null),false);
  assert.equal(ctx.ukiTimbreObligatorioGuardar({...base(),editando:3},{pagado:true}),false);
- assert.equal(ctx.ukiTimbreObligatorioGuardar({...base(),editando:3},{pagado:false}),true);
+ assert.equal(ctx.ukiTimbreObligatorioGuardar({...base(),editando:3},{pagado:false}),false); // El timbre se puede enviar desde Pedidos después de guardar.
 });
 test("UI incluye validación antes del guardado y timbre por pedido exacto",()=>{
  assert.match(html,/if\(!ukiValidarTimbreAntesGuardar\(D,originalQR\)\)return/);
