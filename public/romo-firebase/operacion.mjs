@@ -225,8 +225,7 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
     const detalle=detalleCobroRomo(p,detalleCobro);
     if(detalle?.propina&&p.propinaManualMovimiento)fail('Este pedido ya tiene una propina registrada en Movimientos.');
     const pagos=calcularCobro(p,partes,transferenciaRevisada,detalleCobro);
-    if(!detalle?.externo?.productos&&p.telefono.replace(/\D/g,'').length>=8&&p.timbre!==true)
-     fail('Confirma el timbre de WhatsApp antes de cobrar.');
+    // Enviar el timbre es independiente del cobro; se conserva su estado real.
     pedido.cobrado=true;pedido.pagos=pagos;pedido.cobroTurno=turno.id;pedido.cobrarMs=ts;pedido.transferenciaRevisada=transferenciaRevisada===true;
     if(detalle?.propina||detalle?.externo){
      pedido.detalleCobro=detalle;
@@ -352,3 +351,4 @@ export function crearOperacionRomo({db,actor,now=Date.now}={}){
   cancelar:x=>mutar('cancelar',x),editar:x=>mutar('editar',x),quitarCobro:x=>mutar('quitar-cobro',x),
   rectificarPago:x=>mutar('rectificar-pago',x),ajustar,cerrar});
 }
+

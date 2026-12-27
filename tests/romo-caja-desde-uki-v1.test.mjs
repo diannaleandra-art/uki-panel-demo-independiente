@@ -85,14 +85,14 @@ test('rechaza otra caja, otro turno, cotización ausente o modificada y reserva 
  assert.equal(f.writes(),0);
  assert.throws(()=>crearAceptacionRomoDesdeUki({db:{projectId:'uki'}}),/proyecto de Romo/);
 });
-test('el mismo pedido se puede timbrar y cobrar después con el escritor original sin sumar a Uki',async()=>{
+test('el mismo pedido se puede cobrar y timbrar después sin sumar a Uki',async()=>{
  const f=base();await f.api.aceptar(f.comando);
  const pagos=[{medio:'Transferencia',monto:7500}];
  await assert.rejects(f.ops.cobrar({id:f.id,opId:randomUUID(),partes:pagos}),/revisaste la transferencia/);
- await assert.rejects(f.ops.cobrar({id:f.id,opId:randomUUID(),partes:pagos,transferenciaRevisada:true}),/timbre/);
- await f.ops.timbre({id:f.id,opId:randomUUID()});
  const p=await f.ops.cobrar({id:f.id,opId:randomUUID(),partes:pagos,transferenciaRevisada:true});
- assert.equal(p.cobrado,true);assert.equal(f.records.get(turno).totales.Transferencia,7500);
+ assert.equal(p.cobrado,true);assert.equal(p.timbre,false);assert.equal(f.records.get(turno).totales.Transferencia,7500);
+ await f.ops.timbre({id:f.id,opId:randomUUID()});
+ assert.equal(f.records.get(turno).totales.Transferencia,7500);
  assert.equal(f.records.get('uki/turno').saldo,8500);
  await assert.rejects(f.ops.cobrar({id:f.id,opId:randomUUID(),partes:pagos,transferenciaRevisada:true}),/ya está cobrado/);
 });
@@ -104,3 +104,4 @@ test('la comanda larga no se pierde y la ficha base sigue dentro del límite de 
  assert.equal(p.detalle.length,1500);
  assert.equal(p.cartaComanda,comanda);
 });
+
