@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.71</title>
+<title>Uki Sushi · Panel de locales v8.16.72</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -492,7 +492,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.71 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.72 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.71';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.72';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -6529,33 +6529,29 @@ function ukiSeguimientoHayTransferenciaQA(p){
   // (por ejemplo, delivery pagado en otro local) no crea una transferencia.
   const importes=ukiSeguimientoImportesCajaQA(p);
   if(importes)return importes.montoTransferencia>0;
-  // Pedido POR COBRAR antiguo: una distribución global correcta podía quedar
-  // repartida entre productos y delivery con dos filas Transferencia $0.
-  // No es un abono. Solo reconocer este caso cuando TODO el total previsto
-  // está explícitamente en otros medios y no existe constancia de pago.
-  // No se normaliza el reparto: el nuevo formulario tiene que cuadrar cada
-  // componente y, si viene de carta, la autorización remota sigue vigente.
-  if(p.pagado===false&&p.estado==='Pendiente'&&!Array.isArray(p.items)&&
+  // Un reparto previsto de un pedido POR COBRAR no es una constancia
+  // bancaria. Dos filas explícitas de transferencia a $0 no se convierten
+  // en un abono solo porque la distribución antigua de productos/delivery
+  // quedó descuadrada. Se exige que el NUEVO reparto cuadre; la verificación
+  // del servidor al cobrar sigue siendo obligatoria para la carta.
+  if(!p.pagado&&['Pendiente','Entregado'].includes(p.estado)&&!Array.isArray(p.items)&&
      !p.transferenciaManualQA&&!p.rectificacionTransferenciaDeliveryV1&&
      !(p.rectificacionesTransferenciaV2||[]).length&&!p.ajusteCobroPendiente&&
      !p.mpReference&&!(p.nav24CobrosV1||[]).length&&!p.esPremio&&
-     !p.regaloPilotoV1&&!p.pagoDiferidoRegaloV1&&!(p.qrSolicitudes||[]).length&&
-     !p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
+     !(p.qrSolicitudes||[]).length&&!p.productosPagadosOtroLocal&&!p.envioPagadoOtroLocal&&
      p.modalidad==='Delivery'&&Number(p.propina||0)===0&&
-     Array.isArray(p.pagosProductos)&&Array.isArray(p.pagosEnvio)&&
-     p.pagosProductos.length>0&&p.pagosEnvio.length>0){
-   const sub=Number(p.subtotal),envio=Number(p.envio),total=Number(p.total);
+     Array.isArray(p.pagosProductos)&&Array.isArray(p.pagosEnvio)){
    const bloques=[p.pagosProductos,p.pagosEnvio];
    const filas=bloques.flat();
-   if(Number.isSafeInteger(sub)&&sub>0&&Number.isSafeInteger(envio)&&envio>0&&
-      Number.isSafeInteger(total)&&total===sub+envio&&
-      bloques.every(b=>b.length<=6&&b.some(x=>x?.medio==='Transferencia'&&Number(x.monto)===0)&&
+   if(bloques.every(b=>b.length>0&&b.length<=6&&b.some(x=>x?.medio==='Transferencia'&&Number(x.monto)===0)&&
         b.some(x=>Number(x?.monto)>0))&&
       filas.every(x=>x&&x.monto!==null&&String(x.monto).trim()!==''&&
         Number.isSafeInteger(Number(x.monto))&&Number(x.monto)>=0&&
         (x.medio==='Transferencia'?Number(x.monto)===0:
          MEDIOS.includes(x.medio)&&!APPS.includes(x.medio)&&x.medio!=='Mercado Pago'&&Number(x.monto)>0))&&
-      filas.reduce((n,x)=>n+Number(x.monto),0)===total)return false;
+      // No ignorar un importe positivo en los formatos de pagos históricos.
+      [p.pagos,p.pagosMixtos].every(b=>!Array.isArray(b)||!b.some(x=>
+       typeof x==='object'&&String(x?.medio||'').trim().toLowerCase()==='transferencia'&&Number(x.monto)>0)))return false;
   }
   // Si el detalle es inválido, conservar la detección conservadora.
   const values=[p.medio,p.medioEnvio,p.romoPagoIndicadoQA,p.pagoDeclarado,
@@ -7798,7 +7794,10 @@ function ukiConfirmarDiferenciaPedido(id){
  const accion=n>0?'¿Confirmas que YA devolviste '+fmt(n)+' al cliente?':
   n<0?'¿Confirmas que YA recibiste '+fmt(-n)+' del cliente?':
   '¿Confirmas que el medio y el cobro ya fueron conciliados?';
- if(!window.confirm(accion+' No pulses confirmar antes de mover el dinero.'))return;
+ const final=ukiCobrosRealesMedios(p);
+ const reparto=Object.entries(final).filter(([,m])=>m>0).map(([medio,m])=>medio+': '+fmt(m)).join(' · ');
+ const resumen=p.pagado&&reparto?'\nConfirma también que el pago final realmente recibido es: '+reparto+'.':'';
+ if(!window.confirm(accion+resumen+' No pulses confirmar antes de mover el dinero.'))return;
  const responsable=String(ukiTimbreResponsableActual()||'').trim();
  const autor=responsable&&responsable!=='Sin turno identificado'?responsable:
   String(window.prompt('¿Quién confirmó esta devolución o cobro?','')||'').trim().slice(0,80);
@@ -7919,7 +7918,10 @@ function ukiSeguimientoValidarCambioMedioQA(original,nuevo,previstaVerificada=fa
  // los montos nuevos se comprueban al guardar como pagado.
  if(ukiPendienteManualSinCobroQA(original,nuevo))return true;
  if(original&&ukiSeguimientoHayTransferenciaQA(original)&&!ukiSeguimientoHayTransferenciaQA(nuevo)&&!(ukiCambioRetiroSinAbonoQA(original,nuevo)&&nuevo.cambioRetiroSinAbonoQA?.pedidoInterno===String(original.id))){
-  aviso('No se puede quitar una transferencia registrada desde la edición normal. Requiere una corrección autorizada.');
+  const anterior=ukiSeguimientoImportesCajaQA(original);
+  if(original.transferenciaManualQA)aviso('Este pedido conserva una comprobación bancaria anterior. Revisa la transferencia registrada antes de corregirla.');
+  else if(anterior&&anterior.montoTransferencia>0)aviso('La transferencia anterior contiene '+fmt(anterior.montoTransferencia)+'. Usa Revisar transferencia para corregir el pago real.');
+  else aviso('El reparto anterior no permite identificar el importe bancario con certeza. Revisa los medios registrados; el pedido permanece abierto.');
   return false;
  }
  return true;
@@ -9743,7 +9745,7 @@ import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
 import {crearSubidaBloquesRest} from "./uki-firebase-bloques-rest.mjs?v=8.16.67";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.67-guardado-rapido";
-import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261221-edicion-flexible-preparacion-v2";
+import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261227-edicion-flexible-v3";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiTransferenciaManualMismoPedido=transferenciaManualMismoPedido;
 import {crearAutoGuardadoOperativo,huellaOperativa,errorTemporalAutoguardado} from "./uki-sushi-autoguardado.js?v=20261226-diagnostico-v67";

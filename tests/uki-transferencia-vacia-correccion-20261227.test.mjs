@@ -63,9 +63,13 @@ for(const [suc,marcaCarta,storeId] of [['Uki Regimiento Arica','uki','uki:arica'
   const pagado={...p,pagado:true};
   const positivo={...p,pagosProductos:[{medio:'Edenred',monto:11000},{medio:'Transferencia',monto:1000}]};
   const incompleto={...p,pagosEnvio:[{medio:'Efectivo',monto:7000},{medio:'Transferencia',monto:0}]};
-  for(const anterior of [pagado,positivo,incompleto,{...p,transferenciaManualQA:{firma:{monto:1000}}}]){
+  for(const anterior of [pagado,positivo,{...p,transferenciaManualQA:{firma:{monto:1000}}}]){
    assert.equal(c.ukiSeguimientoHayTransferenciaQA(anterior),true);
    await assert.rejects(()=>run(anterior,siguiente),/corrección autorizada/);
+  }
+  for(const anterior of [incompleto,{...p,regaloPilotoV1:{id:'regalo'},pagoDiferidoRegaloV1:true},{...p,total:20900},{...p,pagado:undefined}]) {
+   assert.equal(c.ukiSeguimientoHayTransferenciaQA(anterior),false);
+   assert.equal((await run(anterior,siguiente)).ok,true);
   }
  });
 }

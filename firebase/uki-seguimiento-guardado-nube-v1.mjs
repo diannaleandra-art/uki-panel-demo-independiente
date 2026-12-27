@@ -34,8 +34,8 @@ function firmaCobroReal(p,leer,importes){
  }catch{return null;}
 }
 // Una edición operativa pagada conserva íntegro el dinero recibido.
-// No altera la verificación previa, no cambia de medio y no regulariza
-// automáticamente diferencias. Aplicable a la caja compartida por marca.
+// Conserva el dinero recibido y permite corregir el reparto manual previsto.
+// No regulariza automáticamente diferencias ni altera pagos externos acreditados.
 export function planEdicionCobroConSaldo(prev,p,leer,importes){
  if(!prev||!p||prev.pagado!==true||p.pagado!==true||prev.suc!==p.suc||!STORES[p.suc]||
     idOf(prev)!==idOf(p)||! /^[1-9][0-9]{0,11}$/.test(idOf(p))||refOf(prev)!==refOf(p)||
@@ -43,6 +43,7 @@ export function planEdicionCobroConSaldo(prev,p,leer,importes){
     prev.estado!==p.estado||!['Pendiente','Entregado'].includes(prev.estado)||
     prev.esPremio||p.esPremio||prev.regaloPilotoV1||p.regaloPilotoV1||
     prev.pagoDiferidoRegaloV1||p.pagoDiferidoRegaloV1||
+    prev.mpReference||p.mpReference||(prev.nav24CobrosV1||[]).length||(p.nav24CobrosV1||[]).length||
     (prev.qrSolicitudes||[]).length||(p.qrSolicitudes||[]).length||
     prev.productosPagadosOtroLocal||prev.envioPagadoOtroLocal||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||
     Number(prev.propina||0)!==0||Number(p.propina||0)!==0||
@@ -75,12 +76,18 @@ export function planEdicionCobroConSaldo(prev,p,leer,importes){
   if(!recibido||!Object.keys(recibido).length||Object.entries(recibido).some(([k,v])=>
     !['Efectivo','Transferencia','Débito','Edenred','Otros'].includes(k)||!Number.isSafeInteger(v)||v<=0))return null;
   if(anteriorAjuste?.estado==='pendiente'&&anteriorAjuste.saldo!==suma(recibido)-suma(antes))return null;
-  // No convertir efectivo en transferencia (ni a la inversa). Una
-  // diferencia puede subir o bajar un medio existente, nunca compensar
-  // una disminución en un medio con un incremento en otro.
-  if(Object.keys(despues).some(k=>!Object.hasOwn(recibido,k)))return null;
-  const diferencias=Object.keys(recibido).map(k=>(despues[k]||0)-recibido[k]);
-  if(diferencias.some(n=>n>0)&&diferencias.some(n=>n<0))return null;
+  // Permitir una redistribución de medios manuales (efectivo, débito,
+  // Edenred, Otros) al cambiar el importe. La caja conserva el reparto
+  // realmente recibido hasta que el responsable confirme la diferencia.
+  // No usar esta vía para añadir, retirar ni reclasificar una transferencia.
+  // Si el banco cambia, se conserva la vía antigua de diferencia del mismo
+  // medio; un cambio de clasificación requiere la constancia bancaria.
+  if((recibido.Transferencia||0)!==(despues.Transferencia||0)||
+     (antes.Transferencia||0)!==(despues.Transferencia||0)){
+   if(Object.keys(despues).some(k=>!Object.hasOwn(recibido,k)))return null;
+   const diferencias=Object.keys(recibido).map(k=>(despues[k]||0)-recibido[k]);
+   if(diferencias.some(n=>n>0)&&diferencias.some(n=>n<0))return null;
+  }
   const saldo=suma(recibido)-suma(despues);
   return {recibido:{...recibido},saldo};
  }catch{return null;}
@@ -282,3 +289,4 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
  }
  return {ok:true,checked};
 }
+
