@@ -1281,6 +1281,8 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
     if(data.modalidad==='Delivery')tiempos.append(btn('En camino',()=>seguir('marcar_en_camino','camino')));
     c.append(tiempos);
    }
+  }
+  if(!data.cancelado){
    const telefono=ukiNumeroTimbreWhatsApp(data.telefono);
    const timbre=el('div');timbre.style.cssText='padding:10px;border:1px solid var(--line);border-radius:10px;margin:10px 0';
    timbre.append(el('b',data.timbre?'✅ Timbre enviado':data.detalleCobro?.externo?.productos>0?'No corresponde timbre de Romo':'🎫 Recuerda enviar el timbre al cliente'));
@@ -1311,7 +1313,7 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
     }));
    }else timbre.append(el('p','Sin WhatsApp registrado · no bloquea el pedido.'));
    c.append(timbre);
-   if(!data.cobrado){
+   if(!data.cobrado&&!data.entregado){
     const cancelar=el('details');cancelar.className='inner-details uki-cancelar-pedido';
     const quien=el('select');
     for(const [v,t] of [['','Selecciona una opción'],['cliente','Lo canceló el cliente'],['local','Lo canceló el local']]){
@@ -1820,8 +1822,8 @@ function ukiRomoTimbreFormulario(f){
  if(!ukiNumeroTimbreWhatsApp(f.data.telefono))return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado · no bloquea el pedido.</p></div>';
  if(!wa)return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">No se pudo verificar la tarjeta de Romo. Vuelve a cargarla antes de enviar.</p>'+
   '<button type="button" class="sm" onclick="ukiRomoRecargarTarjetaFormulario()">Volver a cargar tarjeta</button></div>';
- return '<div class="card uki-timbre-obligatorio"><h2>🎫 PASO OBLIGATORIO ANTES DE GUARDAR</h2>'+
-  '<p>Envía el timbre al cliente desde aquí. Luego confirma que pulsaste Enviar.</p>'+
+ return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre del pedido</h2>'+
+  '<p>Puedes enviar el timbre ahora o después desde Pedidos. Guardar el pago no depende del envío. Confirma únicamente si lo enviaste.</p>'+
   '<button type="button" class="big" onclick="ukiRomoAbrirTimbreFormulario()">📲 Enviar timbre por WhatsApp</button>'+
   '<button type="button" class="sm" onclick="ukiRomoAbrirTimbreFormulario(true)">Compartir imagen del timbre</button>'+
   '<button type="button" class="sm ok" '+(f.timbreAbierto?'':'disabled')+
@@ -2105,8 +2107,7 @@ async function ukiRomoGuardarFormulario(continuarCobro=false,imprimirCocina=fals
   if(p.error)return error(p.error);
   if(f.pago.firmaCompleto!==p.firma)return error('Marca Pago completo confirmado después de recibir el pago.');
   if(p.transferencia&&f.pago.firmaBanco!==p.firma)return error('Confirma que verificaste el abono en la cuenta de Romo.');
-  if(!p.detalle?.externo?.productos&&ukiNumeroTimbreWhatsApp(data.telefono)&&!data.timbre)
-   return error('Envía el timbre por WhatsApp y confirma que pulsaste Enviar. No repitas el cobro.');
+  // El timbre no condiciona el cobro ni se declara enviado automáticamente.
   extra={accion:'cobrar',partes:p.partes,transferenciaRevisada:!!p.transferencia,...correccion,
    ...(p.detalle?{detalleCobro:p.detalle}:{})};
  }else return;
@@ -2856,3 +2857,4 @@ document.addEventListener('visibilitychange',()=>{
  else{ukiCartaReintentarDesde=0;ukiCartaRecepcionAutomatica();}
 });
 window.addEventListener('online',()=>{ukiCartaReintentarDesde=0;ukiCartaRecepcionAutomatica();});
+
