@@ -221,7 +221,8 @@
     "firebase/uki-firebase-bloques-rest.mjs": "3f935120efb7775e3578dadd2407ae80fe2d6794",
     "tests/uki-respaldo-compacto-v67.test.mjs": "8bbc40d3c6097e405fd16a221a17e34e07633608",
     "tests/uki-pago-mixto-edicion-20261227.test.mjs": "ac67a1380f82206b0b6b35b9425eac8c1ce9a360",
-    "tests/uki-sesion-nube-continuidad-20261227.test.mjs": "42b3201a445ab9f6ba3d34d68ed5ba80dd9cfb89"
+    "tests/uki-sesion-nube-continuidad-20261227.test.mjs": "42b3201a445ab9f6ba3d34d68ed5ba80dd9cfb89",
+    "tests/uki-transferencia-vacia-correccion-20261227.test.mjs": "d749ac53b2a6b8639027ec4fd7ff0769db28130f"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
