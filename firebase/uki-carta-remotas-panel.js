@@ -1285,7 +1285,7 @@ function ukiRomoGestionEnFicha(datos,d,ficha){
   if(!data.cancelado){
    const telefono=ukiNumeroTimbreWhatsApp(data.telefono);
    const timbre=el('div');timbre.style.cssText='padding:10px;border:1px solid var(--line);border-radius:10px;margin:10px 0';
-   timbre.append(el('b',data.timbre?'✅ Timbre enviado':data.detalleCobro?.externo?.productos>0?'No corresponde timbre de Romo':'🎫 Recuerda enviar el timbre al cliente'));
+   timbre.append(el('b',data.timbre?'✅ Timbre enviado':data.detalleCobro?.externo?.productos>0?'No corresponde timbre de Romo':telefono?(data.cobrado?'🎫 Timbre pendiente · obligatorio':'🎫 Timbre pendiente al confirmar pago'):'Timbre ganado · sin WhatsApp'));
    if(data.timbre)timbre.append(el('p','✅ Ya enviado · no volver a compartir por cambio de pago.'));
    else if(data.detalleCobro?.externo?.productos>0)timbre.append(el('p','La comida se pagó en otro local.'));
    else if(telefono){
@@ -1822,8 +1822,8 @@ function ukiRomoTimbreFormulario(f){
  if(!ukiNumeroTimbreWhatsApp(f.data.telefono))return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado · no bloquea el pedido.</p></div>';
  if(!wa)return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">No se pudo verificar la tarjeta de Romo. Vuelve a cargarla antes de enviar.</p>'+
   '<button type="button" class="sm" onclick="ukiRomoRecargarTarjetaFormulario()">Volver a cargar tarjeta</button></div>';
- return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre del pedido</h2>'+
-  '<p>Puedes enviar el timbre ahora o después desde Pedidos. Guardar el pago no depende del envío. Confirma únicamente si lo enviaste.</p>'+
+ return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre pendiente · obligatorio</h2>'+
+  '<p>Debes enviar el timbre ahora o después desde Pedidos. Guardar el pago no depende del envío. Confirma únicamente si lo enviaste.</p>'+
   '<button type="button" class="big" onclick="ukiRomoAbrirTimbreFormulario()">📲 Enviar timbre por WhatsApp</button>'+
   '<button type="button" class="sm" onclick="ukiRomoAbrirTimbreFormulario(true)">Compartir imagen del timbre</button>'+
   '<button type="button" class="sm ok" '+(f.timbreAbierto?'':'disabled')+

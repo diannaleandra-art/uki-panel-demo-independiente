@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.74</title>
+<title>Uki Sushi · Panel de locales v8.16.75</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -492,7 +492,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.74 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.75 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1254,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.74';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.75';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -2403,12 +2403,12 @@ function ukiPasoTimbreAntesDeGuardar(pedidoEdicion){
  if(!String(D.telefono||'').trim())
   return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Sin WhatsApp registrado: el pedido se puede guardar normalmente. La tarjeta de timbres queda acumulada para consultar después.</p></div>';
  if(!ukiTimbreObligatorioGuardar(D,pedidoEdicion))
-  return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Puedes guardar la edición y enviar el timbre después desde Pedidos. La compra acumula su timbre al confirmar el pago; no se duplica.</p></div>';
+  return '<div class="card"><h2>4 · Timbre del pedido</h2><p class="muted">Debes enviar el timbre desde Pedidos si aún está pendiente. Puedes guardar la edición normalmente. La compra acumula su timbre al confirmar el pago; no se duplica.</p></div>';
  const firma=ukiFirmaTimbreBorrador(D);
  const abierto=D.timbreAvisoAbiertoFirma===firma&&!!D.timbreAvisoAbiertoEn;
  const enviado=ukiTimbreBorradorConfirmado(D);
- return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre del pedido</h2>'+
-  '<p><b>Este pedido tiene WhatsApp y está marcado como pagado.</b> Puedes enviarlo ahora o después desde Pedidos. Guardar el pedido no depende del envío.</p>'+
+ return '<div class="card uki-timbre-obligatorio"><h2>🎫 Timbre pendiente · obligatorio</h2>'+
+  '<p><b>Este pedido tiene WhatsApp y está marcado como pagado.</b> Debes enviarlo ahora o después desde Pedidos. Guardar el pedido no depende del envío.</p>'+
   '<p class="muted">Enviar un timbre no genera un segundo cobro. El registro del pago se realiza al guardar el pedido.</p>'+
   '<p><b>Cliente:</b> '+esc(D.cliente||'Sin nombre')+' · <b>WhatsApp:</b> '+esc(D.telefono||'')+'</p>'+
   '<button type="button" class="big" onclick="ukiAbrirTimbreBorrador()">📲 Enviar timbre por WhatsApp</button>'+
@@ -4114,10 +4114,17 @@ function ukiMpTimbreEstado(p){
 }
 function ukiMpTimbreResumen(p){
  const estado=ukiMpTimbreEstado(p);
- const label={enviado:'✓ Timbre enviado',pendiente:'🎫 Timbre pendiente de enviar',revision:'⚠️ Timbre por revisar','sin-whatsapp':'Timbre ganado · sin WhatsApp'}[estado];
+ const label={enviado:'✓ Timbre enviado',pendiente:'🎫 Timbre pendiente · obligatorio',revision:'⚠️ Timbre por revisar','sin-whatsapp':'Timbre ganado · sin WhatsApp'}[estado];
  if(!label)return '';
  const color=estado==='enviado'?'#166534':estado==='revision'?'#991b1b':'#92400e';
  return '<p class="muted" style="margin:6px 0 0;color:'+color+';font-weight:700">'+label+'</p>';
+}
+function ukiTimbreResumenPedido(p){
+ if(ukiEsPedidoMPNativo(p))return '';
+ if(!ukiPedidoDaTimbre(p))return '';
+ const enviado=!!p.timbreEnviadoEn,telefono=!!ukiNumeroTimbreWhatsApp(p.telefono);
+ const label=enviado?'✓ Timbre enviado':telefono?'🎫 Timbre pendiente · obligatorio':'Timbre ganado · sin WhatsApp';
+ return '<p class="muted" style="margin:6px 0 0;color:'+(enviado?'#166534':'#92400e')+';font-weight:700">'+label+'</p>';
 }
 const ukiMpOperacionesEnCurso=new Set();
 const ukiMpOperacionClave=p=>p.suc+':'+p.id;
@@ -4226,14 +4233,14 @@ function ukiTimbrePedidoUI(p){
    return '<div class="card" style="margin:8px 0">'+ukiMpTimbreResumen(p)+
     (estado==='revision'?'<p class="muted">Revisa la compra y su timbre existente. No se agrega otro manualmente.</p>':estado==='sin-whatsapp'?'<p class="muted">No bloquea la entrega.</p>':'')+'</div>';
   if(estado==='pendiente')return '<div class="card" style="margin:8px 0">'+ukiMpTimbreResumen(p)+
-   '<p class="muted">El timbre ya está acumulado. Solo falta enviar la tarjeta al cliente.</p>'+
+   '<p class="muted">El timbre ya está acumulado. Debes enviar la tarjeta al cliente y confirmar el envío, sin impedir el cierre de venta.</p>'+
    '<button type="button" class="sm ok" onclick="ukiAbrirTimbrePedido('+id+')">Enviar timbre por WhatsApp</button> '+
    '<button type="button" class="sm" onclick="ukiAbrirTimbrePedido('+id+',true)">Compartir imagen</button> '+
    '<button type="button" class="sm" onclick="ukiMarcarTimbreEnviado('+id+')">✓ Confirmar que lo envié</button></div>';
   return '';
  }
  return '<div style="padding:10px;border:1px solid var(--line);border-radius:10px;margin:10px 0">'+
-  '<b>'+(enviado?'✅ Timbre enviado':'🎫 Recuerda enviar el timbre al cliente')+'</b>'+
+  '<b>'+(enviado?'✅ Timbre enviado':ukiNumeroTimbreWhatsApp(p.telefono)?'🎫 Timbre pendiente · obligatorio':'Timbre ganado · sin WhatsApp')+'</b>'+
   (enviado?'<p class="muted">Declarado por personal: '+esc(new Date(p.timbreEnviadoEn).toLocaleString('es-CL'))+
    ' · '+esc(p.timbreEnviadoPor||"Sin turno identificado")+' (no verificado por WhatsApp)</p>':
    '<p class="muted">'+(p.timbreWhatsAppAbiertoEn?'WhatsApp abierto: '+esc(new Date(p.timbreWhatsAppAbiertoEn).toLocaleString('es-CL'))+'. ':'')+
@@ -7722,7 +7729,7 @@ function vPedidos(){
     ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),codigoWhatsApp:!!ukiCodigoWhatsApp(p.telefono),total:p.total,
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':ukiMpEsperaAceptacion(p)?'Mercado Pago · pagado · por aceptar':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':ukiMpIngresoEnVerificacion(p)?'Mercado Pago · verificando · no cobrar':'$ Por cobrar')+
-       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)+ukiImprimirComandaAcceso(p)})}
+       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)+ukiTimbreResumenPedido(p)+ukiImprimirComandaAcceso(p)})}
     ${ukiNav24UI(p)}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
     ${ukiMpIngresoEnVerificacion(p)?'':ukiRegaloCuentaUIV1(p)+ukiDocumentosPedidoUI(p)}
@@ -9742,7 +9749,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-caja-acumulada-admin.js?v=saldo-antes-despues-gasto-v1" defer></script>
 <script src="./uki-control-turnos.js" defer></script>
 <script src="./uki-carta-refresco-silencioso.js?v=20261127-30s" defer></script>
-<script src="./uki-carta-remotas-panel.js?v=8.16.74-timbre" defer></script>
+<script src="./uki-carta-remotas-panel.js?v=8.16.75-timbre" defer></script>
 <script src="./la-serena-pedidos-datos.js?v=20261129-tarjetas5" defer></script>
 <script src="./uki-la-serena-bandeja.js?v=20261129-tarjetas5" defer></script>
 <script type="module" src="./uki-seguimiento-operativo-panel-v1.mjs?v=20261224-seguimiento-mp-v2"></script>
