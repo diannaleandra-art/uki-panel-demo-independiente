@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.76</title>
+<title>Uki Sushi · Panel de locales v8.16.77</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -350,15 +350,16 @@ function meta(text){
   if(pay==='Abono 50%'&&!/^Pago: Transferencia$/m.test(s))return null;
   return {date,hour,reservation:pay==='Abono 50%',general:true};
  }
- const hours=[...kitchen.matchAll(/^Observación: Promoción del 24 de diciembre · (\d\d:\d\d)(?: · [^\n]*)?$/gm)].map(x=>x[1]);
+ const specials=[...kitchen.matchAll(/^Observación: Promoción del (24|31) de diciembre · (\d\d:\d\d)(?: · [^\n]*)?$/gm)];
+ const hours=specials.map(x=>x[2]);
  if(hours.length!==1||!hourOK(hours[0]))return null;
- if(!/(?:Navidad (?:para Compartir|Familiar|Crocante|en Familia)|Gran Banquete Navideño)\s*·\s*(?:60|72|84|96|108) piezas/i.test(kitchen))return null;
+ if(specials[0][1]==='24'&&!/(?:Navidad (?:para Compartir|Familiar|Crocante|en Familia)|Gran Banquete Navideño)\s*·\s*(?:60|72|84|96|108) piezas/i.test(kitchen))return null;
  const reservation=/^SOLICITUD DE RESERVA · POR CONFIRMAR\n/.test(s);
  if(reservation){
-  const m=s.match(/^\*RESERVA DEL 24 DE DICIEMBRE\*\nHora solicitada: (\d\d:\d\d)\nAbono 50%: \$[\d.]+\nSaldo: \$[\d.]+(?: · delivery por confirmar)?\nCoordinar transferencia con el local\. La reserva aún no está confirmada\.$/m);
+  const m=s.match(/^\*RESERVA DEL (?:24|31) DE DICIEMBRE\*\nHora solicitada: (\d\d:\d\d)\nAbono 50%: \$[\d.]+\nSaldo: \$[\d.]+(?: · delivery por confirmar)?\nCoordinar transferencia con el local\. La reserva aún no está confirmada\.$/m);
   if(!m||m[1]!==hours[0]||!/^Pago: Transferencia$/m.test(s))return null;
  }
- return {date:'2026-12-24',hour:hours[0],reservation};
+ return {date:'2026-12-'+specials[0][1],hour:hours[0],reservation};
 }
 function fromOrder(p){return meta(p?.textoOriginal||p?.texto||p?.mensaje||'')}
 function total(p){const sub=Number(p?.subtotal),ship=p?.modalidad==='Delivery'?Number(p.envio):0;
@@ -391,7 +392,7 @@ function display(p){
  try{entries=ledger(p)||[];}catch{review=true;}
  const confirmed=entries.length?entries.reduce((n,e)=>n+e.amount,0):m.general&&p.pagado&&!review?t||0:0;
  return {...m,total:t,expected:m.reservation&&t!==null?Math.ceil(t/2):0,confirmed,balance:t===null?null:(p.pagado&&!review?0:t-confirmed),review,
-   label:(m.general?'RESERVA · '+m.date:'🎄 24 DIC')+' · '+m.hour+(m.reservation&&!m.general?' · RESERVA':''),
+   label:'PEDIDO RESERVADO · '+m.date.split('-').reverse().join('/')+' · '+m.hour,
    paymentLabel:review?'Pago en revisión':p.pagado?'Pagado':confirmed?'Abono confirmado':m.reservation?'Abono por confirmar':'Por cobrar'};
 }
 function sorted(orders,suc){return orders.filter(p=>p.suc===suc&&p.estado!=='Cancelado'&&fromOrder(p)).sort((a,b)=>(fromOrder(a).date+' '+fromOrder(a).hour).localeCompare(fromOrder(b).date+' '+fromOrder(b).hour)||Number(a.id)-Number(b.id))}
@@ -500,7 +501,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.76 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.77 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1262,7 +1263,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.76';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.77';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -2971,7 +2972,7 @@ function ukiTiempoPedidoUI(p){
 function ukiComandaHoras(p){
  const r=window.UkiRetiroRapido;if(!r)return [];
  const t=r.eta(p);
- return [t.name?'Cliente: '+t.name:'','Ingresado: '+t.ingreso,t.estimada,t.changed?'Tiempo actualizado: '+t.changed:''];
+ return [t.name?'Cliente: '+t.name:'','Ingresado: '+t.ingreso,ukiNav24Meta(p)?'':t.estimada,!ukiNav24Meta(p)&&t.changed?'Tiempo actualizado: '+t.changed:''];
 }
 
 async function ukiTiempoGuardarPedido(id,boton){
@@ -3910,7 +3911,7 @@ function ukiDetalleCuentaTexto(p){
  const envioFuera=ukiMontoEnvioOtroLocal(p,delivery,sub);
  const fecha=String(p.fechaISO||"").replace("T"," ");
  const romo=ukiMarcaPedidoRomo(p);
- const rows=[romo?"ROMO’S SUSHI · DETALLE DE CUENTA":"UKI SUSHI · DETALLE DE CUENTA",romo?"Romo’s Sushi La Serena":p.suc,...ukiCodigosDocumentoLineas(p),fecha,
+ const rows=[romo?"ROMO’S SUSHI · DETALLE DE CUENTA":"UKI SUSHI · DETALLE DE CUENTA",romo?"Romo’s Sushi La Serena":p.suc,...ukiCodigosDocumentoLineas(p),ukiNav24Meta(p)?'PEDIDO RESERVADO · '+ukiNav24Meta(p).date.split('-').reverse().join('/')+' · '+ukiNav24Meta(p).hour:'',fecha,
    p.cliente?"Cliente: "+p.cliente:"",p.mesaReferencia?"Mesa/referencia: "+p.mesaReferencia:"",
    "--------------------------"];
  for(const x of p.productos||[]){
@@ -4387,7 +4388,7 @@ function ukiTextoComandaCocina(p){
  }
 
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p),horas=ukiComandaHoras(p);
- return ['LOCAL: '+(ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · LA SERENA':String(p.suc||'')),'MODALIDAD: '+modalidad,...ukiComandaIdentificacion(p),cambio?'⚠ COMANDA MODIFICADA':'',ukiNav24Meta(p)?'ENTREGA PROGRAMADA · 24 DIC · '+ukiNav24Meta(p).hour:'',p.cliente&&!horas.some(l=>l.startsWith('Cliente: '))?'Cliente: '+p.cliente:'',...horas,p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',lineas.join('\n'),window.UkiRegalosCocinaV1?.lineaCocina(p),...beneficios,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return ['LOCAL: '+(ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · LA SERENA':String(p.suc||'')),'MODALIDAD: '+modalidad,ukiNav24Meta(p)?'PEDIDO RESERVADO · '+ukiNav24Meta(p).date.split('-').reverse().join('/')+' · '+ukiNav24Meta(p).hour:'',...ukiComandaIdentificacion(p),cambio?'⚠ COMANDA MODIFICADA':'',p.cliente&&!horas.some(l=>l.startsWith('Cliente: '))?'Cliente: '+p.cliente:'',...horas,p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',lineas.join('\n'),window.UkiRegalosCocinaV1?.lineaCocina(p),...beneficios,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -6526,7 +6527,7 @@ function ukiNav24UI(p){
  if(!m)return '';
  let detail='';
  if(m.reservation)detail=m.review?'Pago en revisión · comprueba caja':p.pagado?'Pago completo confirmado':m.confirmed?'Abono confirmado '+fmt(m.confirmed)+' · Saldo '+fmt(m.balance):'Abono por confirmar '+(m.expected?fmt(m.expected):'')+' · No registrado como ingreso';
- return '<div class="row" style="color:#805022"><b>'+esc(m.label)+'</b><span>'+esc(detail)+'</span></div>';
+ return '<div class="row" style="color:#254b6c;background:#e7f0f9;border:1px solid #9cb9da;border-radius:10px;padding:10px;margin:8px 0"><b>'+esc(m.label)+'</b><span>'+esc(detail)+'</span></div>';
 }
 function ukiNav24Meta(p){return window.UkiNav24Operacion?.fromOrder(p)||null}
 function ukiNav24ResumenCobros(r){
@@ -7742,7 +7743,7 @@ function vPedidos(){
     ${ukiPedidoResumenCompartido({etiqueta:ukiMarcaPedidoRomo(p)?UKI_ROMO_ETIQUETA_PEDIDO:'',referencia:ukiReferenciaConCarta(p),cliente:p.cliente,fecha:p.fechaISO,modalidad:p.modalidad,origen:ukiOrigenPedido(p),
       km:p.modalidad==='Delivery'?ukiKmTexto(p):'',propina:ukiPropinaVisiblePedido(p),codigo:ukiCodigoClienteVisible(p),codigoWhatsApp:!!ukiCodigoWhatsApp(p.telefono),total:p.total,
       leyenda:(p.esPremio?'🎁 Premio':p.estado==='Cancelado'?'Cancelado':p.estado==='Entregado'&&p.pagado?'✓ Entregado':ukiMpEsperaAceptacion(p)?'Mercado Pago · pagado · por aceptar':mpPagadoPorEntregar(p)?'🔔 Mercado Pago · pagado · por entregar':p.pagado?'✓ Pagado · por entregar':ukiMpIngresoEnVerificacion(p)?'Mercado Pago · verificando · no cobrar':'$ Por cobrar')+
-       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · '+ukiNav24Meta(p).hour+' · 24 DIC':''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)+ukiTimbreResumenPedido(p)+ukiImprimirComandaAcceso(p)})}
+       (erroresPedidos.has(p.id)?' · ⚠️ Con error':'')+(ukiNav24Meta(p)?' · PEDIDO RESERVADO · '+ukiNav24Meta(p).date.split('-').reverse().join('/')+' · '+ukiNav24Meta(p).hour:''),seguimiento:ukiSeguimientoAccesoVisibleQA(p)+ukiMpTimbreResumen(p)+ukiTimbreResumenPedido(p)+ukiImprimirComandaAcceso(p)})}
     ${ukiNav24UI(p)}
     <div class="order-body"><p class="muted">${esc(p.estado==="Entregado"&&!p.pagado?"Pendiente de pago · Entrega anterior por revisar":p.estado||"Pendiente")} · ${esc(p.medio||'Efectivo')}${p.telefono?' · '+esc(p.telefono):''}</p>${p.estado==="Cancelado"?`<p class="muted"><b>Motivo:</b> ${esc(p.motivoCancelacion==="cliente"?"Cancelado por el cliente":p.motivoCancelacion==="local"?"Cancelado por el local":"No informado")}${p.motivoDetalleCancelacion?" · "+esc(p.motivoDetalleCancelacion):""}${p.canceladoEn?" · "+esc(fechaTxt(p.canceladoEn)):""}</p>`:""}
     ${ukiMpIngresoEnVerificacion(p)?'':ukiRegaloCuentaUIV1(p)+ukiDocumentosPedidoUI(p)}
