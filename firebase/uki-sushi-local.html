@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.78</title>
+<title>Uki Sushi · Panel de locales v8.16.79</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -501,7 +501,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.78 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.79 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1263,7 +1263,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.78';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.79';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -2972,7 +2972,7 @@ function ukiTiempoPedidoUI(p){
 function ukiComandaHoras(p){
  const r=window.UkiRetiroRapido;if(!r)return [];
  const t=r.eta(p);
- return [t.name?'Cliente: '+t.name:'','Ingresado: '+t.ingreso,ukiNav24Meta(p)?'':t.estimada,!ukiNav24Meta(p)&&t.changed?'Tiempo actualizado: '+t.changed:''];
+ return [t.name?'Cliente: '+t.name:'','Ingresado: '+t.ingreso,ukiReservaVista(p)?'':t.estimada,!ukiReservaVista(p)&&t.changed?'Tiempo actualizado: '+t.changed:''];
 }
 
 async function ukiTiempoGuardarPedido(id,boton){
@@ -3911,7 +3911,7 @@ function ukiDetalleCuentaTexto(p){
  const envioFuera=ukiMontoEnvioOtroLocal(p,delivery,sub);
  const fecha=String(p.fechaISO||"").replace("T"," ");
  const romo=ukiMarcaPedidoRomo(p);
- const rows=[romo?"ROMO’S SUSHI · DETALLE DE CUENTA":"UKI SUSHI · DETALLE DE CUENTA",romo?"Romo’s Sushi La Serena":p.suc,...ukiCodigosDocumentoLineas(p),ukiNav24Meta(p)?'PEDIDO RESERVADO · '+ukiNav24Meta(p).date.split('-').reverse().join('/')+' · '+ukiNav24Meta(p).hour:'',fecha,
+ const rows=[romo?"ROMO’S SUSHI · DETALLE DE CUENTA":"UKI SUSHI · DETALLE DE CUENTA",romo?"Romo’s Sushi La Serena":p.suc,...ukiCodigosDocumentoLineas(p),ukiReservaVista(p)?'PEDIDO RESERVADO · '+ukiReservaVista(p).date.split('-').reverse().join('/')+' · '+ukiReservaVista(p).hour:'',fecha,
    p.cliente?"Cliente: "+p.cliente:"",p.mesaReferencia?"Mesa/referencia: "+p.mesaReferencia:"",
    "--------------------------"];
  for(const x of p.productos||[]){
@@ -4388,7 +4388,7 @@ function ukiTextoComandaCocina(p){
  }
 
  const modalidad=ukiModalidadComanda(p),cambio=ukiCambioComandaCocina(p),horas=ukiComandaHoras(p);
- return ['LOCAL: '+(ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · LA SERENA':String(p.suc||'')),'MODALIDAD: '+modalidad,ukiNav24Meta(p)?'PEDIDO RESERVADO · '+ukiNav24Meta(p).date.split('-').reverse().join('/')+' · '+ukiNav24Meta(p).hour:'',...ukiComandaIdentificacion(p),cambio?'⚠ COMANDA MODIFICADA':'',p.cliente&&!horas.some(l=>l.startsWith('Cliente: '))?'Cliente: '+p.cliente:'',...horas,p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',lineas.join('\n'),window.UkiRegalosCocinaV1?.lineaCocina(p),...beneficios,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
+ return ['LOCAL: '+(ukiMarcaPedidoRomo(p)?'ROMO’S SUSHI · LA SERENA':String(p.suc||'')),'MODALIDAD: '+modalidad,ukiReservaVista(p)?'PEDIDO RESERVADO · '+ukiReservaVista(p).date.split('-').reverse().join('/')+' · '+ukiReservaVista(p).hour:'',...ukiComandaIdentificacion(p),cambio?'⚠ COMANDA MODIFICADA':'',p.cliente&&!horas.some(l=>l.startsWith('Cliente: '))?'Cliente: '+p.cliente:'',...horas,p.fechaISO?'Fecha del pedido: '+fechaTxt(p.fechaISO):'',modalidad==='CONSUMO EN LOCAL'&&p.mesaReferencia?'MESA: '+p.mesaReferencia:'',cambio?.fecha?'Modificación guardada: '+fechaTxt(cambio.fecha):'',cambio?'REEMPLAZA LA COMANDA ANTERIOR':'','────────────────',lineas.join('\n'),window.UkiRegalosCocinaV1?.lineaCocina(p),...beneficios,ukiRetiroSalsasComanda(p),'────────────────','Revisar pedido completo antes de entregar.'].filter(Boolean).join('\n');
 }
 async function ukiCopiarComandaCocina(id){
  const p=(S.pedidos||[]).find(x=>Number(x.id)===Number(id)&&x.suc===S.suc);
@@ -6548,6 +6548,8 @@ function ukiReservaVistaParse(text){
 }
 // Only presentation: use the same reservation marker as Reception; keep legacy recognized metadata.
 function ukiReservaVista(p){
+ const m=p?.reservaRecepcionV1;
+ if(m&&ukiReservaVistaFechaValida(m.fecha)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(m.hora||'')&&['half','full'].includes(m.forma))return {date:m.fecha,hour:m.hora,forma:m.forma};
  const r=ukiReservaVistaParse(p?.textoOriginal||p?.texto||p?.mensaje||'');
  if(r)return {date:r.fecha,hour:r.hora,forma:r.forma};
  return ukiNav24Meta(p);
