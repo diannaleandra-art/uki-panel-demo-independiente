@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.75</title>
+<title>Uki Sushi · Panel de locales v8.16.76</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -342,6 +342,14 @@ function meta(text){
  const s=String(text||'').replace(/\r/g,'');
  // Require the actual native checkout marker inside the kitchen section.
  const kitchen=s.match(/^\*COCINA\*\s*\n([\s\S]*?)^\*ENTREGA\*\s*$/m)?.[1]||'';
+ const generic=[...kitchen.matchAll(/^Observación: Reserva para (\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[03]0) · (Abono 50%|Pago completo)(?: · [^\n]*)?$/gm)];
+ if(generic.length){
+  if(generic.length!==1)return null;
+  const [,date,hour,pay]=generic[0],d=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date)return null;
+  if(pay==='Abono 50%'&&!/^Pago: Transferencia$/m.test(s))return null;
+  return {date,hour,reservation:pay==='Abono 50%',general:true};
+ }
  const hours=[...kitchen.matchAll(/^Observación: Promoción del 24 de diciembre · (\d\d:\d\d)(?: · [^\n]*)?$/gm)].map(x=>x[1]);
  if(hours.length!==1||!hourOK(hours[0]))return null;
  if(!/(?:Navidad (?:para Compartir|Familiar|Crocante|en Familia)|Gran Banquete Navideño)\s*·\s*(?:60|72|84|96|108) piezas/i.test(kitchen))return null;
@@ -381,12 +389,12 @@ function display(p){
  const t=total(p);
  let entries=[];let review=false;
  try{entries=ledger(p)||[];}catch{review=true;}
- const confirmed=entries.reduce((n,e)=>n+e.amount,0);
+ const confirmed=entries.length?entries.reduce((n,e)=>n+e.amount,0):m.general&&p.pagado&&!review?t||0:0;
  return {...m,total:t,expected:m.reservation&&t!==null?Math.ceil(t/2):0,confirmed,balance:t===null?null:(p.pagado&&!review?0:t-confirmed),review,
-   label:'🎄 24 DIC · '+m.hour+(m.reservation?' · RESERVA':''),
+   label:(m.general?'RESERVA · '+m.date:'🎄 24 DIC')+' · '+m.hour+(m.reservation&&!m.general?' · RESERVA':''),
    paymentLabel:review?'Pago en revisión':p.pagado?'Pagado':confirmed?'Abono confirmado':m.reservation?'Abono por confirmar':'Por cobrar'};
 }
-function sorted(orders,suc){return orders.filter(p=>p.suc===suc&&p.estado!=='Cancelado'&&fromOrder(p)).sort((a,b)=>fromOrder(a).hour.localeCompare(fromOrder(b).hour)||Number(a.id)-Number(b.id))}
+function sorted(orders,suc){return orders.filter(p=>p.suc===suc&&p.estado!=='Cancelado'&&fromOrder(p)).sort((a,b)=>(fromOrder(a).date+' '+fromOrder(a).hour).localeCompare(fromOrder(b).date+' '+fromOrder(b).hour)||Number(a.id)-Number(b.id))}
 function movementProjection(orders,suc,cutoff,through=Number.MAX_SAFE_INTEGER){
  if(!sucursales.includes(suc)||!int(cutoff)||!int(through)||through<cutoff)throw Error('Turno inválido');
  const seen=new Set(),entries=[];const totals={Transferencia:0,'Mercado Pago':0,Efectivo:0};const byBrand={uki:{},romo:{}};let pending=0;
@@ -398,7 +406,7 @@ function movementProjection(orders,suc,cutoff,through=Number.MAX_SAFE_INTEGER){
    if(e.recordedAt<=cutoff||e.recordedAt>through)continue;
    const brand=scope(p)==='romo:serena'?'romo':'uki';
    // No synthetic order or second sale. Only a receipt movement linked to original order.
-   const r={...e,pedidoId:p.id,codigoCarta:p.codigoCarta||'',suc,brand,...(fromOrder(p)?{entrega:'2026-12-24',hora:fromOrder(p).hour}:{})};
+   const r={...e,pedidoId:p.id,codigoCarta:p.codigoCarta||'',suc,brand,...(fromOrder(p)?{entrega:fromOrder(p).date,hora:fromOrder(p).hour}:{})};
    entries.push(r);totals[e.method]=(totals[e.method]||0)+e.amount;byBrand[brand][e.method]=(byBrand[brand][e.method]||0)+e.amount;
   }
  }
@@ -492,7 +500,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.75 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.76 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1254,7 +1262,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.75';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.76';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -3806,7 +3814,7 @@ function ukiVCorreccionesPedidoCierre(c){
   row("Antes",fmt(a.antes?.total))+row("Después",fmt(a.despues?.total))+
   '</div>').join("")+'</details>';
 }
-function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return; if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
+function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return;if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Reserva con abono: confirma o concilia desde Recepción. No marques el total otra vez."); if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
 mixtoProductos:Array.isArray(p.pagosProductos)&&p.pagosProductos.length>0,
 mixtoEnvio:Array.isArray(p.pagosEnvio)&&p.pagosEnvio.length>0,
 pagosProductos:(p.pagosProductos||[]).map(x=>({...x})),
@@ -4427,9 +4435,10 @@ function ukiRepartidorDatos(p){
  return {direccion:[direccion,referencia].filter(Boolean).join(' · ').slice(0,400),gps:ukiRepartidorUbicacion(punto)||ukiRepartidorUbicacion(punto.match(/https:\/\/[^\s<>]+/)?.[0]),telefono:ukiTelefonoNormalizado(p?.telefono)};
 }
 function ukiRepartidorHabilitado(p){
- return p?.suc===S.suc&&p.modalidad==='Delivery'&&!p.esPremio&&p.estado==='Pendiente'&&Number.isSafeInteger(Number(p.id));
+ return p?.suc===S.suc&&p.modalidad==='Delivery'&&!p.esPremio&&p.estado==='Pendiente'&&Number.isSafeInteger(Number(p.id))&&(!ukiNav24Meta(p)?.general||!ukiNav24Meta(p)?.reservation||p.pagado===true);
 }
 function ukiRepartidorSaldo(p){
+ const meta=ukiNav24Meta(p);if(meta?.general&&meta.reservation&&p.nav24CobrosV1?.length){const r=window.UkiNav24Operacion.display(p);return r.review?null:r.balance;}
  const total=Number(p.total);
  if(!Number.isSafeInteger(total)||total<0)return null;
  const sub=Math.max(0,Number(p.subtotal)||0),envio=Math.max(0,Number(p.envio)||0);
@@ -4634,6 +4643,7 @@ function togglePagado(id){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(!p||p.esPremio||p.estado==="Cancelado")return;
+ if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Registra únicamente el abono o saldo desde Recepción.");
  if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pago ya fue acreditado por Mercado Pago. No lo marques como impago ni lo cobres otra vez.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el respaldo de este total en la nube.');
  if(ukiCierreConfirmadoPedido(p)){
@@ -4712,6 +4722,7 @@ function ukiPlanCancelarCobro(p,tipo){
 async function cancelarPedido(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p){aviso("Pedido no encontrado en esta sucursal.");return;}
+ if(p.nav24CobrosV1?.length&&ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("La reserva tiene cobros registrados. Concilia con administración antes de cancelar.");
  if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pedido tiene un cobro acreditado. Confirma primero la devolución con administración; no se modificó la caja.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el estado de este pedido en la nube.');
  if(!ukiFormularioCancelarDisponible(p)){
@@ -5646,10 +5657,12 @@ function totales(){
   const productosPagadosOtroLocal=pag.reduce((n,p)=>n+ukiMontoProductosOtroLocal(p,Math.max(0,Number(p.subtotal)||0)),0);
   // Deliverys para el repartidor: no dependen de quién cobró el pedido.
   // No incluir pedidos cancelados ni premios, aunque no se hayan marcado pagados.
-  const dels=pedidos.filter(x=>x.modalidad==="Delivery"&&x.estado!=="Cancelado"&&!x.esPremio);
+  const dels=delSuc(S.pedidos).filter(x=>x.modalidad==="Delivery"&&x.estado!=="Cancelado"&&!x.esPremio&&
+   (ukiNav24Meta(x)?.general?x.estado==="Entregado"&&Number.isFinite(Date.parse(x.entregadoEn))&&Date.parse(x.entregadoEn)>corteDelDiaMs():esDelPeriodo(x)));
   const enviosManuales=dms.reduce((a,d)=>a+(Number(d.monto)||0),0);
-  const enviosCobradosUki=pag.reduce((a,x)=>x.modalidad!=="Delivery"?a:
-     a+Math.max(0,(Number(x.envio)||0)-ukiMontoEnvioOtroLocal(x,Number(x.envio)||0,Number(x.subtotal)||0)),0);
+  const enviosCobradosUki=pag.filter(x=>!nav24Cobros||!x.nav24CobrosV1).reduce((a,x)=>x.modalidad!=="Delivery"?a:
+     a+Math.max(0,(Number(x.envio)||0)-ukiMontoEnvioOtroLocal(x,Number(x.envio)||0,Number(x.subtotal)||0)),0)+
+   (nav24Cobros?nav24Cobros.entries.reduce((n,e)=>{const p=S.pedidos.find(p=>p.suc===S.suc&&p.id===e.pedidoId);if(p?.modalidad!=='Delivery')return n;const all=p.nav24CobrosV1,i=all.findIndex(x=>x.id===e.id),before=all.slice(0,i).reduce((s,x)=>s+x.amount,0);return n+Math.max(0,before+e.amount-p.subtotal)-Math.max(0,before-p.subtotal);},0):0);
   const enviosCobradosOtroLocal=pag.reduce((a,x)=>a+
      ukiMontoEnvioOtroLocal(x,Number(x.envio)||0,Number(x.subtotal)||0),0);
   const enviosPedidos=dels.reduce((a,x)=>a+ukiDeliveryParaRepartidor(x),0);
@@ -6068,7 +6081,7 @@ function ukiDesglosePagosPorMedio(){
   for(const x of ukiLineasPago(p,"envio",envio))
    agregar(x.medio,x.monto,ref+" · "+cliente+" · Delivery");
  }
- if(nav24Cobros)for(const e of nav24Cobros.entries)agregar(e.method,e.amount,(e.kind==="completo"?"Mercado Pago":"Reserva 24 · "+(e.kind==="abono"?"Abono":"Saldo"))+" · Pedido #"+e.pedidoId+(e.hora?" · "+e.hora:""));
+ if(nav24Cobros)for(const e of nav24Cobros.entries)agregar(e.method,e.amount,(e.kind==="completo"?"Mercado Pago":"Reserva · "+(e.kind==="abono"?"Abono":"Saldo"))+" · Pedido #"+e.pedidoId+(e.hora?" · "+e.hora:""));
  const caja=cajaDelDia();
  for(const [medio,monto] of Object.entries(caja.apps||{}))
   if((APPS.includes(medio)||medio==="Otros")&&Number(monto)>0)
@@ -6168,7 +6181,7 @@ function vCajaResumen(){
   const t=totales(), caja=cajaDelDia();
   return selector+`<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
     <div class="card"><h2>Resumen de hoy</h2>${row('Pedidos pagados',t.pagadosN)}${row('Deliverys registrados para el repartidor',fmt(t.envios))}${t.enviosManuales?row('Deliverys manuales (no son ingreso)',fmt(t.enviosManuales)):''}${row('Delivery cobrado en Uki',fmt(t.enviosCobradosUki))}${t.propinasEfectivo?row('Propinas en efectivo (aparte)',fmt(t.propinasEfectivo)):''}${row('Pago a repartidor de hoy',fmt(t.pagoDeliveryDia))}${t.pagoDeliveryAnterior?row('Abono a saldos anteriores',fmt(t.pagoDeliveryAnterior)):''}${row('Total pagado a repartidor',fmt(t.pagoDelivery))}${row('Total final',fmt(t.final),'final')}</div>
-     ${t.nav24Cobros?'<div class="card"><h2>Reservas 24 · cobros de este turno</h2>'+ukiNav24ResumenCobros(t.nav24Cobros)+'</div>':""}
+     ${t.nav24Cobros?'<div class="card"><h2>Reservas · cobros de este turno</h2>'+ukiNav24ResumenCobros(t.nav24Cobros)+'</div>':""}
      ${ukiCobrosExternosTurno(t)}
      ${ukiAuditoriaPagosUI()}
      ${ukiAuditoriaTimbresUI()}
@@ -6518,14 +6531,14 @@ function ukiNav24UI(p){
 function ukiNav24Meta(p){return window.UkiNav24Operacion?.fromOrder(p)||null}
 function ukiNav24ResumenCobros(r){
  const sum=k=>r.entries.filter(x=>x.kind===k).reduce((n,e)=>n+e.amount,0);
- return row("De las transferencias y otros medios · Abonos 24 dic",fmt(sum("abono")))+row("Saldos de reservas recibidos en este turno",fmt(sum("saldo")))+row("Saldo de reservas con abono confirmado (no suma a caja)",fmt(r.pending));
+ return row("De las transferencias y otros medios · Abonos de reservas",fmt(sum("abono")))+row("Saldos de reservas recibidos en este turno",fmt(sum("saldo")))+row("Saldo de reservas con abono confirmado (no suma a caja)",fmt(r.pending));
 }
 function ukiNav24PagoCierre(){
  if(window.UKI_NAV24_LEDGER_QA_ENABLED!==true)return null;
  return window.UkiNav24Operacion.movementProjection(S.pedidos||[],S.suc,corteDelDiaMs(),Date.now());
 }
 const UKI_CATEGORIAS_PEDIDOS=[
- ["todos","Todos"],["mp-por-aceptar","Por aceptar"],["nav24","🎄 Pedidos del 24"],["cuentas","Cuentas abiertas"],["sin-pago","Por cobrar"],["pagados","Pagados"],
+ ["todos","Todos"],["mp-por-aceptar","Por aceptar"],["nav24","Reservas"],["cuentas","Cuentas abiertas"],["sin-pago","Por cobrar"],["pagados","Pagados"],
  ["pendientes","Por entregar"],["por-confirmar","Solicitudes por confirmar"],["entregados","Entregados"],
  ["cancelados","Cancelados"],["rechazados","Rechazados de este día"],["errores","Con error"]
 ];
@@ -7662,7 +7675,7 @@ function vPedidos(){
   const mpPrioritarios=!buscando&&!pedidosArchivoDia?todos.filter(mpPagadoPorEntregar):[];
   if(mpPrioritarios.length&&['todos','pendientes','pagados'].includes(filtroCategoriaPedidos))
    unificados.sort((a,b)=>Number(mpPagadoPorEntregar(b.p))-Number(mpPagadoPorEntregar(a.p)));
-  if(filtroCategoriaPedidos==="nav24")unificados.sort((a,b)=>(ukiNav24Meta(a.p)?.hour||"99:99").localeCompare(ukiNav24Meta(b.p)?.hour||"99:99"));
+  if(filtroCategoriaPedidos==="nav24")unificados.sort((a,b)=>((ukiNav24Meta(a.p)?.date||"9999-99-99")+" "+(ukiNav24Meta(a.p)?.hour||"99:99")).localeCompare((ukiNav24Meta(b.p)?.date||"9999-99-99")+" "+(ukiNav24Meta(b.p)?.hour||"99:99")));
   const filtrosPrincipales=new Set(["todos","mp-por-aceptar","nav24","por-confirmar","pendientes","sin-pago","pagados"]);
   const categorias=UKI_CATEGORIAS_PEDIDOS.filter(([id])=>filtrosPrincipales.has(id)).map(([id,nombre])=>
     '<button type="button" class="chip'+(filtroCategoriaPedidos===id?' on':'')+((id==='pendientes'&&mostrarPrioridad||id==='mp-por-aceptar'&&mpAceptaciones.length)&&filtroCategoriaPedidos!==id?' uki-alerta-filtro':'')+
