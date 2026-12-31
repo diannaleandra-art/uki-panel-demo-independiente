@@ -124,6 +124,10 @@ async function mensajeCartaRomo(ev){
 }
 window.addEventListener?.('message',mensajeCartaRomo);
 function sincronizarMarcaCarta(){
+ const sweetTab=document.querySelector('[data-uki-carta-area="dulce"]'),sweetArea=$('ukiCartaAreaDulce');
+ if(sweetTab){const enabled=branch()==='arica'&&state.branch==='arica';sweetTab.hidden=!enabled;if(!enabled&&sweetArea)sweetArea.hidden=true;
+ if(!enabled&&state.cartaArea==='dulce'){state.cartaArea='productos';window.ukiCartaSeleccion?.('productos')}}
+
  const button=$('ukiCartaRomoTab'),frameHost=$('ukiRomoCartaHost');
  if(!button||!frameHost)return;
  const serena=estaEnSerenaCarta();
@@ -1261,6 +1265,91 @@ async function loadReponer(){
  }catch(e){info('ukiReponerEstado','No se pudo consultar: '+String(e.message));}
 }
 // Navegación compacta dentro de la función ya existente Carta y precios.
+const Estacion=(()=>{const style=document.createElement('style');style.textContent="\n.sweet31{font:15px/1.4 system-ui!important;color:#492d31!important;scroll-margin-top:105px;min-width:0;text-align:left}\n.sweet31 *{box-sizing:border-box}.sweet31 section{background:none!important;padding:0!important;margin:14px 0!important;scroll-margin-top:105px}\n.sweet31 h3{font:700 22px/1.2 Georgia!important;color:#7b3348!important;margin:16px 0 10px!important}\n.sweet31 button,.sweet31 summary{font:650 14px/1.2 system-ui!important;min-height:43px!important;padding:10px 12px!important;cursor:pointer;border-radius:15px!important;border:1px solid #ebccc1!important;color:#81324b!important;background:#fff8ee!important;width:auto!important;margin:0!important}\n.sweet31 .sweet-nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.sweet31 .sweet-nav button{font-size:13px!important;padding:8px 10px!important}\n.sweet31 .sweet-nav button[aria-pressed=true],.sweet31 .sweet-action{color:#fff!important;background:#913653!important;border:none!important}\n.sweet31 .sweet-item,.sweet31 .sweet-admin-row,.sweet31 .sweet-unit{display:flex!important;width:100%!important;gap:9px;align-items:center;justify-content:space-between;text-align:left;background:white!important;padding:11px!important;border:1px solid #f1d6ce!important;border-radius:18px!important;margin:8px 0!important;scroll-margin:112px 0 100px}\n.sweet31 .sweet-item div,.sweet31 .sweet-unit span{flex:1;min-width:0;overflow-wrap:anywhere}.sweet31 .sweet-item button,.sweet31 .sweet-admin-row span{flex:none}\n.sweet31 img,.sweet31 .sweet-icon{width:47px!important;height:47px!important;flex:none;object-fit:cover;border-radius:15px;display:grid;place-items:center;font-size:23px;background:#ffefd9}\n.sweet31 b,.sweet31 strong,.sweet31 small{display:block;color:#522b33!important;line-height:1.4!important}.sweet31 small{font-size:13px!important;font-weight:400!important}.sweet31 b{color:#94374a!important}\n.sweet31 label{display:block!important;margin:12px 0!important;font-size:15px!important;font-weight:650!important}.sweet31 select,.sweet31 input:not([type=checkbox]){width:100%!important;padding:12px!important;border-radius:14px!important;background:white!important;font-size:16px!important;border:1px solid #e0c1ba!important;margin-top:5px!important;color:#39272b!important}\n.sweet31 details{margin:15px 0}.sweet31 summary{list-style:revert!important}.sweet31 .sweet-foot{background:#fff6ee;padding:5px 0 10px;position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3}\n.sweet31 .sweet-foot button,.sweet31 form .sweet-action{width:100%!important;min-height:48px!important}.sweet31 [role=alert]:empty{display:none}.sweet31 .sweet-delete{margin-top:16px!important}.sweet31 [role=status]{color:#136041;font-weight:bold}\n\n";document.head.append(style);
+const initial={revision:0,products:[]};
+const key='uki-arica-estacion-dulce-v1';
+const groups={products:'Productos',extras:'Extras',salsa:'Salsas',relleno:'Rellenos',topping:'Toppings'};
+const picks=['salsa','relleno','topping'];
+let current=initial;const load=()=>structuredClone(current);
+const money=n=>String.fromCharCode(36)+Number(n).toLocaleString('es-CL');
+const valid=(d)=>{for(const k of Object.keys(groups)){
+ const names=new Set();for(const row of d[k]){
+ let s=row.name.trim().toLowerCase();
+ if(!s||names.has(s)||/[<>*]/.test(s))throw Error('Revisa los nombres en '+groups[k]+'. No pueden quedar vacíos o repetidos.');
+ names.add(s);
+ if('price' in row&&(!Number.isSafeInteger(row.price)||row.price<1||row.price>1000000||!row.group.trim()))throw Error('Revisa el precio y el grupo de '+row.name);
+ }
+ if(picks.includes(k)&&d.products.some(p=>p.active&&p.mode==='build')&&!d[k].some(o=>o.active))throw Error('Deja al menos una opción activa en '+groups[k]);
+}return true};
+function save(d){current=d||initial}
+function price(d,id,choice={},extra={}){
+ const p=d.products.find(x=>x.id===id&&x.active);if(!p)throw Error('Producto no disponible');
+ let value=p.price,parts=[];
+ if(p.mode==='build')for(const k of picks){const option=d[k].find(o=>o.active&&o.id===choice[k]);if(!option)throw Error('Elige '+k);parts.push(k.charAt(0).toUpperCase()+k.slice(1)+': '+option.name)}
+ if(Object.keys(extra).some(key=>!d.extras.some(e=>e.id===key)))throw Error('Extra no válido');
+ for(const x of d.extras){const n=extra[x.id]??0;if(!n&&n===0)continue;
+ if(!x.active||p.mode==='simple'||!Number.isInteger(n)||n<1||n>10)throw Error('Elige de 0 a 10 unidades por extra');
+ value+=n*x.price;parts.push(n+' × '+x.name)}
+ return {name:p.name,price:value,note:parts.join(' · ')}
+}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function button(text,fn,cls){let b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+return {initial,groups,picks,load,save,valid,money,price,el,button}
+})();
+async function mountSweets(root){
+ if(root.dataset.busy||branch()!=='arica'||state.branch!=='arica')return;
+ root.dataset.busy='1';root.textContent='Cargando Estación Dulce…';
+ try{const data=await request(API,'leer-estacion',{},'arica');
+ if(branch()!=='arica'||state.branch!=='arica')return;
+ Estacion.save(data.estacion);root.replaceChildren()
+ }catch(e){root.textContent=e.message;return}finally{delete root.dataset.busy}
+ 
+ const {load,save,groups,el,button,money}=Estacion;
+ const d=load(),tabs=el('div',null,'sweet-nav'),body=el('div'),message=el('p');message.setAttribute('role','status');
+ const shell=el('div',null,'sweet31');shell.append(tabs,message,body);root.append(shell);
+ function page(k){
+ body.replaceChildren();
+ for(const t of tabs.children)t.setAttribute('aria-pressed',String(t.dataset.tab===k));
+ body.append(button('＋ Agregar',()=>edit(k,null),'sweet-action'));
+ for(const x of d[k]){
+ const row=button('',()=>edit(k,x),'sweet-admin-row'),text=el('div');
+ text.append(el('strong',x.name));text.append(el('small',[x.group,x.price?money(x.price):'Incluido',x.active?'':'Pausado'].filter(Boolean).join(' · ')));
+ row.append(text,el('span','Editar ›'));body.append(row)
+ }
+ }
+ function edit(k,x){
+ message.textContent='';body.replaceChildren();
+ const data=x?structuredClone(x):{id:crypto.randomUUID(),active:true,name:'',...(['products','extras'].includes(k)?{price:0,group:k==='products'?'Crepes':'Agregado'}:{}),...(k==='products'?{mode:'extra',description:''}:{})};
+ const form=el('form');const field=(label,key,type='text')=>{
+ const l=el('label',label);const input=el('input');input.type=type;input.required=!['checkbox','file'].includes(type)&&key!=='description';
+ if(type==='checkbox')input.checked=data[key];else input.value=data[key]??'';
+ if(type==='number'){input.min=1;input.max=1000000;input.inputMode='numeric'}else input.maxLength=key==='description'?110:48;
+ input.oninput=()=>{data[key]=type==='checkbox'?input.checked:type==='number'?Number(input.value):input.value.trim()};
+ l.append(input);form.append(l);return input};
+ form.append(button('‹ Volver sin guardar',()=>page(k)));field('Nombre','name');
+ if('price'in data){field('Precio en pesos','price','number');field('Grupo','group')}
+ if(k==='products'){
+ field('Descripción','description');
+ const label=el('label','Personalización'),sel=el('select');for(const [id,name]of [['simple','Sin extras'],['extra','Extras opcionales'],['build','Salsa + relleno + topping y extras']])sel.add(new Option(name,id));sel.value=data.mode;sel.onchange=()=>data.mode=sel.value;label.append(sel);form.append(label);
+ const photo=el('input');photo.type='file';photo.accept='image/jpeg,image/webp,image/png';const lab=el('label','Foto opcional · hasta 180 KB en la prueba');lab.append(photo);form.append(lab);
+ photo.onchange=async()=>{const file=photo.files[0];if(!file)return;if(file.size>184320||!['image/jpeg','image/webp','image/png'].includes(file.type)){photo.value='';alert('Elige una foto JPG, PNG o WebP de hasta 180 KB');return}
+ const r=new FileReader();submit.disabled=true;r.onload=()=>{data.image=r.result;submit.disabled=false};r.onerror=()=>{submit.disabled=false;alert('No se pudo cargar la foto')};r.readAsDataURL(file)};
+ if(data.image)form.append(button('Quitar foto cargada',e=>{delete data.image;e.currentTarget.remove()}));
+ }
+ field('Disponible','active','checkbox');
+ const submit=el('button','Guardar cambios','sweet-action');submit.type='submit';form.append(submit);
+ const commit=async remove=>{
+ let copy=structuredClone(d);
+ if(remove)copy[k]=copy[k].filter(v=>v.id!==data.id);else if(x)copy[k][d[k].indexOf(x)]=data;else copy[k].push(data);
+ try{if(branch()!=='arica'||state.branch!=='arica'||submit.disabled)return;Estacion.valid(copy);submit.disabled=true;
+ const saved=await request(API,'guardar-estacion',{estacion:copy},'arica');copy=saved.estacion;save(copy);Object.assign(d,copy);page(k);message.textContent=remove?'Eliminado de Estación Dulce.':'Guardado en Estación Dulce · Regimiento';message.scrollIntoView({block:'nearest'})}catch(err){submit.disabled=false;alert(err.message)}
+ };
+ form.onsubmit=e=>{e.preventDefault();commit(false)};
+ if(x)form.append(button('Eliminar de Estación Dulce',()=>{if(confirm('¿Eliminar '+x.name+' de Estación Dulce?'))commit(true)},'sweet-delete'));
+ body.append(form);form.scrollIntoView({block:'nearest'})}
+ for(const [k,name]of Object.entries(groups)){const b=button(name,()=>page(k));b.dataset.tab=k;tabs.append(b)}
+ page('products')
+}
 function organizarCarta(){
  const root=$('ukiPreciosPanel');if(!root||$('ukiCartaOrdenNav'))return;
  const nav=document.createElement('div');nav.id='ukiCartaOrdenNav';
@@ -1272,6 +1361,7 @@ function organizarCarta(){
   ['ingredientes','🌿 Ingredientes','#edf6ed','#448355'],
   ['promociones','🎁 Promociones','#fff2ed','#b15a3a']
  ];
+ choices.push(['dulce','🍓 Estación Dulce','#fff1f5','#ad4765']);
  for(const [key,title,bg,border] of choices){
   const btn=document.createElement('button');btn.type='button';btn.dataset.ukiCartaArea=key;
   btn.className='sm';btn.textContent=title;
@@ -1346,7 +1436,9 @@ function organizarCarta(){
  frameHost.style.cssText='border:1px solid #ead9cc;border-radius:14px;padding:8px;margin:10px 0;background:#fff';
  const visibility=document.createElement('style');visibility.textContent='#ukiCartaRomoTab[hidden],#ukiRomoCartaHost[hidden]{display:none!important}';
  root.append(visibility,nav,areas.productos,areas.categorias,areas.ingredientes,areas.promociones,frameHost);
+ if(areas.dulce){root.append(areas.dulce);areas.dulce.hidden=true;}
  const choose=key=>{
+ if(key==='dulce'&&(branch()!=='arica'||state.branch!=='arica'))return;if(key==='dulce'&&!areas.dulce.querySelector('.sweet31'))mountSweets(areas.dulce);
   if(!puedeElegirAreaCarta(key,areas))return;
   const regreso=state.cartaArea==='romo'&&key!=='romo'&&estaEnSerenaCarta();
   state.cartaArea=key;

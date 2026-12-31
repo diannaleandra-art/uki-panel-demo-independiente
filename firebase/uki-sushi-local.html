@@ -2144,6 +2144,21 @@ function extraerMensajeCartaUki(t){
   const lineasCocina=cocina?cocina[1].split(/\r?\n/).map(v=>v.trim()).filter(Boolean):[];
   const simple=lineasCocina.length===1?lineasCocina[0].replace(/^\d+\s*[×x]\s*/i,"").slice(0,90):"Productos de carta digital (ver detalle)";
   const items=[{nombre:simple||"Pedido desde carta digital",cant:1,precio:productos||0,det:lineasCocina.length>1?lineasCocina.join(" · ").slice(0,1500):""}];
+  if(/Regimiento|Arica/i.test(sucursal)&&lineasCocina.some(x=>x.includes(' × Estación Dulce · '))){
+   const sweets=[],rest=[];
+   for(let j=0;j<lineasCocina.length;j++){
+    const m=/^\*− (\d{1,2}) × Estación Dulce · (.{2,70}) · \$(\d{1,7}) c\/u\*$/.exec(lineasCocina[j]);
+    if(!m){rest.push(lineasCocina[j]);continue}
+    const det=lineasCocina[j+1]?.startsWith('Nota: ')?lineasCocina[++j].slice(6):'';
+    sweets.push({nombre:'Estación Dulce · '+m[2],cant:Number(m[1]),precio:Number(m[3]),det});
+   }
+   const saldo=productos-sweets.reduce((n,x)=>n+x.cant*x.precio,0);
+   if(sweets.length&&sweets.every(x=>x.cant>0&&x.cant<=20&&x.precio>0)&&
+     ((saldo===0&&!rest.length)||(saldo>0&&rest.length&&rest.join(' · ').length<=1500))){
+    if(saldo)sweets.unshift({nombre:'Otros productos de carta',cant:1,precio:saldo,det:rest.join(' · ')});
+    items.splice(0,items.length,...sweets);
+   }
+  }
   return {codigoCarta,codigoCliente,sucursal,cliente,telefono,pago,productos,delivery,total,modalidad,lineasCocina,items};
 }
 function leerTextoD(){
@@ -4011,6 +4026,26 @@ function ukiDocumentosPedidoUI(p){
  return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><p class="muted">'+codigos.join(' · ')+'</p><div class="uki-documentos-lista">'+(p.pase?.receptor?'':cuenta)+cocina+ukiRepartidorAccion(p)+'</div></section>';
 }
 
+function ukiDatosTransferenciaWhatsApp(p){
+ if(!p||p.estado!=='Pendiente'||p.pagado||p.pase?.receptor||p.pase?.abono||p.nav24CobrosV1?.length||
+    p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||p.transferenciaManualQA||p.transferenciaConfirmada||
+    p.mpReference||p.mpIngresoPendienteV1||p.mpAceptacionPendienteV1||p.mercadoPago||p.medio==='Mercado Pago'||
+    p.ajusteCobroPendiente||p.regaloCuentaPendienteV1||p.recepcionCambioMedioV1?.fase==='pendiente')return '';
+ if(ukiErrorDistribucionPago(p,p.subtotal,p.envio||0))return '';
+ let monto=ukiPagoTransferenciaMonto(p)+(p.medioPropina==='Transferencia'?Number(p.propina||0):0);
+ if(!Number.isSafeInteger(monto)||monto<=0||!Number.isSafeInteger(p.total)||monto>p.total)return '';
+ const reserva=ukiReservaVista(p);
+ if(reserva?.forma==='half'){
+  if(monto!==p.total)return '';
+  monto=Math.ceil(p.total/2);
+ }
+ const banks={
+ uki:'Uki Sushi\nRUT: 77.836.056-K\nBanco Santander · Cuenta corriente\nN.º 000094078580\nCorreo: Ukisucursales@gmail.com',
+ romo:'Romo Sushi La Serena\nRUT: 17.626.607-4\nBanco Santander · Cuenta corriente\nN.º 000075941471\nCorreo: Pato.romo.c@gmail.com'
+};
+
+ return '\n\n💳 '+(reserva?.forma==='half'?'Abono a transferir':'Monto a transferir')+': *'+fmt(monto)+'*\n🏦 *Datos para transferir*\n'+banks[ukiMarcaPedidoRomo(p)?'romo':'uki']+'\n\nEnvíanos el comprobante por este WhatsApp. Si ya transferiste, no repitas el pago.';
+}
 function ukiWhatsAppCuenta(id){
  const p=(S.pedidos||[]).find(x=>x.id===id&&x.suc===S.suc);
  if(!p){aviso("No se encontró la cuenta en esta sucursal.");return;}
@@ -4019,7 +4054,7 @@ function ukiWhatsAppCuenta(id){
  // Abre WhatsApp con el texto listo: el trabajador elige destinatario y confirma el envío.
  // NO envía mensajes automáticamente ni altera el pedido.
  const a=document.createElement("a");
- a.href="https://wa.me/?text="+encodeURIComponent(texto);
+ a.href="https://wa.me/?text="+encodeURIComponent(texto+ukiDatosTransferenciaWhatsApp(p));
  a.target="_blank";
  a.rel="noopener noreferrer";
  document.body.appendChild(a);
@@ -9879,7 +9914,7 @@ try { cargarDesdeLocalStorage(); render(); } catch(e) {
 <script src="./uki-inventario-admin-embebido.js?v=20261216-regalos-inventario-v1" defer></script>
 <script src="./uki-disponibilidad-admin.js" defer></script>
 <script src="./uki-config-editor-v1.js?v=20261219-fotos-categorias-v43" defer></script>
-<script src="./uki-carta-precios-admin.js?v=20261218-carta-final" defer></script>
+<script src="./uki-carta-precios-admin.js?v=estacion-revision-2" defer></script>
 <script src="./uki-armado-ingredientes-admin.js?v=20261215-adicionales-v3" defer></script>
 <script src="./uki-inventario-exportar.js" defer></script>
 <script src="./uki-inventario-historial-admin.js?v=20261127-agenda-recepcion-v1" defer></script>

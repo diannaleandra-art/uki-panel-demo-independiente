@@ -350,15 +350,21 @@ module.exports=async function(req,res){
    const nuevos=promocionesHabilitadas();
    const payload=await listarConMetadatos(sql,branch,true);
    const items=payload.items.filter(i=>nuevos||!i.custom||i.available);
-   return res.status(200).json({ok:true,branch,items,promocionesHabilitadas:nuevos,
+   return res.status(200).json({ok:true,branch,items,...(branch==="arica"&&(process.env.UKI_ESTACION??(process.env.VERCEL_ENV==="production"?"true":"false"))==="true"?{estacion:await require("../lib/estacion.cjs").read(sql).catch(()=>null)}:{}),promocionesHabilitadas:nuevos,
     categorias:payload.categorias,categoriasDescuentosHabilitados:payload.categoriasDescuentosHabilitados,adicionalesHabilitados:await adicionalesListos(sql)});
   }
   if(origin!=='https://diannaleandra-art.github.io'&&!(qa(process.env)&&origin===QA_PANEL)&&!qaOrigin(origin))
    return fail(res,403,'Solo administración');
   if(String(req.headers?.['content-type']||'').split(';')[0]!=='application/json')return fail(res,415,'Se requiere JSON');
-  if(!req.body||JSON.stringify(req.body).length>1800)return fail(res,400,'Solicitud inválida');
+  if(!req.body||JSON.stringify(req.body).length>(req.body.action==='guardar-estacion'?3200000:1800))return fail(res,400,'Solicitud inválida');
   const user=await authorized(req).catch(()=>null);if(!user)return fail(res,403,'Solo administración Google autorizada');
   const action=String(req.body.action||'');
+  if(action==='guardar-estacion'||action==='leer-estacion'){
+   if(branch!=='arica'||(process.env.UKI_ESTACION??(process.env.VERCEL_ENV==="production"?"true":"false"))!=="true")return fail(res,403,'Estación no disponible');
+   const m=require('../lib/estacion.cjs');
+   try{const estacion=action==='leer-estacion'?await m.read(sql):await m.save(sql,req.body.estacion);
+   return res.status(200).json({ok:true,branch,estacion})}catch{return fail(res,409,'Revisa el catálogo y recarga antes de guardar.')}
+  }
   if(action==='listar'){
    const payload=await listarConMetadatos(sql,branch,false);
    return res.status(200).json({ok:true,branch,...payload,promocionesHabilitadas:promocionesHabilitadas(),adicionalesHabilitados:await adicionalesListos(sql)});
