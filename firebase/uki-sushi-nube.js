@@ -150,7 +150,8 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    const {revision,manifest}=validarManifest(snap.exists()?snap.data():null,branch);
    return {sucursal,revision,generacion:manifest?.generacion??null};
  }
- async function guardar({sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null,mpAntesCommit=null,mpBaseConfirmada=null}){
+ const faseDoble=Symbol("doble");
+ async function guardar({[faseDoble]:doble,sucursal,password,revisionEsperada,estado,identificarIntento,preparacionMpMs=0,mpVigente=null,mpAntesCommit=null,mpBaseConfirmada=null}){
    const uid=verificarSesion(),branch=nombreRama(sucursal);
    if(!Number.isSafeInteger(revisionEsperada)||revisionEsperada<0)
      fail("REVISION","Revisión local incorrecta");
@@ -279,6 +280,7 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
    comprobarMP();
    if(verificarSesion()!==uid)fail("LOGIN","La sesión cambió durante el guardado.");
    try{
+     if(doble===true)return {branch,uid,revisionEsperada,manifest:{branch,schemaVersion:2,rev:revisionEsperada+1,generacion,salt,totalBloques:encrypted.length,actualizadoPor:uid}};
      const committed=await api.runTransaction(db,async t=>{
        comprobarMP();
        const live=await t.get(refManifiesto(branch));
@@ -311,6 +313,33 @@ export function crearSnapshotsUki({db,auth,api,blocks,codec,controlGuardado=null
      fail("PENDIENTE","No se pudo confirmar la publicación de la revisión en Firebase. Comprueba el estado remoto antes de reintentar.");
    }
  }
- return Object.freeze({cargar,guardar,inspeccionar});
+ async function sincronizarPar({clave,modificar,vigente}){
+   const uid=verificarSesion(),locales=Object.keys(RAMAS);
+   function comprobar(){
+    if(verificarSesion()!==uid||vigente()!==true)fail("CONFLICTO","Revisa la sesión antes de continuar");
+   }
+   comprobar();
+   const lecturas=await Promise.all(locales.map(s=>cargar(s,clave(s))));
+   comprobar();
+   if(lecturas.some(x=>!x.estado||!x.revision))fail("SUCURSAL","Falta una sucursal");
+   const estados=lecturas.map(x=>structuredClone(x.estado));
+   const resultado=modificar(estados,lecturas.map(x=>x.revision));
+   if(resultado?.repetido)return resultado;
+   if(resultado?.confirmar!==true)fail("PENDIENTE","Operación no confirmada");
+   const preparados=await Promise.all(locales.map((s,i)=>guardar({[faseDoble]:true,sucursal:s,estado:estados[i],revisionEsperada:lecturas[i].revision,password:clave(s)})));
+   comprobar();
+   await api.runTransaction(db,async t=>{
+    const docs=await Promise.all(preparados.map(x=>t.get(refManifiesto(x.branch))));
+    comprobar();
+    preparados.forEach((x,i)=>{
+     const d=docs[i];
+     if(x.uid!==uid||!d.exists()||validarManifest(d.data(),x.branch).revision!==x.revisionEsperada)
+      fail("CONFLICTO","Otro equipo guardó primero. Vuelve a revisar el pedido.");
+    });
+    preparados.forEach(x=>t.set(refManifiesto(x.branch),x.manifest));
+   });
+   return resultado;
+ }
+ return Object.freeze({cargar,guardar,inspeccionar,sincronizarPar});
 }
 

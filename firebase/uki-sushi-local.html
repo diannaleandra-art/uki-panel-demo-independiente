@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.80</title>
+<title>Uki Sushi · Panel de locales v8.16.81</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -501,7 +501,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.80 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.81 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1263,7 +1263,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.80';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.81';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -3815,7 +3815,8 @@ function ukiVCorreccionesPedidoCierre(c){
   row("Antes",fmt(a.antes?.total))+row("Después",fmt(a.despues?.total))+
   '</div>').join("")+'</details>';
 }
-function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return;if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso('Termina el cambio de medio desde Recepción antes de editar o cobrar este pedido.');if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Reserva con abono: confirma o concilia desde Recepción. No marques el total otra vez."); if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
+function editarPedido(id){{const v=S.pedidos.find(x=>x.suc===S.suc&&x.id===Number(id));if(v?.pase&&(v.pagado||!v.pase.receptor||v.pase.fase==='Nuevo'))return aviso('Usa el estado del pedido vinculado. Los cobros confirmados quedan protegidos.')}
+const p=S.pedidos.find(x=>x.id===id); if(!p)return;if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso('Termina el cambio de medio desde Recepción antes de editar o cobrar este pedido.');if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Reserva con abono: confirma o concilia desde Recepción. No marques el total otra vez."); if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
 mixtoProductos:Array.isArray(p.pagosProductos)&&p.pagosProductos.length>0,
 mixtoEnvio:Array.isArray(p.pagosEnvio)&&p.pagosEnvio.length>0,
 pagosProductos:(p.pagosProductos||[]).map(x=>({...x})),
@@ -3900,7 +3901,25 @@ function ukiAgregarACuenta(id){
  modoNuevo="manual";
  editarPedido(id);
 }
+function ukiFormatoPase(p,texto,tipo){
+  if(texto&&p.pase?.receptor){
+   const origen=p.pase.origen==='Uki La Serena'?'ROMO BALMACEDA':'UKI REGIMIENTO'
+   const marca=p.pase.origen==='Uki La Serena'?'ROMO REGIMIENTO':'UKI · PREPARA BALMACEDA'
+   if(tipo==='cliente'){
+    const romo=p.pase.origen==='Uki La Serena'
+    texto=texto.replace(/^(UKI SUSHI|ROMO’S SUSHI) · DETALLE DE CUENTA/m,(romo?'ROMO’S SUSHI':'UKI SUSHI')+' · DETALLE DE CUENTA').replace(/^(Uki Regimiento Arica|Romo’s Sushi La Serena)$/m,marca)
+   }
+   texto=texto.replace(/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?Z$/m,v=>new Date(v).toLocaleString('es-CL',{timeZone:'America/Santiago',dateStyle:'short',timeStyle:'short'}))
+   texto=texto.replace(/en Uki La Serena:/g,'en Romo Balmaceda:').replace(/^LOCAL: [^\n]+/m,'LOCAL: '+marca)
+   texto+='\nOrigen: '+origen+' · #'+Number(p.pase.turnoOtro||p.pase.otro)+'\n'+(p.pagado?'PAGADO · NO COBRAR':'POR COBRAR')
+  }
+ return texto
+}
 function ukiDetalleCuentaTexto(p){
+ if(p?.pase&&(!p.pase.receptor||p.pase.fase==='Nuevo'))return ''
+ return ukiFormatoPase(p,ukiDetalleCuentaTextoBase(p),'cliente')
+}
+function ukiDetalleCuentaTextoBase(p){
  if(!p||p.suc!==S.suc)return "";
  const bruto=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
  const descuento=ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
@@ -4149,6 +4168,7 @@ async function ukiMpConfirmarRespaldo(p,verificar,mensaje){
 }
 // WhatsApp solo abre un borrador: el empleado confirma el envío real del timbre.
 function ukiPedidoDaTimbre(p){
+ if(p?.pase)return !p.pase.receptor&&p.pagado&&p.estado!=="Cancelado"&&!p.esPremio&&!!p.cliente;
  return !!p&&p.suc===S.suc&&p.pagado&&p.estado!=="Cancelado"&&!p.esPremio&&
   !p.productosPagadosOtroLocal&&!!String(p.cliente||"").trim();
 }
@@ -4352,6 +4372,10 @@ function ukiComandaIdentificacion(p){
  return [...(ref?['Identificar pedido: '+ref]:[]),...codigos.filter(l=>l!==principal)];
 }
 function ukiTextoComandaCocina(p){
+ if(p?.pase&&(!p.pase.receptor||p.pase.fase==='Nuevo'))return ''
+ return ukiFormatoPase(p,ukiTextoComandaCocinaBase(p),'cocina')
+}
+function ukiTextoComandaCocinaBase(p){
  if(ukiMpEsperaAceptacion(p)||p?.mpIngresoPendienteV1===true&&p.pagado!==true)return '';
  const items=(p.productos||[]).filter(x=>x&&x.nombre);
  const original=extraerMensajeCartaUki(String(p.textoOriginal||''));
@@ -4641,7 +4665,8 @@ function ukiGuardarRegaloCuentaV1(event,id){
   sinPago:form.has('sinPago'),manualSinPromos:form.has('sinPromos'),tieneOtroBeneficio:form.has('otro')});
  return false;
 }
-function togglePagado(id){
+function togglePagado(id){{const v=S.pedidos.find(x=>x.suc===S.suc&&x.id===Number(id));if(v?.pase&&(v.pagado||!v.pase.receptor||v.pase.fase==='Nuevo'))return aviso('Usa el estado del pedido vinculado. Los cobros confirmados quedan protegidos.')}
+
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(!p||p.esPremio||p.estado==="Cancelado")return;
@@ -4722,7 +4747,8 @@ function ukiPlanCancelarCobro(p,tipo){
   return {ok:false,error:"Si todavía falta devolver dinero, no canceles hasta haberlo devuelto."};
  return {ok:false,error:"Selecciona si nunca se recibió dinero o si ya fue devuelto."};
 }
-async function cancelarPedido(id){
+async function cancelarPedido(id){{const v=S.pedidos.find(x=>x.suc===S.suc&&x.id===Number(id));if(v?.pase&&(true))return aviso('Usa el estado del pedido vinculado. Los cobros confirmados quedan protegidos.')}
+
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p){aviso("Pedido no encontrado en esta sucursal.");return;}
  if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso("Termina el cambio de medio desde Recepción antes de cancelar.");
@@ -5621,6 +5647,22 @@ function ukiVentasMarcaCierreUI(d,{guardado=false,rectificado=false,cierre=null,
   '<p class="muted">Montos cobrados en esta caja, con delivery. Los cobros de otros locales y las propinas no se incluyen.'+
   (rectificado?' Este desglose corresponde al cierre original, antes de los ajustes posteriores.':'')+'</p></div>';
 }
+function resumenTraspasos(pag){
+ let vendidoAqui=0,cobradoAqui=0;
+ for(const p of pag){
+  if(!p.pase)continue;
+  for(const x of p.pase.cobros){
+   if(p.pase.receptor&&x.local===p.suc)cobradoAqui+=x.monto;
+   if(!p.pase.receptor&&x.local!==p.suc)vendidoAqui+=x.monto;
+  }
+ }
+ return {vendidoAqui,cobradoAqui,ajuste:vendidoAqui-cobradoAqui}
+}
+function resumenTraspasosUI(t){
+ const x=t.traspasos;
+ if(!x||!(x.vendidoAqui||x.cobradoAqui))return '';
+ return '<section class="card"><h2>Pedidos entre locales</h2>'+row('Cobros de esta caja',fmt(t.totalMedios))+row('Cobros por el otro local',fmt(x.cobradoAqui))+row('Ventas propias cobradas fuera',fmt(x.vendidoAqui))+row('Ventas propias',fmt(t.ventaComercial))+'</section>'
+}
 function totales(){
   const caja=cajaDelDia(),pedidos=delSucHoy(S.pedidos);
   const pag=pedidos.filter(p=>p.pagado&&p.estado!=="Cancelado"&&!p.esPremio);
@@ -5661,7 +5703,7 @@ function totales(){
   const productosPagadosOtroLocal=pag.reduce((n,p)=>n+ukiMontoProductosOtroLocal(p,Math.max(0,Number(p.subtotal)||0)),0);
   // Deliverys para el repartidor: no dependen de quién cobró el pedido.
   // No incluir pedidos cancelados ni premios, aunque no se hayan marcado pagados.
-  const dels=delSuc(S.pedidos).filter(x=>x.modalidad==="Delivery"&&x.estado!=="Cancelado"&&!x.esPremio&&
+  const dels=delSuc(S.pedidos).filter(x=>(!x.pase||x.pase.receptor)&&x.modalidad==="Delivery"&&x.estado!=="Cancelado"&&!x.esPremio&&
    (ukiNav24Meta(x)?.general?x.estado==="Entregado"&&Number.isFinite(Date.parse(x.entregadoEn))&&Date.parse(x.entregadoEn)>corteDelDiaMs():esDelPeriodo(x)));
   const enviosManuales=dms.reduce((a,d)=>a+(Number(d.monto)||0),0);
   const enviosCobradosUki=pag.filter(x=>!nav24Cobros||!x.nav24CobrosV1).reduce((a,x)=>x.modalidad!=="Delivery"?a:
@@ -5680,6 +5722,7 @@ function totales(){
   const pagoRepartidor=ukiPagoDeliveryDesglose(caja);
   const pagoDelivery=pagoRepartidor.total;
   return {
+    traspasos:resumenTraspasos(pag),ventaComercial:totalMedios+resumenTraspasos(pag).ajuste,
     medios,totalMedios,ventasPorMarca,...(nav24Cobros?{nav24Cobros}:{}),correccionesPendientes:correccionesPendientes.length,saldoDiferenciasPendientes,
     ventaCorregida:totalMedios-saldoDiferenciasPendientes,
     productosPagadosOtroLocal,nDeliv,envios,enviosPedidos,enviosManuales,enviosCobradosUki,enviosCobradosOtroLocal,base:caja.base,pagoDelivery,
@@ -5690,8 +5733,8 @@ function totales(){
     propinas:propinas.reduce((a,x)=>a+(Number(x.monto)||0),0),propinasEfectivo,
     efectivoCaja:(medios.Efectivo||0)-gastosEf-retirosTotal-pagoRepartidor.efectivo,
     final:totalMedios-pagoDelivery-gastosTotal,
-    n:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.esPremio).length,
-    dels,cancelados:pedidos.filter(x=>x.estado==="Cancelado").length,pagadosN:pag.length,
+    n:pedidos.filter(x=>!x.pase?.receptor&&x.estado!=="Cancelado"&&!x.esPremio).length,
+    dels,cancelados:pedidos.filter(x=>x.estado==="Cancelado").length,pagadosN:pag.filter(p=>!p.pase?.receptor).length,
     pendientesN:pedidos.filter(x=>x.estado!=="Cancelado"&&!x.pagado&&!x.esPremio).length,
     delsConManuales:dels.map(x=>({id:x.id,cliente:x.cliente,envio:ukiDeliveryParaRepartidor(x),medio:x.medioEnvio||x.medio,
       folio:ukiReferenciaConCarta(x),marcaCarta:x.marcaCarta||'uki',repartidor:x.operacionCocinaDeliveryV1?.repartidor||''}))
@@ -5919,6 +5962,7 @@ function ukiStatsGruposRegistrados(p,items,digital){
  return matches?groups:null;
 }
 function ukiStatsVentas(pedidos){
+ pedidos=pedidos.filter(p=>!p.pase?.receptor);
  const out={pedidos:0,piezas:0,rolls:0,rollsIdentificados:0,lineasSinPiezas:0,lineasRollsSinConfirmar:0,pedidosSinDetalle:0,porProducto:[],porProteina:[]},prod=new Map(),proteins=new Map();
  const nombresProteina={'pollo':'Pollo','kanicama':'Kanicama','cerdo':'Cerdo','camaron':'Camarón','carne':'Carne','salmon':'Salmón','pulpo':'Pulpo','berenjena crispy':'Berenjena crispy','vegetariano · sin proteina animal':'Vegetariano'};
  const add=(nombre,cant,piezas,rolls,rollRows=[])=>{
@@ -6183,7 +6227,7 @@ function vCajaResumen(){
   const selector=!ukiRomoCajaUnicaActiva&&S.suc==='Uki La Serena'?`<section class="card${movimientoMarca==='romo'?' uki-movimientos-romo':''}"><div class="sub-tabs" role="group" aria-label="Marca del resumen">${[['uki','Uki La Serena'],['romo','Romo’s Sushi']].map(([m,l])=>`<button type="button" class="${movimientoMarca===m?'selected':''}" aria-pressed="${movimientoMarca===m}" onclick="ukiElegirMarcaMovimientos('${m}')">${l}</button>`).join('')}</div></section>`:'';
   if(S.suc==='Uki La Serena'&&movimientoMarca==='romo')return selector+ukiRomoResumenTurnoVista();
   const t=totales(), caja=cajaDelDia();
-  return selector+`<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
+  return selector+resumenTraspasosUI(t)+`<section class="kpis"><div class="kpi"><span>Venta corregida</span><strong>${fmt(t.ventaCorregida)}</strong></div><div class="kpi"><span>Sin delivery</span><strong>${fmt(t.ventaSinDelivery)}</strong></div><div class="kpi"><span>Gastos</span><strong>${fmt(t.gastosTotal)}</strong></div><div class="kpi"><span>Efectivo que queda</span><strong>${fmt(t.efectivoCaja)}</strong></div></section>
     <div class="card"><h2>Resumen de hoy</h2>${row('Pedidos pagados',t.pagadosN)}${row('Deliverys registrados para el repartidor',fmt(t.envios))}${t.enviosManuales?row('Deliverys manuales (no son ingreso)',fmt(t.enviosManuales)):''}${row('Delivery cobrado en Uki',fmt(t.enviosCobradosUki))}${t.propinasEfectivo?row('Propinas en efectivo (aparte)',fmt(t.propinasEfectivo)):''}${row('Pago a repartidor de hoy',fmt(t.pagoDeliveryDia))}${t.pagoDeliveryAnterior?row('Abono a saldos anteriores',fmt(t.pagoDeliveryAnterior)):''}${row('Total pagado a repartidor',fmt(t.pagoDelivery))}${row('Total final',fmt(t.final),'final')}</div>
      ${t.nav24Cobros?'<div class="card"><h2>Reservas · cobros de este turno</h2>'+ukiNav24ResumenCobros(t.nav24Cobros)+'</div>':""}
      ${ukiCobrosExternosTurno(t)}
@@ -6393,7 +6437,7 @@ function vCierre(){
     dif===null?"Ingresa un monto válido, sin decimales":dif===0?"✅ Caja exacta":
     dif>0?"Sobrante: "+fmt(dif):"Faltante: "+fmt(-dif);
   const pendientesText=pendientes.map(p=>"#"+esc(p.codigoCarta||p.id)+" · "+esc(p.cliente||"Sin nombre")+" · "+fmt(p.total)).join("; ");
-  return `<div class="card"><h2>${S.suc==='Uki La Serena'?'Cierre · Uki La Serena':'Venta del día'}</h2>${row("Pedidos del día",t.n)}${row("Pedidos pagados",t.pagadosN)}${row("Efectivo",fmt(t.medios.Efectivo))}${row("Transferencia",fmt(t.medios.Transferencia))}${window.UKI_MP_NATIVE_QA_ENABLED===true?row("Mercado Pago",fmt(t.medios["Mercado Pago"]||0)):""}${t.nav24Cobros?ukiNav24ResumenCobros(t.nav24Cobros):""}${row("Débito",fmt(t.medios.Débito))}${row("Edenred",fmt(t.medios.Edenred))}${row("Otros",fmt(t.medios.Otros))}${row("Uber Eats",fmt(t.medios["Uber Eats"]))}${row("PedidosYa",fmt(t.medios.PedidosYa))}${row("Rappi",fmt(t.medios.Rappi))}${row("Venta total con delivery",fmt(t.totalMedios),"sub")}${row("Venta sin delivery",fmt(t.ventaSinDelivery))}${ukiVentasMarcaCierreUI(t.ventasPorMarca,{medios:t.medios,venta:t.totalMedios})}</div>
+  return resumenTraspasosUI(t)+`<div class="card"><h2>${S.suc==='Uki La Serena'?'Cierre · Uki La Serena':'Venta del día'}</h2>${row("Pedidos del día",t.n)}${row("Pedidos pagados",t.pagadosN)}${row("Efectivo",fmt(t.medios.Efectivo))}${row("Transferencia",fmt(t.medios.Transferencia))}${window.UKI_MP_NATIVE_QA_ENABLED===true?row("Mercado Pago",fmt(t.medios["Mercado Pago"]||0)):""}${t.nav24Cobros?ukiNav24ResumenCobros(t.nav24Cobros):""}${row("Débito",fmt(t.medios.Débito))}${row("Edenred",fmt(t.medios.Edenred))}${row("Otros",fmt(t.medios.Otros))}${row("Uber Eats",fmt(t.medios["Uber Eats"]))}${row("PedidosYa",fmt(t.medios.PedidosYa))}${row("Rappi",fmt(t.medios.Rappi))}${row("Venta total con delivery",fmt(t.totalMedios),"sub")}${row("Venta sin delivery",fmt(t.ventaSinDelivery))}${ukiVentasMarcaCierreUI(t.ventasPorMarca,{medios:t.medios,venta:t.totalMedios})}</div>
   ${ukiCobrosExternosTurno(t)}
   ${ukiAuditoriaPagosUI()}
   ${ukiAuditoriaTimbresUI()}
@@ -6916,7 +6960,8 @@ async function ukiEntregarPedidoMP(p,confirmar,vigente){
    p.timbreEnviadoEn?'✓ Pedido entregado. Pago y timbre conservados.':'✓ Pedido entregado. Pago conservado; revisa el estado del timbre.');
  }finally{ukiMpOperacionesEnCurso.delete(clave)}
 }
-async function ukiMarcarPedidoEntregado(id){
+async function ukiMarcarPedidoEntregado(id){{const v=S.pedidos.find(x=>x.suc===S.suc&&x.id===Number(id));if(v?.pase&&(true))return aviso('Usa el estado del pedido vinculado. Los cobros confirmados quedan protegidos.')}
+
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso('Termina el cambio de medio desde Recepción antes de confirmar la entrega.');
  if(ukiMpEsperaAceptacion(p))return aviso('Acepta primero el pedido pagado.');
@@ -7584,6 +7629,16 @@ function ukiPruebasRegimientoApartadas(sucursal,pedidos){
  if(ultimo.length===1)apartados.add(ultimo[0]);
  return apartados;
 }
+function accionPase(p){
+ if(p.estado!=='Pendiente'||p.esPremio||!window.traspasarUki)return '';
+ const t=p.pase;
+ if(!t&&(p.esPremio||p.nav24CobrosV1||p.propina||p.reserva||p.regaloCuentaPendienteV1||p.regaloPilotoV1||p.mpAceptacionPendienteV1||p.mpIngresoPendienteV1||p.medio==='Mercado Pago'||p.qrSolicitudes?.length||p.ajusteCobroPendiente||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||p.recepcionCambioMedioV1?.fase||(p.operacionCocinaDeliveryV1&&p.operacionCocinaDeliveryV1.estado!=='nuevo')))return '';
+ if(!t)return S.suc==='Uki La Serena'&&!ukiMarcaPedidoRomo(p)?'':'<button onclick="traspasarUki('+p.id+',&quot;enviar&quot;)">Enviar a '+(S.suc==='Uki La Serena'?'Uki Regimiento':'Romo Balmaceda')+'</button>';
+ const fase={'Nuevo':'Aceptado','Aceptado':'En preparación','En preparación':'Listo','Listo':p.modalidad==='Delivery'?null:'Entregado'}[t.fase];
+ return '<p><b>'+esc(t.fase)+' · '+(t.receptor?'Recibido de ':'Enviado a ')+(S.suc==='Uki La Serena'?'Regimiento':'Romo')+' · #'+Number(t.turnoOtro||t.otro)+'</b></p>'+
+ (p.pagado?'<b>Pagado · '+t.cobros.map(x=>esc(x.medio)+' '+fmt(x.monto)+' · '+esc(x.local)).join(' / ')+'</b>':'<b>Por cobrar</b>')+
+ (t.receptor&&fase?'<button onclick="traspasarUki('+p.id+',&quot;avanzar&quot;,&quot;'+fase+'&quot;)">'+(t.fase==='Nuevo'?'Aceptar pedido':fase)+'</button>':'')
+}
 function vPedidos(){
   if(!S.suc) return vInicio();
   if(!window.ukiCocinaDelivery&&window.ukiCrearCocinaDelivery){
@@ -7808,15 +7863,15 @@ function vPedidos(){
     ${ukiMpIngresoEnVerificacion(p)?'':` ${ukiVCorreccionesPedido(p)}
     ${ukiDiferenciaPedidoUI(p)}
     ${ukiCorreccionesTurnoUI(p)}
-    ${ukiRectificacionDeliveryUI(p)}
+    ${p.pase?"":ukiRectificacionDeliveryUI(p)}
     ${ukiTimbrePedidoUI(p)}
     <details class="inner-details"><summary>⚠️ Registrar error / ver soluciones</summary>
     ${(S.incidencias||[]).filter(x=>x.suc===p.suc && x.pedidoId===p.id).map(x=>renderIncidencia(x,"orden")).join("")}
     <label>Que ocurrio</label><textarea rows="2" id="incProblema${p.id}" placeholder="Ej: falto una salsa"></textarea>
     <label>Solucion (opcional)</label><textarea rows="2" id="incSolucion${p.id}" placeholder="Ej: reposicion enviada"></textarea>
     <button class="sm ok" onclick="anotarIncidencia(${p.id})">Guardar error</button></details>
-    <div class="order-actions">${ukiCuentaAbierta(p)&&esDelPeriodo(p)?`<button class="sm ok" onclick="ukiAgregarACuenta(${p.id})">+ Agregar a cuenta</button>`:""}${p.estado!=="Cancelado"?`<button class="sm ok" onclick="editarPedido(${p.id})">Editar</button><button class="sm" onclick="togglePagado(${p.id})">${p.pagado?'Quitar pagado':'Marcar pagado'}</button>${p.estado==="Pendiente"?`<button class="sm ok" onclick="ukiMarcarPedidoEntregado(${p.id})">✓ Marcar entregado</button>`:""}`:""}${window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true?ukiSeguimientoEnPedidoQA(p):""}${p.esPremio||p.estado==='Cancelado'?`<button class="sm" onclick="copiarComanda(${p.id})">Copiar detalle del pedido</button>`:''}${ukiTiempoPedidoUI(p)}</div>
-    ${p.estado!=="Cancelado"&&!p.esPremio?`<details class="inner-details uki-cancelar-pedido" style="padding:12px;margin-top:12px;border:1px solid #e7c8b3;border-radius:12px"><summary style="cursor:pointer;color:#9b3328;font-weight:750">❌ Cancelar pedido</summary>${ukiFormularioCancelarDisponible(p)?`<div style="margin-top:12px"><label for="motivoCancelacion${p.id}">¿Quién canceló? · Obligatorio</label><select id="motivoCancelacion${p.id}"><option value="">Selecciona una opción</option><option value="cliente">Lo canceló el cliente</option><option value="local">Lo canceló el local</option></select><label for="detalleCancelacion${p.id}">¿Por qué se cancela? · Motivo obligatorio</label><textarea id="detalleCancelacion${p.id}" rows="2" maxlength="300" placeholder="Ej.: El cliente desistió del pedido"></textarea>${ukiCobroPendiente(p)?`<div class="mini-help" style="padding:10px;margin-top:12px;border-left:3px solid var(--accent)"><b>¿Qué pasó con el dinero que figuraba pagado? · ${fmt(Number(ukiCobroPendiente(p).saldo))}</b><p class="muted">El pago anterior puede haberse marcado por error. No significa que haya devolución.</p><select id="cobroCancelacion${p.id}"><option value="">Selecciona qué ocurrió</option><option value="no_recibido">Nunca recibimos ese dinero; se marcó pagado por error</option><option value="devuelto">Sí se cobró, pero YA lo devolvimos al cliente</option><option value="pendiente">Sí se cobró y todavía falta devolverlo</option></select><label for="respCancelacion${p.id}">¿Quién verificó el dinero? · Obligatorio</label><input id="respCancelacion${p.id}" maxlength="80" autocomplete="off" placeholder="Nombre del responsable"><p class="muted">No se puede cancelar si falta devolver dinero. El panel no realiza devoluciones.</p></div>`:""}<p id="ukiErrorCancelar${p.id}" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p><button class="sm" type="button" onclick="cancelarPedido(${p.id})" style="color:#9b3328;border-color:#dcb4a5">Confirmar cancelación del pedido</button><p class="muted">El motivo queda guardado y no crea otro cobro.</p></div>`:`<p class="muted" style="margin-top:10px">${esc(ukiAyudaCancelarPedido(p))}</p>`}</details>`:""}
+    <div class="order-actions">${accionPase(p)}${p.pase?.receptor&&!p.pagado&&p.pase.fase!=='Nuevo'?`<button class="sm" onclick="togglePagado(${p.id})">Marcar pagado</button>`:''}${!p.pase&&ukiCuentaAbierta(p)&&esDelPeriodo(p)?`<button class="sm ok" onclick="ukiAgregarACuenta(${p.id})">+ Agregar a cuenta</button>`:""}${!p.pase&&p.estado!=="Cancelado"?`<button class="sm ok" onclick="editarPedido(${p.id})">Editar</button><button class="sm" onclick="togglePagado(${p.id})">${p.pagado?'Quitar pagado':'Marcar pagado'}</button>${p.estado==="Pendiente"?`<button class="sm ok" onclick="ukiMarcarPedidoEntregado(${p.id})">✓ Marcar entregado</button>`:""}`:""}${window.UKI_SEGUIMIENTO_AUTO_PAGO_QA_ENABLED===true?ukiSeguimientoEnPedidoQA(p):""}${p.esPremio||p.estado==='Cancelado'?`<button class="sm" onclick="copiarComanda(${p.id})">Copiar detalle del pedido</button>`:''}${ukiTiempoPedidoUI(p)}</div>
+    ${!p.pase&&p.estado!=="Cancelado"&&!p.esPremio?`<details class="inner-details uki-cancelar-pedido" style="padding:12px;margin-top:12px;border:1px solid #e7c8b3;border-radius:12px"><summary style="cursor:pointer;color:#9b3328;font-weight:750">❌ Cancelar pedido</summary>${ukiFormularioCancelarDisponible(p)?`<div style="margin-top:12px"><label for="motivoCancelacion${p.id}">¿Quién canceló? · Obligatorio</label><select id="motivoCancelacion${p.id}"><option value="">Selecciona una opción</option><option value="cliente">Lo canceló el cliente</option><option value="local">Lo canceló el local</option></select><label for="detalleCancelacion${p.id}">¿Por qué se cancela? · Motivo obligatorio</label><textarea id="detalleCancelacion${p.id}" rows="2" maxlength="300" placeholder="Ej.: El cliente desistió del pedido"></textarea>${ukiCobroPendiente(p)?`<div class="mini-help" style="padding:10px;margin-top:12px;border-left:3px solid var(--accent)"><b>¿Qué pasó con el dinero que figuraba pagado? · ${fmt(Number(ukiCobroPendiente(p).saldo))}</b><p class="muted">El pago anterior puede haberse marcado por error. No significa que haya devolución.</p><select id="cobroCancelacion${p.id}"><option value="">Selecciona qué ocurrió</option><option value="no_recibido">Nunca recibimos ese dinero; se marcó pagado por error</option><option value="devuelto">Sí se cobró, pero YA lo devolvimos al cliente</option><option value="pendiente">Sí se cobró y todavía falta devolverlo</option></select><label for="respCancelacion${p.id}">¿Quién verificó el dinero? · Obligatorio</label><input id="respCancelacion${p.id}" maxlength="80" autocomplete="off" placeholder="Nombre del responsable"><p class="muted">No se puede cancelar si falta devolver dinero. El panel no realiza devoluciones.</p></div>`:""}<p id="ukiErrorCancelar${p.id}" role="alert" hidden style="padding:10px;border-radius:10px;background:#ffece4;color:#863417;margin:10px 0"></p><button class="sm" type="button" onclick="cancelarPedido(${p.id})" style="color:#9b3328;border-color:#dcb4a5">Confirmar cancelación del pedido</button><p class="muted">El motivo queda guardado y no crea otro cobro.</p></div>`:`<p class="muted" style="margin-top:10px">${esc(ukiAyudaCancelarPedido(p))}</p>`}</details>`:""}
     `} </div></details>`,filtroCategoriaPedidos==="nav24")}
   ${visiblesRemotas.filter(r=>!mostrarPrioridad||r.estado!=='pendiente').map(r=>ukiCartaRemotaFicha(r)).join('')}
   ${romoRechazosVisibles.map(r=>ukiCartaRemotaFicha(r)).join('')}
@@ -8299,6 +8354,12 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       if(!cierreHistorico&&!esDelPeriodo(snapshot)){aviso('Solo puedes editar directamente pedidos de la caja abierta.');return;}
       const autorizacion=ukiValidarResponsableEdicion(D);
       if(!autorizacion)return;
+      if(p.pase){
+       if(!confirmaPago||!p.pase.receptor||p.pase.fase==='Nuevo'||sub!==p.subtotal||envio!==p.envio||total!==p.total||D.productosPagadosOtroLocal||D.envioPagadoOtroLocal||D.cliente!==p.cliente||D.modalidad!==p.modalidad)return aviso('Solo puedes confirmar el pago pendiente.');
+       const cobros=['productos','envio'].flatMap(tipo=>ukiLineasPago(propuesta,tipo,tipo==='productos'?sub:envio).map(l=>({...l,tipo})));
+       if(cobros.some(x=>!['Efectivo','Débito'].includes(x.medio)))return aviso('Falta validar este medio con el panel de origen.');
+       return await window.traspasarUki(p.id,'pagar','',cobros,autorizacion)
+      }
       let correccionHistorica=null;
       if(cierreHistorico){
         if(Array.isArray(p.qrSolicitudes)&&p.qrSolicitudes.length){
@@ -8678,7 +8739,7 @@ async function cerrar(){
     fechaISO:ahora(),fechaMs:fechaCierre,
     repartidorNombre:ukiNombreRepartidorTurno(caja),
     resp,
-    venta:t.totalMedios,
+    venta:t.totalMedios,ventaComercial:t.ventaComercial,traspasos:t.traspasos,
     ventaSinDelivery:t.ventaSinDelivery,
     gastos:t.gastosTotal,
     delivery:t.pagoDelivery,
@@ -9829,7 +9890,7 @@ import {createReceiptGateway} from "./uki-mp-native-gateway.mjs?v=20261224-acept
 import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
 import {crearSubidaBloquesRest} from "./uki-firebase-bloques-rest.mjs?v=8.16.67";
-import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=8.16.67-guardado-rapido";
+import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=pase-811";
 import {verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo,cobroManualRegistradoSinCambioImporte} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20261227-edicion-flexible-v4";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiCobroManualRegistradoSinCambioImporte=cobroManualRegistradoSinCambioImporte;
@@ -9992,6 +10053,44 @@ const auto=crearAutoGuardadoOperativo({
    });
  }
 });
+import {propuesta as proponerPase} from './uki-traspasos.mjs';
+let enviandoPase=false;
+window.traspasarUki=async(id,tipo,a='',pagos=null,responsable='')=>{
+ if(enviandoPase)return;
+ const suc=S.suc,usuario=auth.currentUser?.uid,actual=S.pedidos.find(x=>x.id===id&&x.suc===suc),base=auto.resumen().revision;
+ const activo=()=>!!usuario&&usuario===auth.currentUser?.uid&&suc===S.suc&&auto.resumen().activo&&auto.resumen().revision===base&&window.ukiCancelacionNubeLista?.()===true;
+ if(!activo()||!actual)return aviso('Espera a que el panel confirme el guardado.');
+ if(tipo==='enviar'&&(!accionPase(actual)||!confirm('¿Enviar este pedido a '+(suc==='Uki La Serena'?'Regimiento':'Romo Balmaceda')+'? El otro local se encargará de prepararlo.')))return;
+ const en=(state,fn)=>{const previa=S;try{S=state;return fn()}finally{S=previa}};
+ const lineas=p=>['productos','envio'].flatMap(tipo=>ukiLineasPago(p,tipo,tipo==='productos'?p.subtotal:p.envio||0).map(l=>({...l,tipo})));
+ const e={local:suc,id,tipo,a,operacion:crypto.randomUUID(),uid:actual.pase?.uid,version:actual.pase?.version,pagos,responsable};
+ const r={fecha:()=>new Date().toISOString(),medios:MEDIOS,folio:s=>en(s,ukiTurnoFolioActual),
+ permitir:(s,p)=>s.suc===suc&&p.id===id&&p.total===actual.total&&p.pagado===actual.pagado,
+ valido:(s,p)=>en(s,()=>!ukiCierreConfirmadoPedido(p)&&esDelPeriodo(p)),
+ cobros:lineas,pagoValidado:()=>!!responsable&&tipo==='pagar'&&D.editando===id&&D.pagado===true,
+ timbre:(state,p,fecha)=>en(state,()=>{
+ if(!p.cliente||Object.values(state.clientes).some(c=>c.movimientos?.some(m=>m.tipo==='venta'&&m.pedidoId===p.id)))return;
+ const cli=asegurarCliente(p.cliente,p.codigoCliente,p.telefono);
+ cli.gastado+=p.subtotal;cli.pedidos++;cli.ultimo=new Date(fecha).toLocaleDateString('es-CL',{timeZone:'America/Santiago'});
+ cli.movimientos.push({tipo:'venta',fecha,vence:fechaVencimiento(fecha),pedidoId:p.id})
+ })};
+ enviandoPase=true;
+ try{
+ await cloud.sincronizarPar({clave:()=>claveNube(),vigente:activo,modificar:(estados,revs)=>{
+ if(revs[estados.findIndex(x=>x.suc===suc)]!==base)throw Error('La caja cambió. Actualiza el pedido.');
+ const result=proponerPase(estados,e,r)
+ if(tipo==='avanzar'&&!result.repetido){
+  const destino=estados.find(x=>x.suc===suc).pedidos.find(x=>x.id===id&&x.suc===suc)
+  if(!destino?.pase?.receptor||!['Aceptado','En preparación','Listo','Entregado'].includes(a)||a==='Entregado'&&destino.modalidad==='Delivery')throw Error('Revisa la etapa del pedido.')
+  destino.operacionCocinaDeliveryV1={...destino.operacionCocinaDeliveryV1,modalidad:destino.modalidad,estado:({'Aceptado':'preparando','En preparación':'preparando','Listo':'listo','Entregado':'entregado'})[a],actualizadoEn:r.fecha(),responsable:'Panel'}
+ }
+ return result
+ }});
+ aviso('Guardado en las dos sucursales. Revisa la actualización de Pedidos.');
+ }catch(err){aviso('Comprueba el estado en ambos locales antes de repetir. '+err.message)}
+ finally{enviandoPase=false}
+};
+
 function claveNube(){
  const s=el("ukiCloudPass").value;
  if(s.length<12)throw Error("La clave de nube debe tener al menos 12 caracteres");
