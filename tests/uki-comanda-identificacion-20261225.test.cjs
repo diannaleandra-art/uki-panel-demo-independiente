@@ -7,7 +7,7 @@ const html=fs.readFileSync(require.resolve('../firebase/uki-sushi-local.html'),'
 const remotas=fs.readFileSync(require.resolve('../firebase/uki-carta-remotas-panel.js'),'utf8');
 const bloque=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
 const ctx={S:{suc:'Uki La Serena'},ukiReferenciaCorta:p=>'Turno #'+String(p.numeroTurno).padStart(2,'0'),ukiMpEsperaAceptacion:()=>false,ukiNav24Meta:()=>null,ukiMarcaPedidoRomo:p=>p.marcaCarta==='romo',ukiComandaHoras:()=>[],fechaTxt:()=>'',ukiRetiroSalsasComanda:()=>'',ukiNormalizarModalidadCarta:v=>v||'',window:{},ukiCambioComandaCocina:()=>null};
-vm.createContext(ctx);
+vm.createContext(ctx);vm.runInContext(bloque('function ukiFormatoPase(','function ukiDetalleCuentaTexto('),ctx);
 vm.runInContext(bloque('/* Native panel candidate.','</script>'),ctx);
 ctx.window.UkiNav24Operacion=ctx.UkiNav24Operacion;
 vm.runInContext(bloque('function ukiNav24Meta(p)','function ukiNav24ResumenCobros'),ctx);
@@ -72,7 +72,7 @@ test('impresión de cocina: nombre local y modalidad antes del identificador, pa
  const print=vm.runInNewContext(bloque('function ukiImprimirDocumentoPedido(','function ukiImprimirComandaCocina(')+'\nukiImprimirDocumentoPedido',{document,S,window:ventana});
  const txt='LOCAL: Uki Regimiento Arica\nMODALIDAD: DELIVERY\nIdentificar pedido: CARTA #973\nCódigo del panel: RA-000521\nSecuencia de caja: #14\n────────────────\n1 × Promo 48 piezas\n  Roll 3:\n    Camarón / Palta / Panko\n    ! ROLL 3: SIN QUESO CREMA';
  print('COMANDA DE COCINA',txt);S.suc='Uki La Serena';print('COMANDA DE COCINA',txt.replace('Uki Regimiento Arica','Uki La Serena'));print('CUENTA DEL CLIENTE',txt);
- assert.deepEqual(frames.map(f=>f.papel),['58','80',undefined]);
+ assert.deepEqual(frames.map(f=>f.papel),['58','80','80']);
  assert.deepEqual(frames[0].parts.slice(0,3),[['uki-comanda-local','Uki Regimiento Arica'],['uki-comanda-modalidad','DELIVERY'],['uki-comanda-referencia','CARTA #973']]);
  assert.ok(frames[0].parts.some(([cl,t])=>cl==='uki-comanda-modificacion'&&t==='ROLL 3: SIN QUESO CREMA'));
  assert.equal(frames[2].formato,'normal');

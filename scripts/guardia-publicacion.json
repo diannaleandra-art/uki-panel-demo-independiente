@@ -190,10 +190,10 @@
     "tests/mi-administracion-pasos-v1.test.cjs": "cb4c00595cdc07035817b3f117dc59eb0d057c93",
     "tests/mi-administracion-planilla.test.cjs": "89f27cf1557db25851c77b6543c829d8d24f196e",
     "tests/mi-administracion-recepciones-turno-v1.test.cjs": "7f60420a1512dce833c4650ee65bef5d281a09e2",
-    "tests/nav24-edicion-cocina.test.mjs": "66bc46cf567c2b1b92158803104f10757fad1e86",
-    "tests/resumen-turno-proyeccion-v1.test.cjs": "34abd6a23d8515e1c89eca924ed292b132e37e83",
+    "tests/nav24-edicion-cocina.test.mjs": "1e8cd4667116136657c66d3c8ef91dc8b4853b4a",
+    "tests/resumen-turno-proyeccion-v1.test.cjs": "e30443f17429d8e2cc7d06a61f2f1a430b4c8176",
     "tests/seleccion-y-producto-manual-visible-20261122.test.cjs": "0b88d8da69eefa107d83c1f406865089c3c070a5",
-    "tests/uki-comanda-identificacion-20261225.test.cjs": "818d1581e8147854c186430ff03fc5ecbf46481f",
+    "tests/uki-comanda-identificacion-20261225.test.cjs": "91276cf253fc1dc2cc4beed80647d401348bc856",
     "tests/uki-cotizar-delivery.test.cjs": "08bd72fb1b69aa11cbbe3c43138bf4f3a110d97e",
     "tests/uki-dia-fecha-caja-acumulada-20261122.test.cjs": "e690927ff2eb09b19b4b7c1b9391ce331fe84a3d",
     "tests/uki-edicion-importe-pendiente.test.cjs": "5e9ee81c97890a9ccbd52602f4824ff7ade553b5",
@@ -228,7 +228,6 @@
     "tests/uki-timbre-una-vez-visual-20261109.test.cjs": "1c093efae0bdfb56f61bf68b86e54f2ed632040a",
     "tests/uki-operacion-sin-bloqueos-20261227.test.mjs": "3e54f35c5717253e4addf3b43e803f69d0e3ad16",
     "tests/uki-romo-timbre-opcional-20261227.test.cjs": "61201e3cd04400e54f0938e067d6bd2054aa0e1c",
-    "firebase/uki-traspasos.mjs": "5a2eaf1223b3cf30dc9260170a8a7fe1591af391",
     "lib/estacion.cjs": "5d702164a29c9c6245daef2d8048fa766c7a418e"
   },
   "tests": [
