@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.79</title>
+<title>Uki Sushi · Panel de locales v8.16.80</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -501,7 +501,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.79 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.80 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1263,7 +1263,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.79';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.80';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -3815,7 +3815,7 @@ function ukiVCorreccionesPedidoCierre(c){
   row("Antes",fmt(a.antes?.total))+row("Después",fmt(a.despues?.total))+
   '</div>').join("")+'</details>';
 }
-function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return;if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Reserva con abono: confirma o concilia desde Recepción. No marques el total otra vez."); if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
+function editarPedido(id){const p=S.pedidos.find(x=>x.id===id); if(!p)return;if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso('Termina el cambio de medio desde Recepción antes de editar o cobrar este pedido.');if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Reserva con abono: confirma o concilia desde Recepción. No marques el total otra vez."); if(ukiRegaloCuentaBloqueaV1(p)){aviso('Espera la confirmación del total en la nube.');return;} if(p.estado==="Cancelado"){aviso("El pedido cancelado permanece en el historial y no se puede editar.");return;} D={texto:p.textoOriginal||"",fecha:p.fechaISO||ahora(),cliente:p.cliente||"",telefono:p.telefono||"",codigoCarta:p.codigoCarta||"",codigoCliente:p.codigoCliente||"",qrSolicitudes:Array.isArray(p.qrSolicitudes)?p.qrSolicitudes.slice():[],sucursalCarta:p.sucursalCarta||"",mesaReferencia:p.mesaReferencia||"",modalidad:p.modalidad||"Retiro",envio:p.envio||0,kmRecorrido:p.kmRecorrido??"",medio:p.medio||"Efectivo",medioEnvio:p.medioEnvio||"Efectivo",pagado:!!p.pagado,
 mixtoProductos:Array.isArray(p.pagosProductos)&&p.pagosProductos.length>0,
 mixtoEnvio:Array.isArray(p.pagosEnvio)&&p.pagosEnvio.length>0,
 pagosProductos:(p.pagosProductos||[]).map(x=>({...x})),
@@ -3842,6 +3842,7 @@ items:(p.productos||[]).map(pr=>({nombre:pr.nombre,cant:pr.cantidad,precio:pr.pr
   if(p[campo])D[campo]=String(p[campo]);
  }
  ukiRecuperarTimbreEdicionQA(D,p);
+ D.recepcionCambioMedioVersion=(p?.recepcionCambioMedioV1?.operacion||'');
  ukiBaseRectificacionEdicion={draft:D,firma:ukiFirmaOtrosCambiosRectificacion(D)}; modoNuevo="manual";ir("nuevo"); aviso(`Editando pedido #${id}`);}
 function reanalizar(){leerTextoD();}
 
@@ -4644,6 +4645,7 @@ function togglePagado(id){
  if(window.ukiEstadoGuardadoPedido?.ocupado())return;
  const p=(S.pedidos||[]).find(x=>x.suc===S.suc&&x.id===Number(id));
  if(!p||p.esPremio||p.estado==="Cancelado")return;
+ if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso("Termina el cambio de medio desde Recepción. No cobres otra vez.");
  if(ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("Registra únicamente el abono o saldo desde Recepción.");
  if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pago ya fue acreditado por Mercado Pago. No lo marques como impago ni lo cobres otra vez.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el respaldo de este total en la nube.');
@@ -4723,6 +4725,7 @@ function ukiPlanCancelarCobro(p,tipo){
 async function cancelarPedido(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
  if(!p){aviso("Pedido no encontrado en esta sucursal.");return;}
+ if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso("Termina el cambio de medio desde Recepción antes de cancelar.");
  if(p.nav24CobrosV1?.length&&ukiNav24Meta(p)?.general&&ukiNav24Meta(p)?.reservation)return aviso("La reserva tiene cobros registrados. Concilia con administración antes de cancelar.");
  if(p.mpReference&&p.nav24CobrosV1?.length)return aviso("Este pedido tiene un cobro acreditado. Confirma primero la devolución con administración; no se modificó la caja.");
  if(ukiRegaloCuentaBloqueaV1(p))return aviso('Primero confirma el estado de este pedido en la nube.');
@@ -6747,6 +6750,7 @@ function seguimientoMontoPropinaQA(order,subtotal){
   }
  }
  async function ukiSeguimientoPermitirCerrarQA(p,{metodosAdicionales=[],importePropuesto=null,revisionBancoMarcada=false}={}){
+  if(p?.recepcionCambioMedioV1?.fase==='pendiente') {aviso("Termina el cambio de medio desde Recepción. No cobres otra vez.");return false;}
   const storeId=S.suc==='Uki Regimiento Arica'?'uki:arica':
     S.suc==='Uki La Serena'?'uki:serena':
     null;
@@ -6914,6 +6918,7 @@ async function ukiEntregarPedidoMP(p,confirmar,vigente){
 }
 async function ukiMarcarPedidoEntregado(id){
  const p=(S.pedidos||[]).find(x=>x.id===Number(id)&&x.suc===S.suc);
+ if(p?.recepcionCambioMedioV1?.fase==='pendiente')return aviso('Termina el cambio de medio desde Recepción antes de confirmar la entrega.');
  if(ukiMpEsperaAceptacion(p))return aviso('Acepta primero el pedido pagado.');
  if(!p||p.estado!=='Pendiente'||p.esPremio)return aviso('Solo puedes confirmar la entrega de un pedido pendiente.');
  const desdeRomo=window.UkiContextoSerena?.enabled===true;
@@ -8060,6 +8065,7 @@ async function ndGuardar(){
   if(D.editando&&!originalQR){
    aviso('No se encontró el pedido original. Actualiza la lista antes de editar.');return;
   }
+  if(originalQR&&(originalQR?.recepcionCambioMedioV1?.fase==='pendiente'||(originalQR?.recepcionCambioMedioV1?.operacion||'')!==(D.recepcionCambioMedioVersion||'')))return aviso('El medio de pago cambió en Recepción. Vuelve a abrir este pedido para editarlo.');
   ukiRomoLimpiarPagoExternoBorrador(D,originalQR);
   if(D.editando&&!ukiValidarResponsableEdicion(D))return;
   if(D.editando&&D.pagado&&(D.mixtoProductos||D.mixtoEnvio)){

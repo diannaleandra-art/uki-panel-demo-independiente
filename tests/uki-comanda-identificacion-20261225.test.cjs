@@ -8,6 +8,9 @@ const remotas=fs.readFileSync(require.resolve('../firebase/uki-carta-remotas-pan
 const bloque=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
 const ctx={S:{suc:'Uki La Serena'},ukiReferenciaCorta:p=>'Turno #'+String(p.numeroTurno).padStart(2,'0'),ukiMpEsperaAceptacion:()=>false,ukiNav24Meta:()=>null,ukiMarcaPedidoRomo:p=>p.marcaCarta==='romo',ukiComandaHoras:()=>[],fechaTxt:()=>'',ukiRetiroSalsasComanda:()=>'',ukiNormalizarModalidadCarta:v=>v||'',window:{},ukiCambioComandaCocina:()=>null};
 vm.createContext(ctx);
+vm.runInContext(bloque('/* Native panel candidate.','</script>'),ctx);
+ctx.window.UkiNav24Operacion=ctx.UkiNav24Operacion;
+vm.runInContext(bloque('function ukiNav24Meta(p)','function ukiNav24ResumenCobros'),ctx);
 vm.runInContext(bloque('function ukiCodigoPanel(','function ukiFolioBorrador(')+bloque('function ukiTelefonoNormalizado(','function ukiTextoBusqueda(')+bloque('function extraerMensajeCartaUki(','function leerTextoD(')+bloque('function ukiComandaLineasClaras(','async function ukiCopiarComandaCocina(')+bloque('function ukiModalidadComanda(','// La comanda es una proyección'),ctx);
 const romo=remotas.slice(remotas.indexOf('function ukiRomoComandaClaraHistorica('),remotas.indexOf('async function ukiRomoImprimirAltaConfirmada('));vm.runInContext(romo,ctx);
 const base={id:521,numeroTurno:14,suc:'Uki La Serena',cliente:'Cliente de prueba',telefono:'+56912345678',modalidad:'Retiro',productos:[{cantidad:2,nombre:'Handroll',detalle:'Pollo / Palta / Panko\nSIN QUESO CREMA'}]};
@@ -99,6 +102,12 @@ test('el acceso de un pedido guardado por cobrar usa la misma impresión que Gua
  assert.match(html,/boton\('ukiImprimirComandaCocina','Imprimir','comanda de cocina'\)/);
  assert.match(html,/comanda:ukiTextoComandaCocina/);
  assert.match(html,/imprimir:ukiImprimirDocumentoPedido/);
- assert.match(html,/ukiMpTimbreResumen\(p\)\+ukiImprimirComandaAcceso\(p\)/);
+ assert.match(html,/ukiMpTimbreResumen\(p\)\+ukiTimbreResumenPedido\(p\)\+ukiImprimirComandaAcceso\(p\)/);
  assert.equal(avisos.length,0);
+});
+
+test('Una reserva se imprime con la fecha elegida, sin fecha histórica fija',()=>{
+ const p={...base,reservaRecepcionV1:{fecha:'2027-01-02',hora:'19:30',forma:'full'}};
+ assert.match(ctx.ukiTextoComandaCocina(p),/PEDIDO RESERVADO · 02\/01\/2027 · 19:30/);
+ assert.doesNotMatch(ctx.ukiTextoComandaCocina(p),/24 DIC/);
 });

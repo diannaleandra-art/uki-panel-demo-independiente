@@ -64,7 +64,14 @@ test('Cambio de estado del pago se realiza a través de editar y exige responsab
  ukiTimbreObligatorioGuardar:ctx.ukiTimbreObligatorioGuardar};
  // Los métodos del mock se ejecutan como identificadores del entorno VM.
  vm.createContext(context);loadGiftGuard(context,html);
+ vm.runInContext(chunk('/* Native panel candidate.','</script>'),context);
+ context.window.UkiNav24Operacion=context.UkiNav24Operacion;
+ vm.runInContext(chunk('function ukiNav24Meta(p)','function ukiNav24ResumenCobros'),context);
  vm.runInContext(chunk('function togglePagado(id){','// Cancelación operativa:'),context);
+ context.S.pedidos[0].recepcionCambioMedioV1={fase:'pendiente',operacion:'prueba'};
+ context.togglePagado(77);
+ assert.equal(calls[0][0],'aviso');assert.equal(context.S.pedidos[0].pagado,true);assert.equal(context.D.editando,undefined);
+ delete context.S.pedidos[0].recepcionCambioMedioV1;calls.length=0;
  context.togglePagado(77);
  assert.equal(context.D.pagado,false);
  assert.equal(context.S.pedidos[0].pagado,true,'el original no cambia hasta guardar la corrección');
