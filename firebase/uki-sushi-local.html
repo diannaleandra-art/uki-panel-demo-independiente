@@ -204,6 +204,8 @@ body.uki-nube-alerta #ukiEstadoOperativo{color:#b44713;font-weight:700}
   font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;
   box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
  #ukiReciboImpresion h1{margin:0 0 3mm;font:700 16px/1.25 ui-monospace,monospace!important;break-after:avoid}
+ #ukiReciboImpresion[data-formato="normal"]{max-width:44mm;box-sizing:border-box;padding:2mm 1mm;overflow-wrap:anywhere}
+ #ukiReciboImpresion[data-formato="normal"][data-papel="80"]{max-width:70mm}
  #ukiReciboImpresion pre{margin:0;font:inherit;white-space:inherit;overflow-wrap:inherit}
  /* Papel térmico 58 mm: área útil conservadora de 44 mm, sin altura fija ni recortes.
     La cuenta del cliente conserva su formato. El driver controla el largo del papel. */
@@ -382,6 +384,11 @@ function ledger(p){
   if(paid&&e.recordedAt<a[0].recordedAt)throw Error('Fecha de saldo anterior al abono');
   ids.add(e.id);paid+=e.amount;
  }
+ if(p.pase?.abono&&!p.pase.receptor&&p.pagado&&!p.pase.receptorCompleto){
+  const externallyPaid=p.pase.cobros.filter(x=>x.local!==p.suc)
+  if(paid!==p.pase.abono||p.pase.totalOriginal!==t||externallyPaid.some(x=>!int(x.monto)||x.monto<=0||!sucursales.includes(x.local))||externallyPaid.reduce((sum,x)=>sum+x.monto,0)!==t-paid)throw Error('Falta conciliar el saldo entre locales');
+  paid=t;
+ }
  if(paid>t||Boolean(p.pagado)!==(paid===t))throw Error('Estado de reserva no coincide con los pagos reales');
  return a;
 }
@@ -390,7 +397,7 @@ function display(p){
  const t=total(p);
  let entries=[];let review=false;
  try{entries=ledger(p)||[];}catch{review=true;}
- const confirmed=entries.length?entries.reduce((n,e)=>n+e.amount,0):m.general&&p.pagado&&!review?t||0:0;
+ const confirmed=p.pase?.abono&&p.pagado&&!review?t:entries.length?entries.reduce((n,e)=>n+e.amount,0):m.general&&p.pagado&&!review?t||0:0;
  return {...m,total:t,expected:m.reservation&&t!==null?Math.ceil(t/2):0,confirmed,balance:t===null?null:(p.pagado&&!review?0:t-confirmed),review,
    label:'PEDIDO RESERVADO · '+m.date.split('-').reverse().join('/')+' · '+m.hour,
    paymentLabel:review?'Pago en revisión':p.pagado?'Pagado':confirmed?'Abono confirmado':m.reservation?'Abono por confirmar':'Por cobrar'};
@@ -401,7 +408,7 @@ function movementProjection(orders,suc,cutoff,through=Number.MAX_SAFE_INTEGER){
  const seen=new Set(),entries=[];const totals={Transferencia:0,'Mercado Pago':0,Efectivo:0};const byBrand={uki:{},romo:{}};let pending=0;
  for(const p of orders.filter(p=>p.suc===suc)){
   const rows=ledger(p);if(!rows)continue;
-  pending+=total(p)-rows.reduce((n,e)=>n+e.amount,0);
+  pending+=p.pagado?0:total(p)-rows.reduce((n,e)=>n+e.amount,0);
   for(const e of rows){
    if(seen.has(e.id))throw Error('Comprobante de reserva duplicado');seen.add(e.id);
    if(e.recordedAt<=cutoff||e.recordedAt>through)continue;
@@ -3864,7 +3871,7 @@ function ukiSincronizarPropinaPedido(p){
  const anteriores=S.propinas.filter(x=>x.suc===p.suc&&x.pedidoId===p.id&&x.origen!=="manual");
  // Conservar las propinas manuales, su concepto y su auditoría al editar el pedido.
  S.propinas=S.propinas.filter(x=>!(x.suc===p.suc&&x.pedidoId===p.id&&x.origen!=="manual"));
- if(!p.pagado||p.estado==="Cancelado"||p.esPremio||!(Number(p.propina)>0))return;
+ if(!p.pagado||p.estado==="Cancelado"||p.esPremio||!(Number(p.propina)>0)||p.pase?.propina&&!p.pase.cobros.some(x=>x.tipo==="propina"&&x.local===p.suc))return;
  const stamp=anteriores[0];
  const ahoraMs=Date.now();
  S.propinas.push({suc:p.suc,id:stamp?.id||ahoraMs+Number(p.id||0),pedidoId:p.id,
@@ -3916,13 +3923,13 @@ function ukiFormatoPase(p,texto,tipo){
  return texto
 }
 function ukiDetalleCuentaTexto(p){
- if(p?.pase&&(!p.pase.receptor||p.pase.fase==='Nuevo'))return ''
+ if(p?.pase?.receptor)return ''
  return ukiFormatoPase(p,ukiDetalleCuentaTextoBase(p),'cliente')
 }
 function ukiDetalleCuentaTextoBase(p){
  if(!p||p.suc!==S.suc)return "";
  const bruto=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
- const descuento=ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
+ const descuento=p.pase?.receptor&&p.pase.descuento?p.pase.descuento:ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
  const regalo=window.UkiRegalosCocinaV1?.confirmado(p);
  const delivery=p.modalidad==="Delivery"?Math.max(0,Number(p.envio)||0):0;
  const tip=Number(p.propina)||0;
@@ -3942,12 +3949,14 @@ function ukiDetalleCuentaTextoBase(p){
  if(regalo?.nombre)rows.push(regalo.nombre+' · '+fmt(0));
  if(descuento)rows.push('Descuento regalo: −'+fmt(descuento));
  rows.push("--------------------------","Subtotal: "+fmt(sub));
- if(delivery)rows.push("Delivery: "+fmt(delivery));
+ if(p.pase?.envioOriginal||delivery)rows.push("Delivery: "+fmt(p.pase?.envioOriginal||delivery));
  rows.push("Propina opcional: "+fmt(tip)+(tip>0?" · "+String(p.medioPropina||"Efectivo"):""));
- rows.push("TOTAL: "+fmt(total));
+ rows.push("TOTAL: "+fmt(p.pase?.totalOriginal??total));
  if(externo)rows.push("Productos cobrados en "+(p.localPagoExterno||"otro local")+": "+fmt(externo));
  if(envioFuera)rows.push("Delivery cobrado en "+(p.localPagoExterno||"otro local")+": "+fmt(envioFuera)+" (delivery de Uki)");
- rows.push(p.pagado?"ESTADO: Pagado":(romo?"SALDO POR PAGAR: ":"SALDO POR PAGAR EN UKI: ")+fmt(Math.max(0,total-externo-envioFuera)));
+ if(p.pase?.abono)rows.push("Recibido en origen: "+fmt(p.pase.abono));
+ if(p.pase?.mesaQR)rows.push("Pedido QR · "+p.pase.mesaQR);
+ rows.push(p.pagado?"ESTADO: Pagado":(romo?"SALDO POR PAGAR: ":"SALDO POR PAGAR EN UKI: ")+fmt(Math.max(0,(p.pase?.totalOriginal??total)-(p.pase?.abono||0)-externo-envioFuera)));
  if(!p.pagado&&externo+envioFuera>=total&&total>0)
    rows.push("Pago informado fuera de Uki: pendiente de confirmar en el panel.");
  rows.push("Detalle informativo: no es boleta ni factura tributaria.");
@@ -3955,7 +3964,7 @@ function ukiDetalleCuentaTextoBase(p){
 }
 function ukiDetalleCuentaVista(p){
  const bruto=(p.productos||[]).reduce((n,x)=>n+(Number(x.cantidad)||0)*(Number(x.precioUnit)||0),0);
- const descuento=ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
+ const descuento=p.pase?.receptor&&p.pase.descuento?p.pase.descuento:ukiDescuentoRegaloGuardado(p),sub=bruto-descuento;
  const regalo=window.UkiRegalosCocinaV1?.confirmado(p);
  const envio=p.modalidad==="Delivery"?Number(p.envio)||0:0;
  const tip=Number(p.propina)||0;
@@ -3982,7 +3991,7 @@ function ukiDetalleCuentaVista(p){
 
 // Acceso directo desde la tarjeta guardada: la misma comanda que Guardar e imprimir.
 function ukiImprimirComandaAcceso(p){
- if(!p||p.suc!==S.suc||p.estado!=='Pendiente'||p.esPremio||ukiMpIngresoEnVerificacion(p)||ukiMpEsperaAceptacion(p)||ukiRegaloCuentaBloqueaV1(p)||!Number.isSafeInteger(Number(p.id))||Number(p.id)<=0||!p.productos?.some(x=>x?.nombre))return '';
+ if(p?.pase&&(!p.pase.receptor||p.pase.fase==='Nuevo'))return '';if(!p||p.suc!==S.suc||p.estado!=='Pendiente'||p.esPremio||ukiMpIngresoEnVerificacion(p)||ukiMpEsperaAceptacion(p)||ukiRegaloCuentaBloqueaV1(p)||!Number.isSafeInteger(Number(p.id))||Number(p.id)<=0||!p.productos?.some(x=>x?.nombre))return '';
  return '<button type="button" class="sm" style="margin:5px 0 0" onclick="event.preventDefault();event.stopPropagation();ukiImprimirComandaCocina('+Number(p.id)+')">🖨️ Imprimir comanda</button>';
 }
 function ukiDocumentosPedidoUI(p){
@@ -3999,7 +4008,7 @@ function ukiDocumentosPedidoUI(p){
    '<div class="uki-documento-acciones">'+boton('ukiCopiarComandaCocina','Copiar','comanda de cocina',true)+boton('ukiImprimirComandaCocina','Imprimir','comanda de cocina')+'</div>'+
    '<details class="uki-documento-vista"><summary>Ver comanda</summary><pre>'+esc(texto)+'</pre></details></div>':'';
  const codigos=ukiCodigosDocumentoPedido(p).map(([etiqueta,valor])=>'<span><b>'+esc(etiqueta)+':</b> '+esc(valor)+'</span>');
- return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><p class="muted">'+codigos.join(' · ')+'</p><div class="uki-documentos-lista">'+cuenta+cocina+ukiRepartidorAccion(p)+'</div></section>';
+ return '<section class="uki-documentos" aria-label="Documentos del pedido"><h3>Documentos del pedido</h3><p class="muted">'+codigos.join(' · ')+'</p><div class="uki-documentos-lista">'+(p.pase?.receptor?'':cuenta)+cocina+ukiRepartidorAccion(p)+'</div></section>';
 }
 
 function ukiWhatsAppCuenta(id){
@@ -4034,8 +4043,8 @@ function ukiImprimirDocumentoPedido(titulo,texto){
  }
  const cocina=titulo==='COMANDA DE COCINA';
  recibo.dataset.formato=cocina?'cocina':'normal';
- if(cocina)recibo.dataset.papel=typeof S!=='undefined'&&S.suc==='Uki La Serena'?'80':'58';
- else delete recibo.dataset.papel;
+ recibo.dataset.papel=typeof S!=='undefined'&&S.suc==='Uki La Serena'?'80':'58';
+
  // textContent evita interpretar productos o nombres del cliente como HTML.
  const cabecera=document.createElement('h1'),detalle=document.createElement('pre');
  cabecera.textContent=titulo;
@@ -5652,6 +5661,7 @@ function resumenTraspasos(pag){
  for(const p of pag){
   if(!p.pase)continue;
   for(const x of p.pase.cobros){
+   if(x.tipo==="propina")continue;
    if(p.pase.receptor&&x.local===p.suc)cobradoAqui+=x.monto;
    if(!p.pase.receptor&&x.local!==p.suc)vendidoAqui+=x.monto;
   }
@@ -5674,7 +5684,7 @@ function totales(){
   for(const p of pedidos){
     if(p.estado==="Cancelado"||p.esPremio)continue;
     const marca=ventasPorMarca?.[ukiMarcaPedidoRomo(p)?'romo':'uki'];
-    if(marca)marca[p.pagado?'pagados':'porCobrar']++;
+    if(marca&&!p.pase?.receptor)marca[p.pagado?'pagados':'porCobrar']++;
     if(nav24Cobros&&p.nav24CobrosV1!==undefined)continue; // solo movimientos, no duplicar el total del pedido
     if(!p.pagado&&!ukiCobroPendiente(p))continue;
     for(const [medio,valor] of Object.entries(ukiCobroFisicoPedido(p))){
@@ -7632,10 +7642,12 @@ function ukiPruebasRegimientoApartadas(sucursal,pedidos){
 function accionPase(p){
  if(p.estado!=='Pendiente'||p.esPremio||!window.traspasarUki)return '';
  const t=p.pase;
- if(!t&&(p.esPremio||p.nav24CobrosV1||p.propina||p.reserva||p.regaloCuentaPendienteV1||p.regaloPilotoV1||p.mpAceptacionPendienteV1||p.mpIngresoPendienteV1||p.medio==='Mercado Pago'||p.qrSolicitudes?.length||p.ajusteCobroPendiente||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||p.recepcionCambioMedioV1?.fase||(p.operacionCocinaDeliveryV1&&p.operacionCocinaDeliveryV1.estado!=='nuevo')))return '';
+ if(!t&&(p.esPremio||((ukiEsPedidoMPNativo(p)||p.medio==='Mercado Pago')&&!ukiMpReciboLocalValido(p))||p.regaloCuentaPendienteV1||(p.regaloPilotoV1&&!window.UkiRegalosCocinaV1?.confirmado(p))||p.mpAceptacionPendienteV1||p.mpIngresoPendienteV1||p.ajusteCobroPendiente||p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||p.recepcionCambioMedioV1?.fase||(p.operacionCocinaDeliveryV1&&p.operacionCocinaDeliveryV1.estado!=='nuevo')))return '';
  if(!t)return S.suc==='Uki La Serena'&&!ukiMarcaPedidoRomo(p)?'':'<button onclick="traspasarUki('+p.id+',&quot;enviar&quot;)">Enviar a '+(S.suc==='Uki La Serena'?'Uki Regimiento':'Romo Balmaceda')+'</button>';
  const fase={'Nuevo':'Aceptado','Aceptado':'En preparación','En preparación':'Listo','Listo':p.modalidad==='Delivery'?null:'Entregado'}[t.fase];
  return '<p><b>'+esc(t.fase)+' · '+(t.receptor?'Recibido de ':'Enviado a ')+(S.suc==='Uki La Serena'?'Regimiento':'Romo')+' · #'+Number(t.turnoOtro||t.otro)+'</b></p>'+
+ (t.abono?'<p>Total '+fmt(t.totalOriginal)+' · Recibido en origen '+fmt(t.abono)+' · Saldo '+fmt(p.pagado?0:t.totalOriginal-t.abono)+'</p>':'')+
+ (t.mesaQR?'<p>Mesa QR · '+esc(t.mesaQR)+'</p>':'')+
  (p.pagado?'<b>Pagado · '+t.cobros.map(x=>esc(x.medio)+' '+fmt(x.monto)+' · '+esc(x.local)).join(' / ')+'</b>':'<b>Por cobrar</b>')+
  (t.receptor&&fase?'<button onclick="traspasarUki('+p.id+',&quot;avanzar&quot;,&quot;'+fase+'&quot;)">'+(t.fase==='Nuevo'?'Aceptar pedido':fase)+'</button>':'')
 }
@@ -8355,6 +8367,12 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       const autorizacion=ukiValidarResponsableEdicion(D);
       if(!autorizacion)return;
       if(p.pase){
+       if((p.pase.abono||p.pase.descuento)&&confirmaPago&&p.pase.receptor&&p.pase.fase!=='Nuevo'){
+        if(!['Efectivo','Débito'].includes(D.medio)||D.mixtoProductos)return aviso('Para este saldo elige efectivo o débito, o confirma desde recepción.');
+        if(!confirm('¿Recibiste el saldo de '+fmt(p.total)+' por '+D.medio+'?'))return;
+        const pagos=[{tipo:'productos',medio:D.medio,monto:p.subtotal},{tipo:'envio',medio:D.medio,monto:p.envio||0}].filter(x=>x.monto>0);
+        return await window.traspasarUki(p.id,'pagar','',pagos,autorizacion)
+       }
        if(!confirmaPago||!p.pase.receptor||p.pase.fase==='Nuevo'||sub!==p.subtotal||envio!==p.envio||total!==p.total||D.productosPagadosOtroLocal||D.envioPagadoOtroLocal||D.cliente!==p.cliente||D.modalidad!==p.modalidad)return aviso('Solo puedes confirmar el pago pendiente.');
        const cobros=['productos','envio'].flatMap(tipo=>ukiLineasPago(propuesta,tipo,tipo==='productos'?sub:envio).map(l=>({...l,tipo})));
        if(cobros.some(x=>!['Efectivo','Débito'].includes(x.medio)))return aviso('Falta validar este medio con el panel de origen.');
@@ -10053,7 +10071,7 @@ const auto=crearAutoGuardadoOperativo({
    });
  }
 });
-import {propuesta as proponerPase} from './uki-traspasos.mjs';
+import {propuesta as proponerPase} from './uki-traspasos.mjs?v=especial120';
 let enviandoPase=false;
 window.traspasarUki=async(id,tipo,a='',pagos=null,responsable='')=>{
  if(enviandoPase)return;
@@ -10067,7 +10085,9 @@ window.traspasarUki=async(id,tipo,a='',pagos=null,responsable='')=>{
  const r={fecha:()=>new Date().toISOString(),medios:MEDIOS,folio:s=>en(s,ukiTurnoFolioActual),
  permitir:(s,p)=>s.suc===suc&&p.id===id&&p.total===actual.total&&p.pagado===actual.pagado,
  valido:(s,p)=>en(s,()=>!ukiCierreConfirmadoPedido(p)&&esDelPeriodo(p)),
- cobros:lineas,pagoValidado:()=>!!responsable&&tipo==='pagar'&&D.editando===id&&D.pagado===true,
+ ledger:p=>window.UkiNav24Operacion.ledger(p),regalo:p=>window.UkiRegalosCocinaV1.confirmado(p),
+ reserva:p=>{const r=ukiReservaVista(p);return r&&{fecha:r.date,hora:r.hour}},
+ mpValido:(s,p)=>en(s,()=>ukiMpReciboLocalValido(p)),cobros:lineas,pagoValidado:()=>!!responsable&&tipo==='pagar'&&D.editando===id&&D.pagado===true,
  timbre:(state,p,fecha)=>en(state,()=>{
  if(!p.cliente||Object.values(state.clientes).some(c=>c.movimientos?.some(m=>m.tipo==='venta'&&m.pedidoId===p.id)))return;
  const cli=asegurarCliente(p.cliente,p.codigoCliente,p.telefono);
