@@ -3325,6 +3325,7 @@ function vNuevo(){
    <div id="ukiRevisionBancoBorradorZonaQA">${ukiRevisionBancoBorradorUIQA(D,pedidoEdicion)}</div>
    ${ukiPasoTimbreAntesDeGuardar(pedidoEdicion)}
    ${D.editando?'<div class="card">'+ukiResponsableEdicionUI(D)+'</div>':''}
+   ${D.pagado&&D.editando&&!D.transferenciaManualQA&&ukiNuevaTransferenciaPendiente(pedidoEdicion,D)?'<button type="button" class="big" onclick="ukiGuardarTransferenciaSinCobrar()">Guardar cambios y dejar por cobrar</button><p class="muted">Se mantiene el mismo pedido. Confirma la transferencia cuando verifiques el abono.</p>':''}
    <button id="ukiGuardarPedido" class="big" onclick="ndGuardar()" ${(!D.editando&&!guardaRectificacion&&(!ukiRevisionBancoBorradorValidaQA(D,pedidoEdicion)))?'disabled title="Completa las confirmaciones obligatorias antes de guardar"':''}>${D.editando?(guardaRectificacion&&!pedidoEdicion?.pagado&&D.pagado&&!ukiCierreConfirmadoPedido(pedidoEdicion)?`💾 Guardar cambios y confirmar pago #${D.editando}`:`💾 Guardar cambios #${D.editando}`):D.pagado?`✅ Guardar pedido · pago confirmado`:`✅ Guardar pedido · por cobrar`}</button>${!D.editando?'<button id="ukiGuardarImprimirCocina" type="button" class="big" onclick="ukiGuardarEImprimirNuevo()">🖨️ Guardar e imprimir cocina</button>':''}${D.editando?`<button id="ukiCancelarEdicionPedido" class="big" style="background:#8a6f5a" onclick="D.editando=null;nuevoDraft();render();">❌ Cancelar edición (no cancela el pedido)</button><p class="muted">Para cancelar el pedido, guarda primero cualquier corrección de pago. Luego vuelve a Pedidos, abre Ver detalle y selecciona ❌ Cancelar pedido. Si hay una devolución, regularízala primero.</p>`:""}`;
 }
 
@@ -8146,6 +8147,26 @@ function ukiImprimirNuevoConfirmado(p){
  ukiMostrarImpresionNueva(p.suc,ukiCodigoPanel(p),()=>ukiImprimirComandaCocina(p.id));
 }
 
+function ukiNuevaTransferenciaPendiente(p,d){
+ if(!p||!d||p.pagado!==false||p.estado!=='Pendiente'||p.suc!==S.suc||
+    Number(p.id)!==Number(d.editando??d.id)||p.esPremio||p.regaloPilotoV1||
+    p.pagoDiferidoRegaloV1||p.ajusteCobroPendiente||p.transferenciaManualQA||
+    p.pase||p.recepcionCambioMedioV1||p.rectificacionTransferenciaDeliveryV1||
+    p.rectificacionesTransferenciaV2?.length||p.qrSolicitudes?.length||d.qrSolicitudes?.length||
+    p.productosPagadosOtroLocal||p.envioPagadoOtroLocal||d.productosPagadosOtroLocal||d.envioPagadoOtroLocal||
+    !esDelPeriodo(p)||ukiCierreConfirmadoPedido(p))return false;
+ const id=p.cartaSolicitudRemotaId||p.seguimientoSolicitudId;
+ if(!id||id!==(d.cartaSolicitudRemotaId||d.seguimientoSolicitudId))return false;
+ const antes=ukiSeguimientoImportesCajaQA(p),ahora=ukiSeguimientoImportesCajaQA(d);
+ return antes?.montoTransferencia===0&&ahora?.montoTransferencia>0;
+}
+function ukiGuardarTransferenciaSinCobrar(){
+ if(S.vista!=='nuevo'||ukiGuardadoSolicitudEnCurso||ukiQRComprobandoCobro||window.ukiEstadoGuardadoPedido?.ocupado())return;
+ const p=S.pedidos.find(x=>x.suc===S.suc&&Number(x.id)===Number(D.editando));
+ if(!ukiNuevaTransferenciaPendiente(p,D)||D.transferenciaManualQA)return;
+ D.pagado=false;D.revisionBancoUIQA='';render();
+ return ndGuardar();
+}
 async function ndGuardar(){
  const imprimirCocina=arguments[0]===true;
  if(S.vista!=='nuevo'||window.ukiEstadoGuardadoPedido?.ocupado())return;
@@ -8397,7 +8418,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       sincronizaImportePendiente=snapshot.pagado===false&&D.pagado===false&&snapshot.estado==='Pendiente'&&
        !cierreHistorico&&!snapshot.esPremio&&!snapshot.regaloPilotoV1&&
        !(snapshot.qrSolicitudes||[]).length&&!!(snapshot.cartaSolicitudRemotaId||snapshot.seguimientoSolicitudId)&&
-       Number(snapshot.subtotal||0)+Number(snapshot.envio||0)!==sub+envio;
+       (Number(snapshot.subtotal||0)+Number(snapshot.envio||0)!==sub+envio||ukiNuevaTransferenciaPendiente(snapshot,propuesta));
       if(!cierreHistorico&&!esDelPeriodo(snapshot)){aviso('Solo puedes editar directamente pedidos de la caja abierta.');return;}
       const autorizacion=ukiValidarResponsableEdicion(D);
       if(!autorizacion)return;
@@ -8517,7 +8538,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
        S.suc===p.suc&&JSON.stringify(p)===huellaImportePendiente){
        const sincronizado=await window.ukiQASyncDistributionBeforePayment?.(p);
        if(S.suc===p.suc&&JSON.stringify(p)===huellaImportePendiente)
-        aviso(sincronizado?'Pedido actualizado por cobrar · Importe sincronizado.':'Pedido guardado por cobrar · Importe de carta pendiente de sincronizar antes del cobro.');
+        aviso(sincronizado?'Pedido actualizado por cobrar · Monto y medios sincronizados.':'Pedido guardado por cobrar · Falta sincronizar el monto o el medio con la carta. Revisa antes de cobrar.');
       }
      }catch{/* El guardado normal y su recuperación de nube permanecen activos. */}
     }
