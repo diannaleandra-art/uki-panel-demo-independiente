@@ -444,6 +444,10 @@ html.uki-recepcion body{padding-bottom:env(safe-area-inset-bottom,0px)!important
 .uki-r-pagado{color:#166534;font-weight:700}.uki-r-pendiente{color:#92400e;font-weight:700}
 .uki-r-estado,.uki-r-vacio{padding:12px;background:#fff7ed;border-radius:10px}
 body.uki-operativo-bloqueado #app,body.uki-operativo-bloqueado #nav{opacity:1}
+body.uki-lectura-simultanea:not(.uki-mp-recibiendo) #app :is(#codigoFiltro,#diaPedidoFiltro,button[onclick="aplicarFiltrosPedidos()"],button[onclick="limpiarFiltrosPedidos()"]),
+body.uki-lectura-simultanea:not(.uki-mp-recibiendo):not(.uki-tomando-pedido) #nav [data-uki-nav]:is([data-uki-nav=inicio],[data-uki-nav=pedidos],[data-uki-nav=nuevo]),
+body.uki-lectura-simultanea.uki-tomando-pedido:not(.uki-mp-recibiendo) #app :is(input[oninput^="D."],textarea[oninput^="D."],#ukiAgregarManualBox summary,button[onclick="addItem()"]){pointer-events:auto;user-select:text}
+body.uki-lectura-simultanea #ukiRevisarConflictoPanel{display:none!important}
 html.uki-recepcion body.uki-operativo-bloqueado #app a{pointer-events:auto}
 body.uki-operativo-bloqueado.uki-tomando-pedido #app :is(#pNom,#pCant,#pPre,#pDet,#pegaTxt,#rrNombre,#rrNota,input[oninput="D.cliente=this.value"],input[oninput="D.telefono=this.value"]){pointer-events:auto;user-select:text}
 /* Durante una reconexión recuperable no impedir escribir el borrador. Guardar sigue protegido. */
@@ -10668,6 +10672,17 @@ async function recuperarLiquidacionConRevision(){
  }catch(e){console.warn('No se pudo conciliar la liquidación sin riesgo');}
  finally{recargaRemotaEnCurso=false;actualizarBloqueo();}
 }
+function ukiEdicionCompatible(local,remoto,id){
+ if(!id||!local?.suc||local.suc!==remoto?.suc||!Array.isArray(local.pedidos)||!Array.isArray(remoto.pedidos))return false;
+ const buscar=s=>s.pedidos.filter(p=>String(p.id)===String(id)&&p.suc===local.suc);
+ const a=buscar(local),b=buscar(remoto);
+ if(a.length!==1||b.length!==1||JSON.stringify(a[0])!==JSON.stringify(b[0]))return false;
+ const resto=({pedidos,clientes,nextId,...r})=>huellaOperativa(r);
+ return Number.isSafeInteger(local.nextId)&&Number.isSafeInteger(remoto.nextId)&&remoto.nextId>=local.nextId&&resto(local)===resto(remoto);
+}
+window.ukiEdicionEnCurso=()=>S.vista==='nuevo'&&D.editando&&!ukiGuardadoSolicitudEnCurso&&!ukiCartaReservaEnCurso&&
+ !ukiCartaRemotaActiva&&!ukiSolicitudWhatsAppActiva&&!D.qrSolicitudes?.length&&!D.rectificacionNubePendiente&&
+ !window.ukiCartaFormularioActivo?.()&&window.ukiPuedeRecibirMP?.()===true?D.editando:null;
 async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=false){
  if(recargaRemotaEnCurso)return;
  recargaRemotaEnCurso=true;
@@ -10679,15 +10694,25 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
  };
  try{
   if(!vigente())return;
+  if(window.ukiPuedeRecargarRemoto?.()||window.ukiEdicionEnCurso())document.body.classList.add('uki-lectura-simultanea');
   actualizarPresentacionNube();
-  el("ukiEstadoOperativo").textContent="Nube: actualizando cambios de otro equipo…";
+  el("ukiEstadoOperativo").textContent="Nube · Actualizando en segundo plano";
   const data=await mpConPlazo(cloud.cargar(sucursal,claveNube(),{reutilizarBloquesMP:soloMP}),25000);
   if(!data.estado||data.revision<revMinima||!vigente())return;
-  if(soloMP&&!mpSoloCambiosRecepcion(window.ukiQAGet().estado,data.estado))return;
+  const compatible=()=>!soloMP||mpSoloCambiosRecepcion(window.ukiQAGet().estado,data.estado)||
+    ukiEdicionCompatible(window.ukiQAGet().estado,data.estado,window.ukiEdicionEnCurso());
+  if(!compatible())return;
   const rama={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"}[sucursal];
-  const snap=await getDocFromServer(doc(db,"uki_operacion_v1",rama));
-  if(!snap.exists()||snap.data()?.rev!==data.revision||!vigente())return;
-  if(!await window.ukiAplicarRemotoLimpio(data.estado,vigente))return;
+  const snap=await mpConPlazo(getDocFromServer(doc(db,"uki_operacion_v1",rama)),8000);
+  if(!snap.exists()||!vigente())return;
+  const ultima=snap.data()?.rev;
+  if(ultima!==data.revision){
+   if(Number.isSafeInteger(ultima)&&ultima>data.revision)setTimeout(()=>{
+    if(vigente())void recargarRemotoLimpio(sucursal,ultima,base,uid,huella,soloMP);
+   },250);
+   return;
+  }
+  if(!await window.ukiAplicarRemotoLimpio(data.estado,()=>vigente()&&compatible()))return;
   const actual=window.ukiQAGet?.(),a=auto.resumen();
   if(auth.currentUser?.uid!==uid||actual?.suc!==sucursal||!a.activo||a.revision!==base)return;
   revision=data.revision;sucursalCargada=sucursal;
@@ -10699,12 +10724,12 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
   }else window.ukiRenderRemotoLimpio?.();
   msg("Nube actualizada automáticamente: "+data.revision);
  }catch(e){msg("Atención: no se pudo actualizar sin riesgo. Conserva esta sesión y revisa la nube.");}
- finally{recargaRemotaEnCurso=false;actualizarBloqueo();
+ finally{document.body.classList.remove('uki-lectura-simultanea');recargaRemotaEnCurso=false;actualizarBloqueo();
   const a=auto.resumen();if(a.estado==="conflicto")el("ukiEstadoOperativo").textContent="Nube: conflicto · revisión "+a.revision;}
 }
 let mpRecuperacionLimpiaEnCurso=false,mpUltimaRecuperacionLimpia=0;
 async function mpReintentarConflictoLimpio(){
- if(!mpNativeEnabled()||mpNativeRunning||mpRecuperacionLimpiaEnCurso||ocupado||recargaRemotaEnCurso||
+ if(!UKI_OPERACION_HABILITADA||document.hidden||mpNativeRunning||mpRecuperacionLimpiaEnCurso||ocupado||recargaRemotaEnCurso||
     navigator.onLine===false||!auth.currentUser||ukiCierrePendiente||ukiRegistrandoIntentoCierre||
     window.ukiPuedeRecibirMP?.()!==true)return;
  const a=auto.resumen(),ctx=window.ukiQAGet?.(),base=auto.baseConfirmada?.();
@@ -10712,7 +10737,7 @@ async function mpReintentarConflictoLimpio(){
     a.sucursal!==ctx.suc||base.suc!==ctx.suc)return;
  const huella=huellaOperativa(ctx.estado);
  if(huella!==huellaOperativa(base))return; // Nunca sustituir cambios sin respaldo.
- if(Date.now()-mpUltimaRecuperacionLimpia<12000)return;
+ if(Date.now()-mpUltimaRecuperacionLimpia<4000)return;
  mpUltimaRecuperacionLimpia=Date.now();mpRecuperacionLimpiaEnCurso=true;
  const uid=auth.currentUser.uid,suc=ctx.suc;
  try{
@@ -10726,6 +10751,9 @@ async function mpReintentarConflictoLimpio(){
  }catch{/* No desactivar la protección; reintentar con la misma copia limpia. */}
  finally{mpRecuperacionLimpiaEnCurso=false;}
 }
+setInterval(()=>{
+ if(!document.hidden&&!recargaRemotaEnCurso&&auto.resumen().estado==='conflicto')void mpReintentarConflictoLimpio();
+},4200);
 function vigilarRevisiones(sucursal){
  dejarDeVigilar();
  const mapa={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"};
