@@ -161,6 +161,27 @@ export function transferenciaManualMismoPedido(prev,p,importes){
  }catch{return false;}
 }
 
+// Solo reclasifica un ingreso ya contabilizado. Nunca autoriza cobrar o entregar.
+export function corregirDebitoVerificado(prev,p,importes,r){
+ if(!prev||!p||prev.pagado!==true||p.pagado!==true||!STORES[prev.suc]||
+    (p.suc&&p.suc!==prev.suc)||String(p.editando??p.id)!==String(prev.id)||
+    !['Pendiente','Entregado'].includes(prev.estado)||(p.estado&&p.estado!==prev.estado)||
+    !UUID.test(refOf(prev))||refOf(prev)!==refOf(p)||prev.modalidad!==p.modalidad||
+    prev.transferenciaManualQA||r?.ok!==true||r.permitido!==false||r.codigo||r.sinEnlaceAnterior||
+    r.storeId!==STORES[prev.suc]||r.orderId!==refOf(prev)||r.pedidoInterno!==String(prev.id)||
+    r.razon!=='El medio o monto de transferencia requiere revisión')return false;
+ for(const x of [prev,p]){
+  if(x.mpReference||x.mercadoPago?.reference||x.mpIngresoPendienteV1||x.esPremio||x.pase||
+     x.productosPagadosOtroLocal||x.envioPagadoOtroLocal||x.ajusteCobroPendiente||x.regaloPilotoV1||
+     x.qrSolicitudes?.length||x.rectificacionesTransferenciaV2?.length||x.rectificacionTransferenciaDeliveryV1||
+     x.mixtoProductos||x.mixtoEnvio||x.pagosProductos?.length||x.pagosEnvio?.length||Number(x.propina||0))return false;
+ }
+ const a=importes(prev),b=importes(p),env=prev.modalidad==='Delivery'?Number(prev.envio):0;
+ return !!(a&&b&&Number.isSafeInteger(a.total)&&a.total>0&&a.total===b.total&&a.total===Number(prev.total)&&
+  a.montoTransferencia===0&&prev.medio==='Débito'&&p.medio==='Transferencia'&&
+  (!env||(['Débito','Efectivo'].includes(prev.medioEnvio)&&[prev.medioEnvio,'Transferencia'].includes(p.medioEnvio)))&&
+  env===Number(p.envio||0)&&b.montoTransferencia===a.total-(p.medioEnvio==='Transferencia'?0:env)&&b.montoTransferencia>0);
+}
 export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hayTransferencia,manualValido,consultar,leerLineasPago,leerLineasPagoAnterior,verificarRectificacion}={}){
  const storeId=STORES[sucursal];
  if(!storeId||[importes,hayTransferencia,manualValido,consultar].some(x=>typeof x!=='function'))
@@ -306,13 +327,15 @@ export async function verificarGuardadoUki({anterior,nuevo,sucursal,importes,hay
   // de caja autenticado, evita repetir la consulta remota en cada respaldo.
   // Los cambios de importe, identidad y rectificaciones conservan sus controles.
   const comprobada=p.transferenciaManualQA;
-  if(transfer&&['contingencia','servidor'].includes(comprobada?.modo)&&
+  if(transfer&&['contingencia','servidor','correccionDebito'].includes(comprobada?.modo)&&
      transferenciaManualMismoPedido(prev,p,importes)&&manualValido(p,monto,ref)===true){
    checked++;continue;
   }
   const r=await consultar({storeId,id:ref,pedidoInterno,requiereTransferencia:transfer});
   if(!r||r.ok!==true||r.storeId!==storeId||r.orderId!==ref||r.pedidoInterno!==pedidoInterno)
    fail('No se pudo verificar el pedido original en el servidor');
+  if(!pagar&&!entregar&&reclasificar&&comprobada?.modo==='correccionDebito'&&
+     corregirDebitoVerificado(prev,p,importes,r)&&manualValido(p,monto,ref)===true){checked++;continue;}
   if(r.sinEnlaceAnterior===true){
    if(transfer?(r.requiereConfirmacionManual!==true||manualValido(p,monto,ref)!==true):r.permitido!==true)
     fail('Pedido anterior: falta verificar el pago');

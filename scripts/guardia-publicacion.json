@@ -160,10 +160,10 @@
     "firebase/uki-regalos-cuenta-panel-v1.js": "45bb61fac93388d375c4404f047919a3dacd192c",
     "firebase/uki-resumen-turno-live.js": "66a3b00f674df2691b881a093c286026de6bbe97",
     "firebase/uki-retiro-rapido.js": "551d757db076cdd70ee9fe3aed513be7af854ef8",
-    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "8860917ffc00b3b32f69583409a3a0ece33b8cd6",
+    "firebase/uki-seguimiento-guardado-nube-v1.mjs": "4df950d46a15efb653995184a8d04c48866b50f5",
     "firebase/uki-seguimiento-operativo-panel-v1.mjs": "3cf98739f5b9b7e77f4d7df16e23adb103d7009d",
     "firebase/uki-sushi-autoguardado.js": "eddf8b98d9e63163729195a7f0900a99307b8174",
-    "firebase/uki-sushi-local.html": "4594f8bd9ce5e55b0c02f1fd52e7fa806ac98d88",
+    "firebase/uki-sushi-local.html": "50071e8c6fa1602d63fff7faa985d3e9fc0f7bed",
     "firebase/uki-sushi-nube.js": "5aed316fc5a6cca1d3d1e5f2c48e61997dae3dd5",
     "firebase/uki-tarjeta-cliente.js": "9ba7e53be58841e50c1040dea65648b67c1371eb",
     "lib/uki-catalogo-v1.cjs": "8eec82b96cccad14d181963d7002669be1db6c10",
@@ -283,6 +283,7 @@
     "tests/uki-timbre-obligatorio-mismo-pedido-20261108.test.cjs",
     "tests/uki-timbre-una-vez-visual-20261109.test.cjs",
     "tests/uki-operacion-sin-bloqueos-20261227.test.mjs",
-    "tests/uki-romo-timbre-opcional-20261227.test.cjs"
+    "tests/uki-romo-timbre-opcional-20261227.test.cjs",
+    "tests/uki-debito-transferencia-20270102.test.mjs"
   ]
 }
