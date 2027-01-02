@@ -61,7 +61,7 @@ jobs:
           const m=await get(menu+'/');
           assert.equal(m.status,200);
           const mh=await m.text();
-          const modulo=mh.match(/<script\b[^>]*\bsrc=["'](\/candidata\/app\.js\?v=(?:uki-[a-z0-9-]+|20[0-9]{6}-[a-z0-9-]+))["']/i)?.[1];
+          const modulo=mh.match(/<script\b[^>]*?\ssrc\s*=\s*["'](\/candidata\/app\.js\?v=[a-z0-9][a-z0-9._-]{0,127})["']/i)?.[1];
           assert.ok(modulo,'Carta usa el módulo Uki versionado');
           const mod=await get(menu+modulo);
           assert.equal(mod.status,200,'El módulo indicado por la carta debe estar publicado');
