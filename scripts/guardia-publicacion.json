@@ -228,7 +228,9 @@
     "tests/uki-timbre-una-vez-visual-20261109.test.cjs": "1c093efae0bdfb56f61bf68b86e54f2ed632040a",
     "tests/uki-operacion-sin-bloqueos-20261227.test.mjs": "3e54f35c5717253e4addf3b43e803f69d0e3ad16",
     "tests/uki-romo-timbre-opcional-20261227.test.cjs": "61201e3cd04400e54f0938e067d6bd2054aa0e1c",
-    "lib/estacion.cjs": "5d702164a29c9c6245daef2d8048fa766c7a418e"
+    "lib/estacion.cjs": "5d702164a29c9c6245daef2d8048fa766c7a418e",
+    "tests/uki-debito-transferencia-20270102.test.mjs": "a724ce290189e3fc5b0d61c23b930052115be6db",
+    "tests/uki-simultaneo.test.mjs": "c34ee3b7a27f1d6e147a624c65292c8d0d194ef3"
   },
   "tests": [
     "tests/resumen-turno-proyeccion-v1.test.cjs",
