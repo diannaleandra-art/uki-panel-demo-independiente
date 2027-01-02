@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.82</title>
+<title>Uki Sushi · Panel de locales v8.16.83</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -512,7 +512,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.82 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.83 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1274,7 +1274,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.82';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.83';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -6936,6 +6936,16 @@ function seguimientoMontoPropinaQA(order,subtotal){
      return false;
     }
    }
+   // Un pago ya registrado se corrige en la misma venta antes de intentar una nueva confirmación de carta.
+    if(previoDebito&&respuestaPropia()&&S.suc===sucursalConsulta&&esDelPeriodo(previoDebito)&&
+       !ukiCierreConfirmadoPedido(previoDebito)&&window.ukiCorregirDebitoVerificado?.(previoDebito,p,ukiSeguimientoImportesCajaQA,data)){
+     const firma=ukiSeguimientoFirmaManualQA(p,importes,id),por=String(p.responsableEdicion?.trim()||ukiTimbreResponsableActual()||'').trim();
+     if(firma&&por&&window.confirm('Pedido #'+idInterno+' · ¿Verificaste en el banco que recibiste '+fmt(firma.monto)+' por transferencia en lugar de débito? Se actualizará la misma venta sin volver a cobrar.')){
+      p.transferenciaManualQA={firma,por,en:new Date().toISOString(),modo:'correccionDebito'};
+      return true;
+     }
+     aviso('La venta conserva el medio anterior. No vuelvas a cobrar.');return false;
+    }
    // Actualizar la distribución de un pedido ya aceptado, sin confirmar el abono.
    if(response.ok&&data?.ok===true&&data.storeId===storeId&&data.orderId===id&&!data.sinEnlaceAnterior&&
     !data.codigo&&(data.permitido!==true||importes&&(data.total!==importes.total||data.montoTransferencia!==importes.montoTransferencia))&&
@@ -6969,15 +6979,6 @@ function seguimientoMontoPropinaQA(order,subtotal){
    }
    if(!response.ok||data?.ok!==true||data.storeId!==storeId||data.orderId!==id||
       data.permitido!==true){
-    if(previoDebito&&respuestaPropia()&&S.suc===sucursalConsulta&&esDelPeriodo(previoDebito)&&
-       !ukiCierreConfirmadoPedido(previoDebito)&&window.ukiCorregirDebitoVerificado?.(previoDebito,p,ukiSeguimientoImportesCajaQA,data)){
-     const firma=ukiSeguimientoFirmaManualQA(p,importes,id),por=String(ukiTimbreResponsableActual()||'').trim();
-     if(firma&&por&&window.confirm('Pedido #'+idInterno+' · ¿Verificaste en el banco la transferencia de '+fmt(firma.monto)+' y confirmas que el débito fue un error de registro? Se corregirá la misma venta sin volver a cobrar.')){
-      p.transferenciaManualQA={firma,por,en:new Date().toISOString(),modo:'correccionDebito'};
-      return true;
-     }
-     aviso('La venta conserva el medio anterior. No vuelvas a cobrar.');return false;
-    }
     aviso(data?.razon||data?.error||(requiresTransfer?'No se comprobó la transferencia. Deja este pedido pendiente.':'No se confirmó el vínculo o el importe de la carta. Reintenta el mismo pedido; no vuelvas a cobrar.'));
     // Si la agendadora intentó finalizar una transferencia aún no verificada,
     // abrir ESA transferencia en el mismo panel. Sin ventanas ni formularios extra.
@@ -8528,7 +8529,7 @@ async function ukiGuardarFormularioQA(originalQR,cobroRectificado=false,imprimir
       if(!confirmaPago)S.msg=`Pedido #${p.id} actualizado por ${fmt(total)}${ukiCobroPendiente(p)?" · Diferencia pendiente "+fmt(Math.abs(p.ajusteCobroPendiente.saldo)):""}${ukiCuentaAbierta(p)?" · Cuenta abierta, pendiente de pago":""}`;
     }
     const huellaPago=confirmaPago&&p?.pagado?JSON.stringify(p):null;
-    const huellaEdicionConSaldo=(edicionConSaldo||correccionManual)&&p?.pagado?JSON.stringify(p):null;
+    const huellaEdicionConSaldo=(edicionConSaldo||correccionManual||(!confirmaPago&&D.transferenciaManualQA?.modo==='correccionDebito'))&&p?.pagado?JSON.stringify(p):null;
     const huellaImportePendiente=sincronizaImportePendiente&&p?.pagado===false?JSON.stringify(p):null;
     const confirmaEntrega=!!(D.cambioDeliverySinAbonoQA&&p?.cambioDeliverySinAbonoQA&&!p.pagado);
     const huellaEntrega=confirmaEntrega?JSON.stringify(p):null;
@@ -9996,7 +9997,7 @@ import {plan as planNativePayment} from "./uki-mp-native-payment-plan.mjs";
 import {verifyNativeReceipts} from "./uki-mp-native-payment-guard.mjs";
 import {crearSubidaBloquesRest} from "./uki-firebase-bloques-rest.mjs?v=8.16.67";
 import {crearSnapshotsUki} from "./uki-sushi-nube.js?v=pase-811";
-import {corregirDebitoVerificado,verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo,cobroManualRegistradoSinCambioImporte} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20270102-medios-v1";
+import {corregirDebitoVerificado,verificarGuardadoUki,transferenciaManualMismoPedido,planEdicionCobroConSaldo,cobroManualRegistradoSinCambioImporte} from "./uki-seguimiento-guardado-nube-v1.mjs?v=20270102-medios-v2";
 window.ukiPlanEdicionCobroConSaldo=planEdicionCobroConSaldo;
 window.ukiCobroManualRegistradoSinCambioImporte=cobroManualRegistradoSinCambioImporte;
 window.ukiCorregirDebitoVerificado=corregirDebitoVerificado;

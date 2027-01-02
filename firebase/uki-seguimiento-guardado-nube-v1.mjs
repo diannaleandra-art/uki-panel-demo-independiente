@@ -169,7 +169,8 @@ export function corregirDebitoVerificado(prev,p,importes,r){
     !UUID.test(refOf(prev))||refOf(prev)!==refOf(p)||prev.modalidad!==p.modalidad||
     prev.transferenciaManualQA||r?.ok!==true||r.permitido!==false||r.codigo||r.sinEnlaceAnterior||
     r.storeId!==STORES[prev.suc]||r.orderId!==refOf(prev)||r.pedidoInterno!==String(prev.id)||
-    r.razon!=='El medio o monto de transferencia requiere revisión')return false;
+    !['El medio o monto de transferencia requiere revisión',
+      'El panel informa transferencia pero el pedido registrado no coincide; revisa el pago'].includes(r.razon))return false;
  for(const x of [prev,p]){
   if(x.mpReference||x.mercadoPago?.reference||x.mpIngresoPendienteV1||x.esPremio||x.pase||
      x.productosPagadosOtroLocal||x.envioPagadoOtroLocal||x.ajusteCobroPendiente||x.regaloPilotoV1||

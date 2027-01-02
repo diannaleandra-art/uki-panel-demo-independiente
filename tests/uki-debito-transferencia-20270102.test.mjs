@@ -32,3 +32,40 @@ for(const [suc,storeId,marcaCarta] of [['Uki Regimiento Arica','uki:arica','uki'
   }
  });
 }
+
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync('firebase/uki-sushi-local.html','utf8');
+const ui=html.slice(html.indexOf(' function ukiSeguimientoFirmaManualQA('),html.indexOf('\nasync function ukiEntregarPedidoMP'));
+for(const [suc,storeId,marcaCarta] of [['Uki Regimiento Arica','uki:arica','uki'],['Uki La Serena','uki:serena','uki'],['Uki La Serena','uki:serena','romo']]){
+ test(suc+' '+marcaCarta+' #766 cambio del cliente con entrega $3600, formulario y respaldo',async()=>{
+  const orig={suc,marcaCarta,id:766,estado:'Pendiente',pagado:true,modalidad:'Delivery',subtotal:10000,envio:3600,total:13600,medio:'Débito',medioEnvio:'Débito',cartaSolicitudRemotaId:ref};
+  const r={ok:true,storeId,orderId:ref,pedidoInterno:'766',permitido:false,razon:'El panel informa transferencia pero el pedido registrado no coincide; revisa el pago'};
+  let writes=0,acepta=false;
+  const window={ukiMesasQAToken:async()=>'sesion-simulada-para-pruebas',ukiCorregirDebitoVerificado:corregirDebitoVerificado,
+   ukiQASyncDistributionBeforePayment:async()=>{writes++;return false},ukiQAConfirmTransferBeforePayment:async()=>{writes++},confirm:()=>acepta};
+  const c=vm.createContext({S:{suc,pedidos:[orig]},window,ukiSeguimientoImportesCajaQA:importes,ukiSeguimientoHayTransferenciaQA:p=>importes(p).montoTransferencia>0,
+   ukiTimbreResponsableActual:()=>'Prueba',esDelPeriodo:()=>true,ukiCierreConfirmadoPedido:()=>false,fmt:String,aviso(){},URLSearchParams});
+  vm.runInContext(ui,c);
+  c.ukiConsultarSeguimientoGuardadoQA=async url=>({ok:true,status:200,json:async()=>new URL(url).searchParams.get('pedidoInterno')==='766'?r:null});
+  for(const medioEnvio of ['Débito','Transferencia']){
+   const d={...orig,id:undefined,editando:766,medio:'Transferencia',medioEnvio};
+   acepta=false;
+   assert.equal(await c.ukiSeguimientoPermitirCerrarQA(d,{revisionBancoMarcada:true}),false);
+   assert.equal(d.transferenciaManualQA,undefined);
+   acepta=true;
+   assert.equal(await c.ukiSeguimientoPermitirCerrarQA(d,{revisionBancoMarcada:true}),true);
+   const p={...orig,medio:d.medio,medioEnvio};
+   c.ukiSeguimientoAnotarManualQA(p,d);
+   assert.equal(p.transferenciaManualQA.firma.monto,medioEnvio==='Débito'?10000:13600);
+   const manual=c.ukiSeguimientoManualValidaQA(p,importes(p),ref);
+   assert.equal((await guard(orig,p,{manual,consultar:async()=>r})).ok,true);
+   for(const change of [{pedidoInterno:'767'},{storeId:'otra'},{orderId:'otro'},{codigo:'MP_PENDIENTE_VERIFICACION'},{razon:'Abono pendiente'}]){
+    await assert.rejects(guard(orig,p,{manual,consultar:async()=>({...r,...change})}));
+   }
+   await assert.rejects(guard(orig,p,{manual:false,consultar:async()=>r}));
+   assert.equal(writes,0);
+   assert.equal(orig.medio,'Débito');
+  }
+ });
+}
