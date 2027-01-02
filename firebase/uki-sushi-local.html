@@ -1,6 +1,6 @@
 <html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Uki Sushi · Panel de locales v8.16.81</title>
+<title>Uki Sushi · Panel de locales v8.16.82</title>
 <meta name="uki-panel-parche" content="20261209-pedidos-sin-contador">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -512,7 +512,7 @@ body.uki-operativo-bloqueado.uki-nube-reconectando.uki-tomando-pedido #app :is(i
 <script src="./uki-la-serena-contexto.js?v=20261129"></script>
 </head>
 <body>
-<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.81 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
+<header><small id="suc">Elige una sucursal para empezar</small><h1>Uki Sushi · Panel v8.16.82 · LOCALES</h1><small id="ukiEstadoOperativo" role="status">Nube: desactivada · Abre tu sucursal y carga Firebase</small><small id="ukiEstadoMP" role="status" style="display:block" hidden></small>
 <small id="ukiMpAvisoVerificados" hidden role="status" style="color:#166534;font-weight:750"></small>
 <div id="ukiRevisarConflictoPanel" hidden>
  <p id="ukiIndicacionConflicto">La nube cambió. Antes de registrar de nuevo, revisa la sincronización.</p>
@@ -1274,7 +1274,7 @@ function render(){
    if(enVista)boton.setAttribute("aria-current","page");else boton.removeAttribute("aria-current");
   }
   document.body.classList.toggle("uki-tomando-pedido",S.vista==="nuevo"&&!UKI_RECEPCION_MODO);
-  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.81';}
+  if(UKI_RECEPCION_MODO){const h=document.querySelector('body > header > h1');if(h)h.textContent='Recepción Uki · v8.16.82';}
   const f=UKI_RECEPCION_MODO&&S.suc?(typeof ukiRecepcionVista==="function"?ukiRecepcionVista:()=>'<div class="card">Recepción no disponible. Abre el panel completo.</div>'):{inicio:vInicio,pedidos:vPedidos,nuevo:vNuevo,clientes:vClientes,caja:vCaja,inventario:()=>window.ukiInventarioPanelHTML?.()||'<div class="card"><p>Preparando inventario…</p></div>'}[S.vista]||vInicio;
   const msg=S.msg?`<div role="status" class="aviso" style="background:#ffece4;color:#7a2c08">${esc(S.msg)}</div>`:"";
   S.msg=null;
@@ -9903,7 +9903,7 @@ window.ukiPuedeRecargarRemoto=()=>{
  return !document.hidden&&vistaSoloConsulta&&!ukiCierrePendiente&&!ukiRegistrandoIntentoCierre&&!S.confirmCierre&&!S.busy&&!cancelacionGuardando&&
   !D.editando&&!ukiSolicitudWhatsAppActiva&&!ukiCartaRemotaActiva&&
   !window.ukiCartaFormularioActivo?.()&&
-  (borradorLocal||!(app?.contains(focus)&&focus?.matches?.("input,textarea,select,[contenteditable=true]")))&&
+  (borradorLocal||(S.vista==="pedidos"&&["codigoFiltro","diaPedidoFiltro"].includes(focus?.id))||!(app?.contains(focus)&&focus?.matches?.("input,textarea,select,[contenteditable=true]")))&&
   !app?.querySelector("details.uki-cancelar-pedido[open]");
 };
 window.ukiAplicarRemotoLimpio=async(data,vigente)=>{
@@ -9924,6 +9924,8 @@ window.ukiAplicarRemotoLimpio=async(data,vigente)=>{
  revisionGuardado++;
  ukiCopiaConfirmada={key,suc,huella:ukiHuellaCopiaLocal(datos),revision:revisionGuardado};
  estadoAccesoLocal.set(suc,{estado:'existente'});
+ // La persona puede haber cambiado de pantalla durante el cifrado.
+ for(const k of ['vista','filtro','filtroFecha','filtroCliente'])siguiente[k]=S[k];
  S=siguiente;
  ukiOcultarErrorLocal();
  return true;
@@ -9931,7 +9933,19 @@ window.ukiAplicarRemotoLimpio=async(data,vigente)=>{
  colaGuardado=aplicar;
  try{return await aplicar;}catch(e){ukiMostrarErrorLocal(e);throw e;}
 };
-window.ukiRenderRemotoLimpio=()=>{if(S.vista==="nuevo")return;render();};
+window.ukiRenderRemotoLimpio=()=>{
+ if(S.vista==="nuevo")return;
+ const filtros=S.vista==="pedidos"?["codigoFiltro","diaPedidoFiltro"].map(id=>{
+  const e=$(id);
+  return e&&{id,value:e.value,focus:e===document.activeElement,start:e.selectionStart,end:e.selectionEnd};
+ }):[];
+ render();
+ for(const f of filtros){
+  const e=f&&$(f.id);if(!e)continue;
+  e.value=f.value;
+  if(f.focus){e.focus({preventScroll:true});if(f.start!=null)e.setSelectionRange(f.start,f.end);}
+ }
+};
 window.ukiQASet=async(data,{conservarVista=false}={})=>{
  if(!S.suc||!validarEstadoSucursal(data,S.suc))throw Error("Estado inválido para esta sucursal");
  const prev=S;S={...estadoVacioSucursal(S.suc),...data,suc:S.suc,vista:(conservarVista||!UKI_RECEPCION_MODO&&S.vista==="nuevo"&&!D.editando&&!S.busy)?S.vista:UKI_RECEPCION_MODO?"pedidos":"inicio",
@@ -10502,6 +10516,7 @@ window.ukiProcesarMPNative=async()=>{
   if(!vigente()||!data.estado)return;
   if(data.revision>auto.resumen().revision){
    if(!bloquearCommit())return;
+   if(window.ukiConflictoEdicionMP?.(local.estado,data.estado))return;
    if(window.ukiPuedeRecargarRemoto?.()!==true&&!mpSoloCambiosRecepcion(local.estado,data.estado))return;
    if(!await window.ukiAplicarRemotoLimpio(data.estado,vigente))return;
    if(auth.currentUser?.uid!==uid||window.ukiQAGet?.()?.suc!==suc)return;
@@ -10680,6 +10695,8 @@ function ukiEdicionCompatible(local,remoto,id){
  const resto=({pedidos,clientes,nextId,...r})=>huellaOperativa(r);
  return Number.isSafeInteger(local.nextId)&&Number.isSafeInteger(remoto.nextId)&&remoto.nextId>=local.nextId&&resto(local)===resto(remoto);
 }
+let edicionEnConflicto=null;
+window.ukiConflictoEdicionMP=(local,remoto)=>S.vista==='nuevo'&&D.editando&&!ukiEdicionCompatible(local,remoto,D.editando);
 window.ukiEdicionEnCurso=()=>S.vista==='nuevo'&&D.editando&&!ukiGuardadoSolicitudEnCurso&&!ukiCartaReservaEnCurso&&
  !ukiCartaRemotaActiva&&!ukiSolicitudWhatsAppActiva&&!D.qrSolicitudes?.length&&!D.rectificacionNubePendiente&&
  !window.ukiCartaFormularioActivo?.()&&window.ukiPuedeRecibirMP?.()===true?D.editando:null;
@@ -10699,9 +10716,17 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
   el("ukiEstadoOperativo").textContent="Nube · Actualizando en segundo plano";
   const data=await mpConPlazo(cloud.cargar(sucursal,claveNube(),{reutilizarBloquesMP:soloMP}),25000);
   if(!data.estado||data.revision<revMinima||!vigente())return;
-  const compatible=()=>!soloMP||mpSoloCambiosRecepcion(window.ukiQAGet().estado,data.estado)||
-    ukiEdicionCompatible(window.ukiQAGet().estado,data.estado,window.ukiEdicionEnCurso());
-  if(!compatible())return;
+  const compatible=()=>{
+   const local=window.ukiQAGet().estado;
+   if(S.vista==='nuevo'&&D.editando)return ukiEdicionCompatible(local,data.estado,window.ukiEdicionEnCurso());
+   if(soloMP&&!mpSoloCambiosRecepcion(local,data.estado))return false;
+   return true;
+  };
+  if(!compatible()){
+   if(window.ukiEdicionEnCurso())edicionEnConflicto={sucursal,uid,base,id:D.editando};
+   return;
+  }
+  edicionEnConflicto=null;
   const rama={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"}[sucursal];
   const snap=await mpConPlazo(getDocFromServer(doc(db,"uki_operacion_v1",rama)),8000);
   if(!snap.exists()||!vigente())return;
@@ -10725,16 +10750,22 @@ async function recargarRemotoLimpio(sucursal,revMinima,base,uid,huella,soloMP=fa
   msg("Nube actualizada automáticamente: "+data.revision);
  }catch(e){msg("Atención: no se pudo actualizar sin riesgo. Conserva esta sesión y revisa la nube.");}
  finally{document.body.classList.remove('uki-lectura-simultanea');recargaRemotaEnCurso=false;actualizarBloqueo();
-  const a=auto.resumen();if(a.estado==="conflicto")el("ukiEstadoOperativo").textContent="Nube: conflicto · revisión "+a.revision;}
+  const a=auto.resumen();if(a.estado==="conflicto"){
+   el("ukiEstadoOperativo").textContent="Nube: conflicto · revisión "+a.revision;
+   if(edicionEnConflicto?.id===window.ukiEdicionEnCurso()&&edicionEnConflicto)
+    el("ukiIndicacionConflicto").textContent="Cambió este pedido o el turno. Tu borrador sigue abierto. Revisa los cambios antes de guardar.";
+  }}
 }
 let mpRecuperacionLimpiaEnCurso=false,mpUltimaRecuperacionLimpia=0;
-async function mpReintentarConflictoLimpio(){
- if(!UKI_OPERACION_HABILITADA||document.hidden||mpNativeRunning||mpRecuperacionLimpiaEnCurso||ocupado||recargaRemotaEnCurso||
+async function mpReintentarConflictoLimpio(operacion=mpNativeEnabled()){
+ if(!operacion||globalThis.document?.hidden||mpNativeRunning||mpRecuperacionLimpiaEnCurso||ocupado||recargaRemotaEnCurso||
     navigator.onLine===false||!auth.currentUser||ukiCierrePendiente||ukiRegistrandoIntentoCierre||
     window.ukiPuedeRecibirMP?.()!==true)return;
  const a=auto.resumen(),ctx=window.ukiQAGet?.(),base=auto.baseConfirmada?.();
  if(!ctx||!base||!a.activo||!a.bloqueado||a.estado!=='conflicto'||a.ocupado||
     a.sucursal!==ctx.suc||base.suc!==ctx.suc)return;
+ if(window.ukiEdicionEnCurso?.()&&edicionEnConflicto?.sucursal===ctx.suc&&edicionEnConflicto.uid===auth.currentUser.uid&&
+    edicionEnConflicto.base===a.revision&&edicionEnConflicto.id===window.ukiEdicionEnCurso())return;
  const huella=huellaOperativa(ctx.estado);
  if(huella!==huellaOperativa(base))return; // Nunca sustituir cambios sin respaldo.
  if(Date.now()-mpUltimaRecuperacionLimpia<4000)return;
@@ -10746,14 +10777,11 @@ async function mpReintentarConflictoLimpio(){
   if(auth.currentUser?.uid!==uid||window.ukiQAGet?.()?.suc!==suc||vigente.revision!==a.revision||
      vigente.estado!=='conflicto'||huellaOperativa(window.ukiQAGet().estado)!==huella||
      !Number.isSafeInteger(actual.revision)||actual.revision<=a.revision)return;
-  // Solo conciliación MP si hay borrador; se conserva la prueba de compatibilidad.
+  // Con formulario abierto exigir compatibilidad antes de aplicar.
   await recargarRemotoLimpio(suc,actual.revision,a.revision,uid,huella,window.ukiPuedeRecargarRemoto?.()!==true);
  }catch{/* No desactivar la protección; reintentar con la misma copia limpia. */}
  finally{mpRecuperacionLimpiaEnCurso=false;}
 }
-setInterval(()=>{
- if(!document.hidden&&!recargaRemotaEnCurso&&auto.resumen().estado==='conflicto')void mpReintentarConflictoLimpio();
-},4200);
 function vigilarRevisiones(sucursal){
  dejarDeVigilar();
  const mapa={"Uki Regimiento Arica":"regimiento","Uki La Serena":"la-serena"};
@@ -11216,7 +11244,7 @@ function mpRetomarRecepcion(){
  },150);
 }
 setInterval(()=>{if(mpNativeEnabled()){mpInboxPaint();void mpInboxPoll();}},MP_INBOX_MS);
-setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false){void mpReintentarConflictoLimpio();void window.ukiProcesarMPNative?.();}}},MP_CHECK_MS);
+setInterval(()=>{if(mpNativeEnabled()){mpVigenciaConexion();if(navigator.onLine!==false){void mpReintentarConflictoLimpio();void window.ukiProcesarMPNative?.();}} else if(UKI_OPERACION_HABILITADA&&!document.hidden&&auto.resumen().estado==='conflicto')void mpReintentarConflictoLimpio(true);},MP_CHECK_MS);
 window.addEventListener('online',mpRetomarRecepcion);
 window.addEventListener('offline',mpVigenciaConexion);
 window.addEventListener('focus',mpRetomarRecepcion);
